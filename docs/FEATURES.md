@@ -1,0 +1,45 @@
+# Feature register
+
+One row per feature, so features are outlined first and built over time. A feature is **built**
+only when its tests exist and pass. Statuses: `planned`, `building`, `built`.
+New features start as a row here, then an issue, then a failing test.
+
+| Id | Feature | Status | Tests | Notes |
+|---|---|---|---|---|
+| mail-in-relay | Pull mail from a relay | built | `tests/test_relay_pull.py` | Protocol: `RELAY_PROTOCOL.md` |
+| mail-in-memory | In-memory mail source for tests and trials | built | `tests/test_adapters.py` | |
+| store-sqlite | Jobs, documents, values, events on SQLite, scoped by company | built | `tests/test_adapters.py` | |
+| blob-fs | Original documents on a local volume | built | `tests/test_adapters.py` | |
+| extract-plain-text | Read `Name: value` lines from text | built | `tests/test_adapters.py` | PDFs and images need a real extractor |
+| runner | ingest, extract, close with retries, step events, crash resume | built | `tests/test_runner.py` | |
+| trust-gate | Hold anything whose sender verdict is not `pass` | built | `tests/test_runner.py` | |
+| config | Settings from environment variables, secrets from files, typos are errors | built | `tests/test_config.py` | `CONFIG.md` |
+| entrypoint | `python -m smpldoc` with run, check-config and add-company | built | `tests/test_main.py` | |
+| health | `/healthz` and `/readyz` on a closed HTTP surface | built | `tests/test_http_exposure.py` | Public routes only |
+| exposure-check | Refuse an open bind with unprotected routes; probe protected routes at start | built | `tests/test_http_exposure.py`, `tests/test_main.py` | Protected routes arrive with the portal |
+| container | Hardened image and example compose file | building | `tests/test_container.py`, `tests/test_release_gates.py`, CI image job | CI scans it, runs it hardened, restarts it on the same volume and keeps an SBOM. Not yet signed or published |
+| mail-in-s3 | Read mail SES wrote to a bucket | built | `tests/test_s3_inbox.py` | `DEPLOY_AWS.md`. Trusts only SES's own verdict header |
+| aws-signing | SigV4 on the standard library | built | `tests/test_sigv4.py` | AWS's examples, plus a botocore cross-check |
+| aws-credentials | ECS task role, EC2 role (IMDSv2) or env keys | built | `tests/test_aws_creds.py` | Roles preferred |
+| cli-jobs | `jobs` and `job` commands to see results | built | `tests/test_main.py` | Until the portal exists |
+| mail-in-imap | Read a mailbox | planned | | |
+| mail-out | Send a forward over SMTP (SES, Microsoft 365, Gmail, any) | built | `tests/test_mail_out.py` | TLS required. `ROUTING.md` |
+| forward-targets | Forward only to named addresses an operator created | built | `tests/test_cli_admin.py`, `tests/test_runner.py` | No arbitrary destinations |
+| job-moves | review, hold, close, reopen, reprocess, forward, with the old product's rules | built | `tests/test_workflow.py`, `tests/test_cli_admin.py` | Commands, no portal yet |
+| rules | Route a job by regex on from, to, subject, body, file name and format | built | `tests/test_rules.py`, `tests/test_rules_guard.py` | Time-limited subprocess; conflicts go to a person |
+| bundle-format | Bundle format v1.0: schemas, example bundle, validator, `bundle-validate` | built | `tests/test_bundle.py`, `tests/test_schema_check.py` | `BUNDLE_FORMAT.md` |
+| bundle-store | A `BundleStore` port: a bundle is written whole or not at all, per company | built | `tests/test_adapters.py` (shared contract: folder and memory) | Folder under the data dir. Bucket comes with `blob-s3` |
+| bundle-write | Write a bundle per document the runner can read | built | `tests/test_bundle_writer.py`, `tests/test_runner.py`, `tests/test_main.py` | Plain text only until `extract-pdf-image`. Every bundle passes the validator. Card is a placeholder until `card` |
+| extract-pdf-image | Split pages, use PDF text, OCR the rest, with positions | planned | | Local OCR in the image, offline |
+| card | Classify each document and write its quick-read card | planned | | |
+| index | Search cards; `reindex` rebuilds the index from storage | planned | | |
+| bundle-upgrade | Upgrade bundles between format versions with nothing lost | planned | | `docs/bundle-upgrades/` |
+| blob-s3 | Bundles in an S3-compatible bucket | planned | | Reuses the SigV4 signer |
+| extract-bedrock | Read PDFs and images with an AI service | planned | | Optional, operator configured |
+| portal | Web UI for jobs | planned | | Closed by default, OIDC required to bind beyond loopback |
+| oidc | Sign-in through any OIDC provider | planned | | Recipes: Entra, Cognito, Okta, Clerk |
+| mcp | MCP server: search cards, read bundles | planned | | Read only by default, same OIDC tokens |
+| container-release | Sign, SBOM and publish the image on a version tag | planned | | cosign, CycloneDX |
+| deploy-aws | CloudFormation stack and guide | building | `tests/test_cloudformation.py`, `cfn-lint` | Linted and statically checked, not yet deployed into a real account |
+| deploy-cloudflare | Deploy guide | planned | | |
+| deploy-azure | Deploy guide | planned | | Azure has no native inbound mail like SES: use the relay |
