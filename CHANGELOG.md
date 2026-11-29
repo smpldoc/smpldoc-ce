@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- The README says what is built today, shows how a job flows in four steps, and maps the docs.
+  `docs/README.md` lists every page by purpose. `docs/DESIGN.md` records the agreed look for the
+  future portal: calm, stable, friendly, one green accent, system fonts, CSS only.
+
 ### Changed
 
 - Base image moved from Debian 12 (bookworm) to Debian 13 (trixie), same Python 3.12, pinned by
