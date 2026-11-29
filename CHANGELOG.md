@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Logo, org avatar and social preview image in `assets/logo/`, a README header with badges, `SUPPORT.md`
+  and `docs/ORG_SETUP.md` (copy-paste settings for the GitHub organization and this repository).
+
 ### Changed
 
 - Base image moved from Debian 12 (bookworm) to Debian 13 (trixie), same Python 3.12, pinned by

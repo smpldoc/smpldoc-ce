@@ -1,4 +1,19 @@
-# smpldoc Community Edition
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-dark.svg">
+    <img src="assets/logo/logo-light.svg" alt="smpldoc" width="320">
+  </picture>
+</p>
+
+<p align="center"><b>Community Edition</b>: forward an email with documents, get fields and a routed job.<br>
+Self-hosted. Open source. Your documents never reach us.</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-4F46E5"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/smpldoc/smpldoc-ce"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/smpldoc/smpldoc-ce/badge"></a>
+  <img alt="Status: pre-release" src="https://img.shields.io/badge/status-pre--release-14B8A6">
+  <img alt="Python 3.12, standard library only" src="https://img.shields.io/badge/python-3.12%20stdlib%20only-1E1B4B">
+</p>
 
 Forward an email with documents. smpldoc reads it, pulls out the field values you care about, and
 routes the job to where it should go.
