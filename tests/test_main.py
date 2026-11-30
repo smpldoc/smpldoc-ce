@@ -13,6 +13,7 @@ from smpldoc.adapters.sqlite_store import SqliteStore
 from smpldoc.domain.models import NewDocument, NewValue
 from smpldoc.http_server import Heartbeat
 from smpldoc.main import main, run_loop
+from tests.contracts import journaled
 from tests.fake_relay import FakeRelay
 from tests.fake_smtp import FakeSmtp
 from tests.test_runner import mail
@@ -134,7 +135,8 @@ class JobsCliTest(unittest.TestCase):
         self._d = tempfile.TemporaryDirectory()
         self.addCleanup(self._d.cleanup)
         self.env = {"SMPLDOC_DATA_DIR": os.path.join(self._d.name, "data")}
-        store = SqliteStore(os.path.join(self.env["SMPLDOC_DATA_DIR"], "smpldoc.db")) if os.makedirs(self.env["SMPLDOC_DATA_DIR"]) is None else None
+        os.makedirs(self.env["SMPLDOC_DATA_DIR"])
+        store = journaled(os.path.join(self.env["SMPLDOC_DATA_DIR"], "smpldoc.db"), data_dir=self.env["SMPLDOC_DATA_DIR"])
         self.addCleanup(store.close)
         company = store.add_company("acme", "Acme")
         job, _ = store.create_job(company.id, "s1", "s@x.test", "Invoice March", "rk", "received",
@@ -168,7 +170,7 @@ class JobsCliTest(unittest.TestCase):
         self.assertEqual(self.run_cli("jobs")[0], 1)
 
     def test_subject_text_cannot_inject_terminal_control_characters(self):
-        store = SqliteStore(os.path.join(self.env["SMPLDOC_DATA_DIR"], "smpldoc.db"))
+        store = journaled(os.path.join(self.env["SMPLDOC_DATA_DIR"], "smpldoc.db"), data_dir=self.env["SMPLDOC_DATA_DIR"])
         self.addCleanup(store.close)
         c = store.find_company_by_slug("acme")
         store.create_job(c.id, "s2", "s@x.test", "bad\x1b[31m\x07subject", "rk", "received", [])

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from smpldoc.adapters.fs_journal import FileJournal, JournalLocked
+from smpldoc.adapters.fs_journal import FileJournal
 from smpldoc.adapters.memory import MemoryJournal
 from smpldoc.domain.journal import GENESIS, canonical, event_hash, make_event, verify
 from tests.contracts import JournalContract
@@ -89,11 +89,14 @@ class FileJournalGuarantees(unittest.TestCase):
         self.assertEqual(names, ["000000000001.json"])
         self.assertEqual(json.loads((Path(self.dir) / "journal" / names[0]).read_text())["seq"], 1)
 
-    def test_only_one_writer_at_a_time(self):
-        j = FileJournal(self.dir)
-        self.addCleanup(j.close)
-        with self.assertRaises(JournalLocked):
-            FileJournal(self.dir)
+    def test_two_writers_on_one_folder_take_turns_without_gaps(self):
+        a, b = FileJournal(self.dir), FileJournal(self.dir)
+        self.addCleanup(a.close)
+        self.addCleanup(b.close)
+        for j in (a, b, a, b):
+            j.append("job.event", "c1", "runner", {})
+        self.assertEqual([e["seq"] for e in a.read()], [1, 2, 3, 4])
+        self.assertEqual(verify(b.read())[:2], (True, 4))
 
     def test_an_existing_event_file_is_never_overwritten(self):
         j = FileJournal(self.dir)
@@ -102,7 +105,8 @@ class FileJournalGuarantees(unittest.TestCase):
         first = (Path(self.dir) / "journal" / "000000000001.json").read_bytes()
         j2 = FileJournal(self.dir)
         self.addCleanup(j2.close)
-        j2._next_seq = 1  # simulate a writer that lost count
+        j2._refresh = lambda: None  # simulate a writer that lost count
+        j2._next_seq = 1
         with self.assertRaises(FileExistsError):
             j2.append("job.event", "c1", "runner", {"i": "other"})
         self.assertEqual((Path(self.dir) / "journal" / "000000000001.json").read_bytes(), first)

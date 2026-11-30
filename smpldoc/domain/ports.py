@@ -1,6 +1,6 @@
 """The ports. The core talks to the outside world only through these; adapters implement them.
 Every adapter must pass the shared contract tests in tests/contracts.py."""
-from typing import Iterator, Mapping, Optional, Protocol, Sequence
+from typing import ContextManager, Iterator, Mapping, Optional, Protocol, Sequence
 
 from .models import (Company, Document, Event, FieldValue, Inbound, Job, NewDocument, NewValue, OutgoingMail, Rule, Target)
 
@@ -60,6 +60,10 @@ class Journal(Protocol):
 
     def last(self) -> Optional[dict]:
         """The newest event, or None for an empty journal."""
+
+    def writing(self) -> ContextManager:
+        """Hold the single writer's lock, with the newest event loaded, across a decide-then-append.
+        Re-entrant. append() takes it by itself when called outside."""
 
 
 class Extractor(Protocol):

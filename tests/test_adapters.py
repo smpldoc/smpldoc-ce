@@ -6,20 +6,19 @@ from smpldoc.adapters.fs_blob import FileBlob
 from smpldoc.adapters.fs_bundle_store import FileBundleStore
 from smpldoc.adapters.memory import MemoryBlob, MemoryBundleStore, MemoryMailIn
 from smpldoc.adapters.plain_text import PlainTextExtractor
-from smpldoc.adapters.sqlite_store import SqliteStore
-from tests.contracts import BlobContract, BundleStoreContract, ExtractorContract, MailInContract, RAW, StoreContract
+from tests.contracts import BlobContract, BundleStoreContract, ExtractorContract, MailInContract, RAW, StoreContract, journaled
 
 
 class SqliteStoreTest(StoreContract, unittest.TestCase):
     def make_store(self):
-        return SqliteStore(":memory:")
+        return journaled()
 
 
 class SqliteStoreOnDiskTest(StoreContract, unittest.TestCase):
     def make_store(self):
         self._d = tempfile.TemporaryDirectory()
         self.addCleanup(self._d.cleanup)
-        return SqliteStore(str(Path(self._d.name) / "smpldoc.db"))
+        return journaled(str(Path(self._d.name) / "smpldoc.db"), data_dir=self._d.name)
 
 
 class MemoryBlobTest(BlobContract, unittest.TestCase):

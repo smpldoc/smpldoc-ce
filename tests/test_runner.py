@@ -5,7 +5,7 @@ from email.message import EmailMessage
 
 from smpldoc.adapters.memory import MemoryBlob, MemoryBundleStore, MemoryMailIn, MemoryMailOut
 from smpldoc.adapters.plain_text import PlainTextExtractor
-from smpldoc.adapters.sqlite_store import SqliteStore
+from tests.contracts import journaled
 from smpldoc.domain import bundle
 from smpldoc.domain.errors import ExtractError, SendError
 from smpldoc.domain.models import Condition
@@ -41,7 +41,7 @@ class Flaky:
 
 class RunnerCase(unittest.TestCase):
     def setUp(self):
-        self.store, self.blob, self.mail = SqliteStore(":memory:"), MemoryBlob(), MemoryMailIn()
+        self.store, self.blob, self.mail = journaled(), MemoryBlob(), MemoryMailIn()
         self.addCleanup(self.store.close)
         self.acme = self.store.add_company("acme", "Acme")
         self.sleeps = []
