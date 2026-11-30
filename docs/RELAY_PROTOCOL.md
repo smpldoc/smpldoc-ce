@@ -27,6 +27,24 @@ is exposed to the internet by mistake still has no mail endpoint to attack.
 | `POST /v1/messages/{receipt}/ack` | Done with it. The relay deletes it | `204` |
 | `POST /v1/messages/{receipt}/nack` | Give it back to be delivered again | `204` |
 
+`429` with `Retry-After: SECONDS` on `GET /v1/messages` means "too soon": the relay paces collection
+(the hosted free tier allows one collection an hour, up to 100 messages). The container waits that long
+(at most 65 minutes) and stays healthy; reading, acking and giving back are never paced.
+
+## Linking a container
+
+A container gets its token by pairing, not by a person copying it:
+
+| Call | Meaning | Answer |
+|---|---|---|
+| `POST /v1/link {"label"}` | Start linking. No token needed | `200 {"user_code","device_code","expires_in","interval","verify_url"}` |
+| `POST /v1/link/token {"device_code"}` | Ask whether a person approved the code, no faster than `interval` | `428` waiting, `429` slow down, `410` expired or used, `200 {"token","address","pull_url"}` |
+
+The container shows `user_code` and `verify_url`; a signed-in person types the code there. The
+`device_code` never leaves the container. `python -m smpldoc link` does this and saves the token to
+`<data dir>/relay_token` (mode 600), which is used when no token setting is given. Linking again
+replaces the token, so the previous container stops working.
+
 `401` or `403` means the token is wrong. An unacked message comes back after its lease runs out,
 so a crash never loses mail. Receipts are opaque and URL-quoted by the client.
 

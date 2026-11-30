@@ -31,6 +31,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Linking to the relay (roadmap step 7). `python -m smpldoc link` asks the relay for a short code, shows
+  it with the page to type it on, waits politely, and saves the token the relay hands over to
+  `<data dir>/relay_token` (mode 600, never printed). The issued address's mailbox becomes the company,
+  so mail is filed with no other setup. With no token setting, the saved token is used. Collection
+  honours the relay's pace: `429` with `Retry-After` is waited out (at most 65 minutes) and the
+  container stays healthy. `docs/RELAY_PROTOCOL.md` documents both.
 - Bucket storage (roadmap step 6, `docs/DURABILITY.md`). With `SMPLDOC_STORAGE=s3` the journal,
   documents and bundles live in an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO), so the container
   is only a worker: a new one on the same bucket runs `restore` and carries on. Journal events are

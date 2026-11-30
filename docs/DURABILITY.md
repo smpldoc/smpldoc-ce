@@ -1,7 +1,7 @@
 # Durability: the journal
 
 **Status: agreed 2026-11-30. Built: the journal, every write through it, restore, replay and rewind,
-and bucket storage (steps 3 to 6). Next: linking to the relay (`ROADMAP.md`, step 7).**
+bucket storage, and linking to the relay (steps 3 to 7).**
 
 smpldoc must never lose mail, never change anything without a record of it, and always be able to go
 back to an earlier state and process again. This page is the contract for how that works. It is the
