@@ -1,7 +1,8 @@
 # Architecture
 
-**Status: first code.** The core runner, the SQLite store, the file blob, a plain-text extractor,
-mail from a relay or from SES through S3, rules, forwarding and bundle writing exist, with tests. See [FEATURES.md](FEATURES.md) for what is built and
+**Status: first code.** The core runner, the SQLite store, the file blob, a plain-text extractor, a
+local reader for PDFs and images, mail from a relay or from SES through S3, rules, forwarding, bundle
+writing and the journal exist, with tests. See [FEATURES.md](FEATURES.md) for what is built and
 planned, [ROADMAP.md](ROADMAP.md) for what comes next, [RELAY_PROTOCOL.md](RELAY_PROTOCOL.md) for the relay, and
 [DURABILITY.md](DURABILITY.md) for how every change is journaled and can be replayed.
 
@@ -40,7 +41,8 @@ same interfaces.
 |---|---|
 | `MailIn`: a raw message appears, hand it over | `relay-pull` (built), `s3-inbox`, `imap` |
 | `MailOut`: send a message | `ses-send`, `smtp` |
-| `Extractor`: read a document, return field values | `bedrock`, others later |
+| `Extractor`: read a document, return field values | `plain-text` (built), `bedrock` later |
+| `Reader`: read a PDF or an image into pages of words, with positions and confidence | `local` (built: Poppler and Tesseract as time- and memory-limited programs), an AI service later |
 | `Store`: jobs, documents, field values, history. Changed only through the journal, so it is a rebuildable view | `sqlite` (built, journaled), Postgres later |
 | `Blob`: original documents | `filesystem` (built), `s3` (built) |
 | `BundleStore`: one bundle (a set of files) per document, replaced whole | `filesystem` (built), `s3` (built: versions plus a `HEAD` written last) |

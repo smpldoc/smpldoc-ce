@@ -3,6 +3,7 @@ Every adapter must pass the shared contract tests in tests/contracts.py."""
 from typing import ContextManager, Iterator, Mapping, Optional, Protocol, Sequence
 
 from .models import (Company, Document, Event, FieldValue, Inbound, Job, NewDocument, NewValue, OutgoingMail, Rule, Target)
+from .reading import Reading
 
 
 class MailIn(Protocol):
@@ -69,6 +70,12 @@ class Journal(Protocol):
 class Extractor(Protocol):
     def extract(self, filename: str, content_type: str, data: bytes) -> list[tuple[str, str]]:
         """Return (field name, value) pairs. Raise ExtractError if the document cannot be read."""
+
+
+class Reader(Protocol):
+    def read(self, kind: str, data: bytes) -> "Reading":
+        """Read a PDF or an image (kind from reading.sniff) into pages of words with positions.
+        Raise reading.ReadError when the file cannot be read."""
 
 
 class Store(Protocol):

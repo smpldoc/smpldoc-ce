@@ -188,3 +188,84 @@ class SkipReasonTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---- PDFs and images (roadmap step 8) --------------------------------------------------------------
+from smpldoc.domain import reading as rd  # noqa: E402
+
+PDF = b"%PDF-1.4 stand-in bytes: the reader is faked here, the real one is tested in test_local_reader"
+
+
+def read_pages():
+    w = rd.Word
+    p1 = rd.Page(612, 792, "pdf-text", (
+        w("Invoice", (0.1, 0.1, 0.2, 0.12), 1.0, 1, 1), w("number:", (0.21, 0.1, 0.3, 0.12), 1.0, 1, 1),
+        w("INV-1042", (0.31, 0.1, 0.4, 0.12), 1.0, 1, 1),
+        w("Thanks", (0.1, 0.5, 0.2, 0.52), 1.0, 2, 1)))
+    p2 = rd.Page(612, 792, "ocr", (
+        w("Total:", (0.1, 0.1, 0.2, 0.12), 0.97, 1, 1), w("9.50", (0.21, 0.1, 0.3, 0.12), 0.88, 1, 1)))
+    return rd.Reading((p1, p2), (("split", "poppler", "25.03.0"), ("pdf-text", "poppler", "25.03.0"),
+                                 ("ocr", "tesseract", "5.5.0")))
+
+
+def build_read(reading=None, data=PDF, filename="scan.pdf", content_type="application/octet-stream", **kw):
+    return build(data=data, filename=filename, content_type=content_type, pairs=[], reading=reading or read_pages(), **kw)
+
+
+class ReadDocumentBundleTest(unittest.TestCase):
+    def test_a_read_pdf_makes_a_valid_bundle_with_the_original_kept(self):
+        files = build_read()
+        self.assertEqual(bundle.validate(files), [])
+        self.assertEqual(files["original/scan.pdf"], PDF)
+        m = doc(files, "manifest.json")
+        self.assertEqual(m["original"]["content_type"], "application/pdf")  # from the bytes, not the sender
+
+    def test_each_page_keeps_its_size_source_and_words(self):
+        pages = doc(build_read(), "text.json")["pages"]
+        self.assertEqual([(p["page"], p["source"], p["width_pt"], p["rotation"]) for p in pages],
+                         [(1, "pdf-text", 612, 0), (2, "ocr", 612, 0)])
+        self.assertEqual(pages[1]["words"], [
+            {"id": "p2w1", "text": "Total:", "box": [0.1, 0.1, 0.2, 0.12], "confidence": 0.97},
+            {"id": "p2w2", "text": "9.50", "box": [0.21, 0.1, 0.3, 0.12], "confidence": 0.88}])
+
+    def test_layout_keeps_the_readers_blocks_and_lines(self):
+        layout = doc(build_read(), "layout.json")["pages"]
+        self.assertEqual([[b["lines"] for b in p["blocks"]] for p in layout],
+                         [[[["p1w1", "p1w2", "p1w3"]], [["p1w4"]]], [[["p2w1", "p2w2"]]]])
+        self.assertEqual(layout[0]["blocks"][0]["box"], [0.1, 0.1, 0.4, 0.12])
+
+    def test_fields_come_from_labels_and_point_at_their_words(self):
+        fields = doc(build_read(), "fields.json")["fields"]
+        self.assertEqual(fields, [
+            {"name": "invoice_number", "value": "INV-1042", "confidence": 1.0, "evidence": ["p1w3"], "engine": "label-lines"},
+            {"name": "total", "value": "9.50", "confidence": 0.88, "evidence": ["p2w2"], "engine": "label-lines"}])
+
+    def test_the_manifest_names_every_engine_that_read_it(self):
+        engines = doc(build_read(), "manifest.json")["engines"]
+        self.assertEqual([(e["step"], e["name"]) for e in engines],
+                         [("split", "poppler"), ("pdf-text", "poppler"), ("ocr", "tesseract"), ("layout", "reader-blocks"),
+                          ("fields", "label-lines"), ("card", "basic")])
+
+    def test_the_card_counts_pages(self):
+        self.assertEqual(doc(build_read(), "card.json")["pages"], 2)
+
+    def test_images_keep_their_type_and_a_blank_scan_is_still_a_bundle(self):
+        png = b"\x89PNG\r\n\x1a\nstand-in"
+        blank = rd.Reading((rd.Page(612, 792, "ocr", ()),), (("ocr", "tesseract", "5.5.0"),))
+        files = build_read(blank, data=png, filename="blank.png")
+        self.assertEqual(bundle.validate(files), [])
+        self.assertEqual(doc(files, "manifest.json")["original"]["content_type"], "image/png")
+        self.assertEqual(doc(files, "text.json")["pages"][0]["words"], [])
+        self.assertEqual(doc(files, "layout.json")["pages"], [{"page": 1, "blocks": []}])
+
+    def test_long_words_are_split_to_fit_the_format(self):
+        long = rd.Page(612, 792, "ocr", (rd.Word("x" * 2500, (0.1, 0.1, 0.9, 0.12), 0.5, 1, 1),))
+        words = doc(build_read(rd.Reading((long,), ())), "text.json")["pages"][0]["words"]
+        self.assertEqual([len(w["text"]) for w in words], [1000, 1000, 500])
+
+    def test_the_same_reading_gives_the_same_bytes(self):
+        self.assertEqual(build_read(), build_read())
+
+    def test_bytes_that_are_not_a_readable_kind_are_refused(self):
+        with self.assertRaises(ValueError):
+            build_read(data=b"Invoice: 1\n")

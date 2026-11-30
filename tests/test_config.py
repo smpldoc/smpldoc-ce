@@ -158,3 +158,24 @@ class StorageSettings(unittest.TestCase):
                     {"SMPLDOC_STORAGE_BUCKET": "Bad_Bucket"}):
             with self.assertRaises(ConfigError, msg=bad):
                 load({**self.BASE, **bad}, need_relay=False)
+
+
+class ReaderSettings(unittest.TestCase):
+    """Reading PDFs and images (roadmap step 8)."""
+    BASE = {"SMPLDOC_DATA_DIR": "/data"}
+
+    def test_reading_is_on_by_default_in_english_up_to_100_pages(self):
+        c = load(self.BASE, need_relay=False)
+        self.assertEqual((c.reader, c.reader_languages, c.reader_max_pages), ("local", "eng", 100))
+
+    def test_it_can_be_turned_off_or_given_more_languages(self):
+        c = load({**self.BASE, "SMPLDOC_READER": "off", "SMPLDOC_READER_LANGUAGES": "eng+deu+chi_sim",
+                  "SMPLDOC_READER_MAX_PAGES": "500"}, need_relay=False)
+        self.assertEqual((c.reader, c.reader_languages, c.reader_max_pages), ("off", "eng+deu+chi_sim", 500))
+
+    def test_bad_reader_settings_are_refused(self):
+        for bad in ({"SMPLDOC_READER": "cloud"}, {"SMPLDOC_READER_LANGUAGES": "eng; rm -rf /"},
+                    {"SMPLDOC_READER_LANGUAGES": "../x"}, {"SMPLDOC_READER_LANGUAGES": ""},
+                    {"SMPLDOC_READER_MAX_PAGES": "0"}, {"SMPLDOC_READER_MAX_PAGES": "100000"}):
+            with self.assertRaises(ConfigError, msg=bad):
+                load({**self.BASE, **bad}, need_relay=False)

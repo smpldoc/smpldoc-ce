@@ -2,8 +2,9 @@
 
 The public Community Edition of smpldoc: a self-hosted service that reads emailed documents,
 extracts field values and routes each job. It runs in the operator's own cloud account.
-**Status: first code (2026-11-29): runner, SQLite store, file blob, plain-text extractor, relay and
-SES/S3 mail, rules, forwarding, bundle writing. Python 3.12, standard library only. Features: `docs/FEATURES.md`.**
+**Status: first code (2026-11-30): runner, journal, SQLite view, file or bucket storage, plain-text
+extractor, PDF and image reader (Poppler and Tesseract, issue #9), relay link and SES/S3 mail, rules,
+forwarding, bundle writing. Python 3.12, standard library only, plus those two programs in the image. Features: `docs/FEATURES.md`.**
 
 Facts, wording and decisions live in the private standards repo and arrive here as `reference/`
 through an automated "Update reference data" pull request. Never edit `reference/` by hand.

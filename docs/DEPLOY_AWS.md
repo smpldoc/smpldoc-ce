@@ -110,8 +110,9 @@ docker compose -f deploy/aws/compose.yaml run --rm smpldoc jobs acme
 docker compose -f deploy/aws/compose.yaml run --rm smpldoc job acme JOB_ID
 ```
 
-The built-in reader only understands `Name: value` lines in text; PDFs and images are stored but not read
-yet. Mail whose sender fails SPF and DKIM is **held**, not processed.
+The built-in reader reads text, PDFs (their own text, or OCR for scans) and TIFF, JPEG and PNG images, in
+English, on the container itself. `Name: value` lines become field values. Mail whose sender fails SPF
+and DKIM is **held**, not processed.
 
 ## Forwarding with SES (optional)
 

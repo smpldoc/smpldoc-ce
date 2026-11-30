@@ -10,7 +10,7 @@ New features start as a row here, then an issue, then a failing test.
 | mail-in-memory | In-memory mail source for tests and trials | built | `tests/test_adapters.py` | |
 | store-sqlite | Jobs, documents, values, events on SQLite, scoped by company | built | `tests/test_adapters.py` | |
 | blob-fs | Original documents on a local volume | built | `tests/test_adapters.py` | |
-| extract-plain-text | Read `Name: value` lines from text | built | `tests/test_adapters.py` | PDFs and images need a real extractor |
+| extract-plain-text | Read `Name: value` lines from text | built | `tests/test_adapters.py` | PDFs and images: `extract-pdf-image` |
 | runner | ingest, extract, close with retries, step events, crash resume | built | `tests/test_runner.py` | |
 | trust-gate | Hold anything whose sender verdict is not `pass` | built | `tests/test_runner.py` | |
 | config | Settings from environment variables, secrets from files, typos are errors | built | `tests/test_config.py` | `CONFIG.md` |
@@ -29,12 +29,12 @@ New features start as a row here, then an issue, then a failing test.
 | rules | Route a job by regex on from, to, subject, body, file name and format | built | `tests/test_rules.py`, `tests/test_rules_guard.py` | Time-limited subprocess; conflicts go to a person |
 | bundle-format | Bundle format v1.0: schemas, example bundle, validator, `bundle-validate` | built | `tests/test_bundle.py`, `tests/test_schema_check.py` | `BUNDLE_FORMAT.md` |
 | bundle-store | A `BundleStore` port: a bundle is written whole or not at all, per company | built | `tests/test_adapters.py` (shared contract: folder and memory) | Folder under the data dir. Bucket comes with `blob-s3` |
-| bundle-write | Write a bundle per document the runner can read | built | `tests/test_bundle_writer.py`, `tests/test_runner.py`, `tests/test_main.py` | Plain text only until `extract-pdf-image`. Every bundle passes the validator. Card is a placeholder until `card` |
+| bundle-write | Write a bundle per document the runner can read | built | `tests/test_bundle_writer.py`, `tests/test_runner.py`, `tests/test_main.py` | Plain text, PDFs and images. Every bundle passes the validator. Card is a placeholder until `card` |
 | journal | Append-only, hash-chained event journal with `journal-verify` | built | `tests/test_journal.py` | `DURABILITY.md`. Folder adapter. The container and commands run beside it share one journal |
 | journaled-store | Every state change is a journal event first; the store is a rebuildable view | built | `tests/test_journaled_store.py` | The view refuses writes outside the journal; tests fail on any new unjournaled write |
 | restore-replay | `restore`, `replay --to SEQ`, `job-rewind`, reprocess as events | built | `tests/test_restore.py` | Going back is always a new event. `restore` refuses while the container runs |
 | relay-link | Pair a container with the relay by a short code; collect at the relay's pace | built | `tests/test_link.py` | `python -m smpldoc link`. Token goes straight to the container, never through a browser. `429 Retry-After` is waited out |
-| extract-pdf-image | Split pages, use PDF text, OCR the rest, with positions | planned | | Local OCR in the image, offline |
+| extract-pdf-image | Read PDF, TIFF, JPEG and PNG: a PDF's own text, OCR for scans and images, with positions and confidence | built | `tests/test_reading.py`, `tests/test_local_reader.py` (CI runs it in the image), `tests/test_runner.py`, `tests/test_main.py` | Poppler and Tesseract in the image, offline, each call time- and memory-limited (issue #9). `Name: value` labels become fields. `SMPLDOC_READER*` in `CONFIG.md` |
 | card | Classify each document and write its quick-read card | planned | | |
 | index | Search cards; `reindex` rebuilds the index from storage | planned | | |
 | bundle-upgrade | Upgrade bundles between format versions with nothing lost | planned | | `docs/bundle-upgrades/` |

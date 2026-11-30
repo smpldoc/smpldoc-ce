@@ -36,7 +36,8 @@ Verify the signature before you run an image. If it fails, do not run it, and te
 
 - Every GitHub Action is pinned to a full commit SHA, and every base image to a digest.
 - The image build applies Debian's security fixes to the base image's own packages and installs
-  nothing new. A release is therefore identified by its own signed digest, not rebuilt bit for bit.
+  only Poppler and Tesseract, which read PDFs and images (issue #9). A test fails the build if anything
+  else is installed. A release is therefore identified by its own signed digest, not rebuilt bit for bit.
 - Workflows default to read-only permissions and never use `pull_request_target`.
 - CI fails on a committed secret, an unpinned dependency source, or a download piped to a shell.
 - Pull requests run a vulnerability scan on the image once an image exists.
@@ -90,10 +91,24 @@ Assume someone will publish the port by accident. The design limits what that co
   separate process with a two-second limit.
 - **A job is never lost to a rule or a mail-out problem:** it stays `ready` with the reason recorded.
 
+## Reading PDFs and images
+
+Documents are untrusted input, and Poppler and Tesseract are programs written in C. So:
+
+- **The file's kind comes from its first bytes**, never from its name or the sender's content type.
+- **Each file is read by a separate program**, never through a shell, with a clean environment, a time
+  limit, and memory, CPU and file-size limits set before it starts. One PDF page is drawn at a time, never
+  more than 5000 pixels on its long side, and the page count is checked first.
+- **Input sits in a private scratch folder** (mode 700, under the data folder) that is removed after each read.
+- **A file that cannot be read is skipped with a short code** (`unreadable`, `timeout`, ...). It never fails
+  the job, and nothing from the document reaches a log or an error.
+- **Nothing is sent anywhere.** Both programs run offline. A CI job reads real PDFs and images inside the
+  built image, with the same hardening flags the image runs with.
+
 ## Design limits you should know
 
 - A single container cannot wall one internal component off from another the way separate
-  services can. The code keeps those boundaries instead, and a build check fails if domain code
+  services can. A flaw in Poppler or Tesseract would run as the container's own user, with its data. The code keeps those boundaries instead, and a build check fails if domain code
   imports a cloud library or an adapter.
 - The portal binds to `127.0.0.1` by default. If you put it on a network, you are responsible for
   the proxy, TLS and who can reach it.

@@ -45,6 +45,11 @@ jobs:
           persist-credentials: false
       - name: Build the image
         run: docker build -t smpldoc-ce:ci .
+      - name: Read PDFs and images inside the image, with the hardening flags
+        run: |
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m \
+            --tmpfs /tmp:size=64m,noexec,nosuid -e SMPLDOC_TEST_READER=required -v "$PWD/tests:/app/tests:ro" \
+            --entrypoint python smpldoc-ce:ci -B -m unittest -v tests.test_local_reader
       - name: Scan the image (high and critical, fixable only)
         run: |
           docker save smpldoc-ce:ci -o "$RUNNER_TEMP/image.tar"

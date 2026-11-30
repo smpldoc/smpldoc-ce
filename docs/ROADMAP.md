@@ -60,8 +60,8 @@ The full contract, including how versions change, is [BUNDLE_FORMAT.md](BUNDLE_F
    is only a worker. A new container on the same bucket runs `restore` and carries on.
 7. **Link to the relay:** pair a container with a short code instead of copying a token, and collect
    mail at the pace the relay asks for.
-8. **Read PDFs and images:** split pages, use a PDF's own text where it has one, OCR the rest, and
-   fill `text.json` and `layout.json` with positions.
+8. **Read PDFs and images** (built): split pages, use a PDF's own text where it has one, OCR the rest
+   with Tesseract, and fill `text.json`, `layout.json` and `fields.json` with positions. PDF, TIFF, JPEG, PNG.
 9. **Cards:** classify each document and write `card.json` from its fields and text.
 10. **Index:** search cards in SQLite, and a `reindex` command that rebuilds the index from storage.
 11. **Upgrades:** the upgrade framework, `bundle upgrade`, and a test that every old example bundle

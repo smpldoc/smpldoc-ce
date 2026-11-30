@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from . import bundle_writer
+from . import reading as rd
 from .deliver import build_outgoing
 from .errors import ForwardError, SmpldocError
 from .intake import parse_mail, slug_from_recipient
@@ -32,10 +33,12 @@ class RunSummary:
 
 
 class Runner:
-    def __init__(self, mail_in, store, blob, extractor, *, bundles=None, mail_out=None, evaluate=None, sleep=time.sleep,
-                 max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000, max_forward_files=32):
+    def __init__(self, mail_in, store, blob, extractor, *, bundles=None, reader=None, mail_out=None, evaluate=None,
+                 sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
+                 max_forward_files=32):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
+        self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
         self.mail_out, self.evaluate = mail_out, evaluate or rules_mod.evaluate
         self.sleep, self.max_attempts, self.base_delay, self.batch = sleep, max_attempts, base_delay, batch
         self.max_forward_bytes, self.max_forward_files = max_forward_bytes, max_forward_files
@@ -86,9 +89,10 @@ class Runner:
         try:
             if job.status == "received":
                 self.store.set_status(job.company_id, job.id, "extracting")
-            values = self._retry(job, "extract", lambda: self._extract(job))
+            readings = {}  # document id -> Reading, or the code of why it could not be read
+            values = self._retry(job, "extract", lambda: self._extract(job, readings))
             if self.bundles is not None:
-                self._retry(job, "bundle", lambda: self._bundle(job, values), detail=lambda note: note)
+                self._retry(job, "bundle", lambda: self._bundle(job, values, readings), detail=lambda note: note)
             decision = self._decide(job)
             status = "ready" if decision.kind == "conflict" else STATUS_FOR.get(decision.action, "ready")
             forward = decision.target if decision.kind == "move" and decision.action == "forward" else ""
@@ -103,14 +107,25 @@ class Runner:
         if forward:
             self._deliver(self.store.get_job(job.company_id, job.id), summary)
 
-    def _extract(self, job) -> list:
+    def _extract(self, job, readings) -> list:
+        """Field values from every document. An attached PDF or image goes to the reader, once; what it
+        found is kept in `readings` for the bundle step. A file the reader refuses is noted, not fatal."""
         values = []
         for doc in self.store.list_documents(job.company_id, job.id):
             data = self.blob.get(job.company_id, doc.blob_key)
             values += [NewValue(doc.id, name, value) for name, value in self.extractor.extract(doc.filename, doc.content_type, data)]
+            kind = rd.sniff(data) if self.reader is not None and doc.kind != "body" else ""
+            if not kind:
+                continue
+            try:
+                readings[doc.id] = reading = self.reader.read(kind, data)
+            except rd.ReadError as e:
+                readings[doc.id] = e.code
+                continue
+            values += [NewValue(doc.id, f.name, f.value) for f in rd.label_fields(reading)]
         return values
 
-    def _bundle(self, job, values) -> str:
+    def _bundle(self, job, values, readings) -> str:
         """One bundle per document (docs/BUNDLE_FORMAT.md). Attachments are the documents; the message text
         is one only when nothing is attached. The id is the document's id, so writing again after a crash
         or a reprocess replaces the same bundle. Returns a note for the step event: counts and codes only."""
@@ -124,10 +139,14 @@ class Runner:
             pairs.setdefault(v.document_id, []).append((v.name, v.value))
         written, skipped = 0, Counter()
         for doc in chosen:
+            read = readings.get(doc.id)
+            if isinstance(read, str):
+                skipped[read] += 1
+                continue
             data = self.blob.get(job.company_id, doc.blob_key)
             files = bundle_writer.build(company=company.slug, bundle_id=doc.id, job_id=job.id, created_at=job.created_at,
                                         sender=job.sender, subject=job.subject, filename=doc.filename,
-                                        content_type=doc.content_type, data=data, pairs=pairs.get(doc.id, []))
+                                        content_type=doc.content_type, data=data, pairs=pairs.get(doc.id, []), reading=read)
             if files is None:
                 skipped[bundle_writer.skip_reason(doc.content_type, data)] += 1
                 continue

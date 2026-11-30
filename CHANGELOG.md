@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- PDFs and images are read (roadmap step 8, issue #9). PDF, TIFF, JPEG and PNG attachments are read on the
+  container itself: a PDF's own text and word positions by Poppler, and scans and images by Tesseract, with
+  each word's confidence. `Name: value` lines become field values, and each document's bundle holds its
+  pages, words, blocks, lines and fields with the words they came from. The file's kind is decided from its
+  first bytes. Each read runs as a separate program with time, memory, CPU and file-size limits, in a
+  private scratch folder; a file that cannot be read is skipped with a reason code and never fails the job.
+  New settings `SMPLDOC_READER`, `SMPLDOC_READER_LANGUAGES` and `SMPLDOC_READER_MAX_PAGES`. The `started`
+  log line names the reading programs and their versions. CI reads real PDFs and images inside the built
+  image with the hardening flags.
+
 ### Documentation
 
 - `docs/DURABILITY.md`: the journal design. Every change is an append-only, hash-chained event before
