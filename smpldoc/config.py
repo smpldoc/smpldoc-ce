@@ -1,6 +1,7 @@
 """Settings come from environment variables only. Unknown SMPLDOC_* names are an error, so a typo
 cannot silently leave a safe default in place. Secrets can be read from a file (the *_FILE form),
 and are never printed."""
+import os
 import re
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
@@ -109,6 +110,11 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
         raise ConfigError("SMPLDOC_BIND must not be empty")
 
     url, token = env.get("SMPLDOC_RELAY_URL") or None, _token(env)
+    if token is None:  # the token `link` saved (docs/ROADMAP.md step 7)
+        saved = os.path.join(env.get("SMPLDOC_DATA_DIR", "/data"), "relay_token")
+        if os.path.isfile(saved):
+            with open(saved, encoding="utf-8") as f:
+                token = f.read().strip() or None
     if url:
         try:
             validate_url(url)

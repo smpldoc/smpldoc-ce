@@ -8,6 +8,9 @@ from urllib.parse import parse_qs, unquote, urlparse
 class FakeRelay:
     def __init__(self, token="tok", redirect_to=None, raw_pad=0):
         self.token, self.redirect_to, self.raw_pad = token, redirect_to, raw_pad
+        # Linking (step 7): pending polls before approval, or "expired"; and a collection pace.
+        self.link_pending, self.link_outcome, self.linked_address = 1, "approve", "3f9a1c7e5b2d8a40@relay.test"
+        self.retry_after = None
         self.queue, self.inflight, self.seen = [], {}, []
         self._n = 0
         relay = self
@@ -33,6 +36,13 @@ class FakeRelay:
                 if not self._auth():
                     return
                 u = urlparse(self.path)
+                if u.path == "/v1/messages" and relay.retry_after is not None:
+                    self.send_response(429)
+                    self.send_header("Retry-After", str(relay.retry_after))
+                    self.send_header("Content-Length", "2")
+                    self.end_headers()
+                    self.wfile.write(b"{}")
+                    return
                 if relay.redirect_to:
                     self.send_response(302); self.send_header("Location", relay.redirect_to); self.end_headers(); return
                 if u.path == "/v1/messages":
@@ -52,6 +62,20 @@ class FakeRelay:
                 self._send(404)
 
             def do_POST(self):
+                path = urlparse(self.path).path
+                if path == "/v1/link":
+                    relay.seen.append((self.command, self.path, self.headers.get("Authorization")))
+                    return self._send(200, json.dumps({"user_code": "KQ7F-M2XD", "device_code": "d" * 43, "expires_in": 600,
+                                                       "interval": 5, "verify_url": "https://site.test/start/"}).encode())
+                if path == "/v1/link/token":
+                    relay.seen.append((self.command, self.path, self.headers.get("Authorization")))
+                    if relay.link_outcome == "expired":
+                        return self._send(410, b'{"error":"expired_token"}')
+                    if relay.link_pending > 0:
+                        relay.link_pending -= 1
+                        return self._send(428, b'{"error":"authorization_pending"}')
+                    return self._send(200, json.dumps({"token": relay.token, "address": relay.linked_address,
+                                                       "pull_url": relay.url}).encode())
                 if not self._auth():
                     return
                 parts = urlparse(self.path).path.split("/")  # '', v1, messages, <receipt>, ack|nack

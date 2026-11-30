@@ -19,6 +19,14 @@ class RelayAuthError(RelayError):
     pass
 
 
+class RelayBusy(RelayError):
+    """The relay paces collection (free tier: once an hour) and said when to come back."""
+
+    def __init__(self, retry_after):
+        super().__init__(f"the relay asks to wait {retry_after} seconds")
+        self.retry_after = retry_after
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -48,6 +56,9 @@ class RelayPull:
         except urllib.error.HTTPError as e:
             if e.code in (401, 403):
                 raise RelayAuthError("the relay refused the token") from None
+            if e.code == 429:
+                raw = (e.headers.get("Retry-After") or "").strip()
+                raise RelayBusy(int(raw) if raw.isdigit() else 3600) from None
             raise RelayError(f"relay answered {e.code}") from None
         except (urllib.error.URLError, OSError, TimeoutError) as e:
             raise RelayError(f"relay unreachable: {type(e).__name__}") from None

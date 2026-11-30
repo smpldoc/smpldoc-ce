@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | check-config | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | check-config | link [--label NAME] | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -14,7 +14,7 @@ from smpldoc.adapters.fs_bundle import BundleReadError, read_bundle_dir
 from smpldoc.adapters.plain_text import PlainTextExtractor
 from smpldoc.adapters.rules_guard import GuardedEvaluator
 from smpldoc.cli_admin import COMMANDS as ADMIN_COMMANDS, clean, run_admin
-from smpldoc.adapters.relay_pull import RelayError
+from smpldoc.adapters.relay_pull import RelayBusy, RelayError
 from smpldoc.adapters.sqlite_store import SqliteStore
 from smpldoc.config import ConfigError, load
 from smpldoc.domain import bundle
@@ -34,6 +34,14 @@ def run_loop(runner, beat, poll_seconds, wait, log):
     while True:
         try:
             summary = runner.run_once()
+        except RelayBusy as busy:  # paced by the relay: healthy, just wait as told (capped)
+            beat.beat()
+            errors = 0
+            seconds = min(max(busy.retry_after, 1), 3900)
+            log({"event": "relay_waiting", "seconds": seconds})
+            if wait(seconds):
+                return
+            continue
         except RelayError as exc:
             errors += 1
             log({"event": "relay_error", "error": type(exc).__name__})
@@ -182,6 +190,17 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         return _bundle_validate(args, out, err)
 
     try:
+        if command == "link":
+            from smpldoc.link import link
+            label = args[1] if len(args) == 2 and args[0] == "--label" else ""
+            if args and not label:
+                print("usage: link [--label NAME]", file=err)
+                return 2
+            config = load(env, need_relay=False)
+            if not config.relay_url:
+                print("set SMPLDOC_RELAY_URL to the relay first, for example https://relay.smpldoc.com", file=err)
+                return 2
+            return link(config.relay_url, label, config.data_dir, lambda: _open(config, env=env), out, err)
         if command == "restore":
             return _restore(load(env, need_relay=False), env, out, err)
         if command == "replay":
@@ -249,7 +268,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | check-config | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
+            print("usage: python -m smpldoc [run | check-config | link [--label NAME] | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
