@@ -178,11 +178,14 @@ class RealEnginesTest(unittest.TestCase):
             self.assertEqual(self.fields(r).get("amount_due"), "1234.56", kind)
 
     def test_a_multi_page_tiff(self):
-        pages = [make_docs.pgm_pixels(make_docs.render(self.pdf, "pgm", page=n, dpi=150)) for n in (1, 2)]
+        # Values long enough that OCR cannot mistake them: "A1" was once read as "Al" (Tesseract 5.5).
+        pdf = make_docs.text_pdf([["Invoice number: INV-1042"], ["Order number: ORD-58213"]])
+        pages = [make_docs.pgm_pixels(make_docs.render(pdf, "pgm", page=n, dpi=200)) for n in (1, 2)]
         r = self.read("tiff", make_docs.tiff(pages))
         self.assertEqual(len(r.pages), 2)
-        self.assertEqual(self.fields(r).get("ref"), "A1")
-        self.assertAlmostEqual(r.pages[0].width_pt, 1275 * 72 / lr.ASSUMED_DPI)
+        self.assertEqual(self.fields(r), {"invoice_number": "INV-1042", "order_number": "ORD-58213"})
+        self.assertEqual([e[:2] for e in r.engines], [("ocr", "tesseract")])
+        self.assertAlmostEqual(r.pages[0].width_pt, 1700 * 72 / lr.ASSUMED_DPI)
 
     def test_too_many_pages(self):
         reader = lr.LocalReader(self.scratch, max_pages=1)
