@@ -137,3 +137,24 @@ class MailOutConfigTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StorageSettings(unittest.TestCase):
+    """Where the journal, originals and bundles live (docs/DURABILITY.md)."""
+    BASE = {"SMPLDOC_DATA_DIR": "/data"}
+
+    def test_the_data_folder_is_the_default(self):
+        c = load(self.BASE, need_relay=False)
+        self.assertEqual((c.storage, c.storage_bucket), ("folder", None))
+
+    def test_a_bucket_needs_its_name_and_region(self):
+        with self.assertRaises(ConfigError):
+            load({**self.BASE, "SMPLDOC_STORAGE": "s3"}, need_relay=False)
+        c = load({**self.BASE, "SMPLDOC_STORAGE": "s3", "SMPLDOC_STORAGE_BUCKET": "acme-docs", "SMPLDOC_STORAGE_REGION": "eu-west-1"}, need_relay=False)
+        self.assertEqual((c.storage, c.storage_bucket, c.storage_prefix), ("s3", "acme-docs", "smpldoc/"))
+
+    def test_bad_storage_settings_are_refused(self):
+        for bad in ({"SMPLDOC_STORAGE": "ftp"}, {"SMPLDOC_STORAGE_PREFIX": "../x/"}, {"SMPLDOC_STORAGE_ENDPOINT": "http://example.com"},
+                    {"SMPLDOC_STORAGE_BUCKET": "Bad_Bucket"}):
+            with self.assertRaises(ConfigError, msg=bad):
+                load({**self.BASE, **bad}, need_relay=False)

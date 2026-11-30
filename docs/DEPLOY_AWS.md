@@ -169,3 +169,12 @@ for `/data` (an EBS volume; SQLite should not live on a network file system) and
 
 `aws cloudformation delete-stack --stack-name smpldoc-mail`. The bucket is kept on purpose (it may hold
 your mail); empty and delete it yourself when you are sure. Also remove the MX and CNAME records.
+
+## Keeping the container replaceable (optional)
+
+By default the journal, documents and bundles sit on the machine's disk. To make the container only a
+worker, keep them in a bucket instead: set `SMPLDOC_STORAGE=s3`, `SMPLDOC_STORAGE_BUCKET`,
+`SMPLDOC_STORAGE_REGION` and optionally `SMPLDOC_STORAGE_PREFIX` (default `smpldoc/`). The role needs
+`s3:ListBucket` on the bucket and `s3:GetObject` and `s3:PutObject` on the prefix; this stack does not
+grant them yet. Turn on bucket versioning. If the machine is lost, start a new one with the same
+settings and run `python -m smpldoc restore` before starting the container ([DURABILITY.md](DURABILITY.md)).

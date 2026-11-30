@@ -1,5 +1,7 @@
-"""A local stand-in for S3 (path style): ListObjectsV2, ranged GET, DELETE, server-side copy.
+"""A local stand-in for S3 (path style): ListObjectsV2 (paged), GET, ranged GET, PUT (with If-None-Match: *),
+DELETE, server-side copy.
 Every request must be signed; the signature is recomputed from the request as received."""
+import hashlib
 import re
 import threading
 from datetime import datetime, timezone
@@ -16,6 +18,7 @@ ACCESS, SECRET, REGION = "TESTACCESSKEY", "test-secret-key", "us-east-1"
 class FakeS3:
     def __init__(self, bucket="mail", list_body=None):
         self.bucket, self.objects, self.requests, self.list_body = bucket, {}, [], list_body
+        self.lock = threading.Lock()
         s3 = self
 
         class H(BaseHTTPRequestHandler):
@@ -55,13 +58,17 @@ class FakeS3:
                 bucket, key, query = self._split()
                 if bucket != s3.bucket:
                     return self._reply(404, b"<Error><Code>NoSuchBucket</Code></Error>")
-                if not key:  # ListObjectsV2
+                if not key:  # ListObjectsV2, paged with continuation-token, honouring start-after
                     q = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
-                    prefix = unquote(q.get("prefix", ""))
-                    keys = sorted(k for k in s3.objects if k.startswith(prefix))[: int(q.get("max-keys", 1000))]
+                    prefix, after = unquote(q.get("prefix", "")), unquote(q.get("start-after", ""))
+                    after = max(after, unquote(q.get("continuation-token", "")))
+                    page = int(q.get("max-keys", 1000))
+                    matching = sorted(k for k in s3.objects if k.startswith(prefix) and k > after)
+                    keys, more = matching[:page], len(matching) > page
                     body = s3.list_body or (
                         '<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
-                        f"<Name>{bucket}</Name><KeyCount>{len(keys)}</KeyCount><IsTruncated>false</IsTruncated>"
+                        f"<Name>{bucket}</Name><KeyCount>{len(keys)}</KeyCount><IsTruncated>{'true' if more else 'false'}</IsTruncated>"
+                        + (f"<NextContinuationToken>{escape(keys[-1])}</NextContinuationToken>" if more else "")
                         + "".join(f"<Contents><Key>{escape(k)}</Key><Size>{len(s3.objects[k])}</Size></Contents>" for k in keys)
                         + "</ListBucketResult>")
                     return self._reply(200, body.encode(), [("Content-Type", "application/xml")])
@@ -81,16 +88,25 @@ class FakeS3:
                 s3.objects.pop(key, None)
                 self._reply(204)
 
-            def do_PUT(self):  # CopyObject only
+            def do_PUT(self):  # PutObject (create-only with If-None-Match: *) or CopyObject
                 if not self._verify():
                     return self._reply(403)
                 _, key, _ = self._split()
                 src = unquote(self.headers.get("x-amz-copy-source", "")).lstrip("/")
-                sb, _, sk = src.partition("/")
-                if sb != s3.bucket or sk not in s3.objects:
-                    return self._reply(404, b"<Error><Code>NoSuchKey</Code></Error>")
-                s3.objects[key] = s3.objects[sk]
-                self._reply(200, b"<CopyObjectResult><ETag>x</ETag></CopyObjectResult>")
+                if src:
+                    sb, _, sk = src.partition("/")
+                    if sb != s3.bucket or sk not in s3.objects:
+                        return self._reply(404, b"<Error><Code>NoSuchKey</Code></Error>")
+                    s3.objects[key] = s3.objects[sk]
+                    return self._reply(200, b"<CopyObjectResult><ETag>x</ETag></CopyObjectResult>")
+                body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                if self.headers.get("x-amz-content-sha256") != hashlib.sha256(body).hexdigest():
+                    return self._reply(400, b"<Error><Code>XAmzContentSHA256Mismatch</Code></Error>")
+                with s3.lock:
+                    if self.headers.get("If-None-Match") == "*" and key in s3.objects:
+                        return self._reply(412, b"<Error><Code>PreconditionFailed</Code></Error>")
+                    s3.objects[key] = body
+                self._reply(200)
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"

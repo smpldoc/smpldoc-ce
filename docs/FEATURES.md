@@ -38,7 +38,7 @@ New features start as a row here, then an issue, then a failing test.
 | card | Classify each document and write its quick-read card | planned | | |
 | index | Search cards; `reindex` rebuilds the index from storage | planned | | |
 | bundle-upgrade | Upgrade bundles between format versions with nothing lost | planned | | `docs/bundle-upgrades/` |
-| blob-s3 | Journal, originals and bundles in an S3-compatible bucket | planned | | Reuses the SigV4 signer. Makes the container only a worker |
+| blob-s3 | Journal, originals and bundles in an S3-compatible bucket | built | `tests/test_s3_storage.py`, `tests/test_config.py` | `SMPLDOC_STORAGE=s3`. Reuses the SigV4 signer. Create-only journal writes. Tested against a local fake S3, not yet a real bucket |
 | extract-bedrock | Read PDFs and images with an AI service | planned | | Optional, operator configured |
 | portal | Web UI for jobs | planned | | Closed by default, OIDC required to bind beyond loopback. Look: `DESIGN.md` |
 | oidc | Sign-in through any OIDC provider | planned | | Recipes: Entra, Cognito, Okta, Clerk |
