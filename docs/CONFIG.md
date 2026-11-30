@@ -29,6 +29,9 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_STORAGE_REGION` | none, required for `s3` | The bucket's region |
 | `SMPLDOC_STORAGE_PREFIX` | `smpldoc/` | Folder in the bucket: `journal/`, `blob/` and `bundles/` live under it |
 | `SMPLDOC_STORAGE_ENDPOINT` | AWS | An S3-compatible server instead of AWS (Cloudflare R2, MinIO). `https` only (plain `http` on loopback). It must support create-only writes (`If-None-Match: *`) |
+| `SMPLDOC_READER` | `local` | `local`: read PDFs, TIFF, JPEG and PNG on this machine with the image's Poppler and Tesseract. `off`: store them unread. The `started` log line names the programs and their versions, or says `missing` |
+| `SMPLDOC_READER_LANGUAGES` | `eng` | Tesseract languages, joined by `+` (`eng+deu`). The image has English only: other languages need their `tesseract-ocr-*` package in your own image |
+| `SMPLDOC_READER_MAX_PAGES` | `100` | Files with more pages (1 to 2000) are not read; the job goes on and the bundle step says `too-many-pages` |
 | `SMPLDOC_POLL_SECONDS` | `30` | Seconds between pulls (1 to 3600). Errors back off up to 8 times longer |
 | `SMPLDOC_BATCH` | `10` | Messages per pull (1 to 100) |
 | `SMPLDOC_BIND` | `127.0.0.1` | Listen address. The image sets `0.0.0.0` because only health checks are served |

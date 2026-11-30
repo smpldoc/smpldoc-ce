@@ -6,9 +6,9 @@ routes the job to where it should go.
 It is **self-hosted**: one container in your own cloud account. Your documents never reach us.
 Free and open source under Apache-2.0.
 
-> **Status: early, no release yet.** The job pipeline, mail intake, rules, forwarding and the
-> document bundle format are built and tested. Reading PDFs and images, search, MCP and a signed
-> release come next. Watch or star the repository to follow progress.
+> **Status: early, no release yet.** The job pipeline, mail intake, rules, forwarding, the
+> document bundle format, the journal and reading PDFs and images are built and tested. Cards,
+> search, MCP and a signed release come next. Watch or star the repository to follow progress.
 
 ## How it works
 
@@ -28,9 +28,9 @@ Free and open source under Apache-2.0.
 | Runs as | One container and a disk |
 | Stores | SQLite, originals and bundles on the disk (a bucket for bundles is planned) |
 | Mail in | SES to S3, or a relay ([protocol](docs/RELAY_PROTOCOL.md)) |
-| Reads documents with | Plain text today; PDFs and images (offline OCR) next |
+| Reads documents with | Text, PDF, TIFF, JPEG and PNG, offline (Poppler and Tesseract in the image) |
 | Managed with | Commands today; a web portal later |
-| Depends on | The Python 3.12 standard library, nothing else |
+| Depends on | The Python 3.12 standard library, plus Poppler and Tesseract from Debian ([why](https://github.com/smpldoc/smpldoc-ce/issues/9)) |
 
 ## Documentation
 

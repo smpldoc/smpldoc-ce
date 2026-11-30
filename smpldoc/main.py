@@ -293,9 +293,14 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         return 3
     store = _open(config, actor="runner", env=env)
     blob, bundles = _files(config, env)
+    reader = None
+    if config.reader == "local":
+        from smpldoc.adapters.local_reader import LocalReader
+        reader = LocalReader(os.path.join(config.data_dir, "scratch"), languages=config.reader_languages,
+                             max_pages=config.reader_max_pages)
     runner = Runner(build_mail_in(config, env), store, blob,
                     PlainTextExtractor(), batch=config.batch,
-                    bundles=bundles,
+                    bundles=bundles, reader=reader,
                     mail_out=build_mail_out(config), evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes)
     server = build_server(config.bind, config.port, routes)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -308,7 +313,9 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         if threading.current_thread() is threading.main_thread():
             for sig in (signal.SIGTERM, signal.SIGINT):
                 signal.signal(sig, lambda *_: stop.set())
-        log({"event": "started", "bind": config.bind, "port": config.port})
+        # Which programs read PDFs and images: their versions, "missing" (files are then skipped), or "off".
+        log({"event": "started", "bind": config.bind, "port": config.port,
+             "reader": "off" if reader is None else reader.versions() or "missing"})
         run_loop(runner, beat, config.poll_seconds, stop.wait, log)
         log({"event": "stopped"})
         return 0

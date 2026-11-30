@@ -17,6 +17,8 @@ from tests.contracts import journaled
 from tests.fake_relay import FakeRelay
 from tests.fake_smtp import FakeSmtp
 from tests.test_runner import mail
+from tests import make_docs
+from tests.test_local_reader import needs_engines
 
 
 def free_port():
@@ -237,6 +239,56 @@ class BundleEndToEndTest(unittest.TestCase):
                 t.join(15)
             self.assertEqual(result, [0])
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(data, "bundles")).st_mode) & 0o077, 0)
+
+
+class ReadEndToEndTest(unittest.TestCase):
+    """Roadmap step 8: a PDF arrives by mail, is read on this machine, and becomes a valid bundle."""
+
+    def run_with(self, raw, extra=None):
+        relay = FakeRelay()
+        self.addCleanup(relay.close)
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d)
+        data = os.path.join(d, "data")
+        env = {"SMPLDOC_DATA_DIR": data, "SMPLDOC_RELAY_URL": relay.url, "SMPLDOC_RELAY_TOKEN": "tok",
+               "SMPLDOC_POLL_SECONDS": "1", "SMPLDOC_PORT": str(free_port()), **(extra or {})}
+        self.assertEqual(main(["add-company", "acme", "Acme"], env, out=io.StringIO(), err=io.StringIO()), 0)
+        relay.deliver(raw, "s@x.test", "acme@in.test", "pass")
+        stop, result, err = threading.Event(), [], io.StringIO()
+        t = threading.Thread(target=lambda: result.append(main(["run"], env, out=io.StringIO(), err=err, stop=stop)))
+        t.start()
+        try:
+            def done():
+                return any('"cycle"' in line and json.loads(line).get("completed") for line in err.getvalue().splitlines())
+            deadline = time.time() + 60
+            while time.time() < deadline and not done():
+                time.sleep(0.1)
+        finally:
+            stop.set()
+            t.join(30)
+        self.assertEqual(result, [0])
+        return data, [json.loads(line) for line in err.getvalue().splitlines()]
+
+    def test_the_start_line_says_which_reader_is_in_use(self):
+        _, logs = self.run_with(mail(), {"SMPLDOC_READER": "off"})
+        self.assertEqual(logs[0]["event"], "started")
+        self.assertEqual(logs[0]["reader"], "off")
+
+    @needs_engines
+    def test_a_pdf_attachment_is_read_and_bundled(self):
+        from email.message import EmailMessage
+        m = EmailMessage()
+        m["From"], m["To"], m["Subject"], m["Message-ID"] = "s@x.test", "acme@in.test", "Scan", "<pdf-e2e@x.test>"
+        m.set_content("See attached.")
+        m.add_attachment(make_docs.text_pdf([["Invoice number: INV-1042"]]), maintype="application", subtype="pdf", filename="inv.pdf")
+        data, logs = self.run_with(m.as_bytes())
+        self.assertEqual(set(logs[0]["reader"]), {"poppler", "tesseract"})
+        (bundle_id,) = [n for n in os.listdir(os.path.join(data, "bundles", "acme")) if not n.startswith(".")]
+        folder = os.path.join(data, "bundles", "acme", bundle_id)
+        out, err = io.StringIO(), io.StringIO()
+        self.assertEqual(main(["bundle-validate", folder], {}, out=out, err=err), 0, err.getvalue())
+        self.assertNotIn("INV-1042", json.dumps(logs))  # no document text in logs
+        self.assertEqual(os.listdir(os.path.join(data, "scratch")), [])
 
 
 class ForwardEndToEndTest(unittest.TestCase):

@@ -15,7 +15,8 @@ KNOWN = {"SMPLDOC_DATA_DIR", "SMPLDOC_RELAY_URL", "SMPLDOC_RELAY_TOKEN", "SMPLDO
          "SMPLDOC_S3_AUTHSERV_ID", "SMPLDOC_MAIL_DOMAIN", "SMPLDOC_MAX_MESSAGE_BYTES",
          "SMPLDOC_SMTP_HOST", "SMPLDOC_SMTP_PORT", "SMPLDOC_SMTP_SECURITY", "SMPLDOC_SMTP_USER", "SMPLDOC_SMTP_PASSWORD",
          "SMPLDOC_SMTP_PASSWORD_FILE", "SMPLDOC_MAIL_FROM", "SMPLDOC_MAX_FORWARD_BYTES",
-         "SMPLDOC_STORAGE", "SMPLDOC_STORAGE_BUCKET", "SMPLDOC_STORAGE_REGION", "SMPLDOC_STORAGE_PREFIX", "SMPLDOC_STORAGE_ENDPOINT"}
+         "SMPLDOC_STORAGE", "SMPLDOC_STORAGE_BUCKET", "SMPLDOC_STORAGE_REGION", "SMPLDOC_STORAGE_PREFIX", "SMPLDOC_STORAGE_ENDPOINT",
+         "SMPLDOC_READER", "SMPLDOC_READER_LANGUAGES", "SMPLDOC_READER_MAX_PAGES"}
 SMTP_HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
@@ -23,6 +24,7 @@ REGION = re.compile(r"^[a-z]{2}(?:-[a-z]+)+-\d$")
 PREFIX = re.compile(r"^(?:[A-Za-z0-9._-]+/)+$")
 DOMAIN = re.compile(r"^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")
 AUTHSERV = re.compile(r"^[A-Za-z0-9.-]+$")
+LANGUAGES = re.compile(r"^[a-z]{3}(?:_[a-z]+)?(?:\+[a-z]{3}(?:_[a-z]+)?){0,7}$")  # Tesseract names: eng, deu, chi_sim
 
 
 class ConfigError(Exception):
@@ -59,6 +61,10 @@ class Config:
     storage_region: Optional[str] = None
     storage_prefix: str = "smpldoc/"
     storage_endpoint: Optional[str] = None
+    # Reading PDFs and images on this machine (docs/ROADMAP.md step 8): "local" or "off".
+    reader: str = "local"
+    reader_languages: str = "eng"
+    reader_max_pages: int = 100
 
 
 def _number(env, name, default, low, high, kind):
@@ -182,7 +188,12 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
             raise ConfigError("SMPLDOC_STORAGE_ENDPOINT must be https (plain http only on loopback)") from None
     if storage == "s3" and not (st_bucket and st_region):
         raise ConfigError("SMPLDOC_STORAGE=s3 needs SMPLDOC_STORAGE_BUCKET and SMPLDOC_STORAGE_REGION")
+    reader = env.get("SMPLDOC_READER", "local")
+    if reader not in ("local", "off"):
+        raise ConfigError("SMPLDOC_READER must be local or off")
     return Config(
+        reader=reader, reader_languages=_checked(env, "SMPLDOC_READER_LANGUAGES", "eng", LANGUAGES, "language list like eng+deu"),
+        reader_max_pages=_number(env, "SMPLDOC_READER_MAX_PAGES", 100, 1, 2000, int),
         storage=storage, storage_bucket=st_bucket, storage_region=st_region, storage_prefix=st_prefix, storage_endpoint=st_endpoint,
         data_dir=env.get("SMPLDOC_DATA_DIR", "/data"), relay_url=url, relay_token=token,
         poll_seconds=_number(env, "SMPLDOC_POLL_SECONDS", 30.0, 1, 3600, float),

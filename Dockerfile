@@ -1,10 +1,16 @@
-# smpldoc-ce image. The base is pinned by digest; Dependabot proposes updates. No build tools, no
-# package installs: the app is the standard library plus the files in smpldoc/. The build applies
+# smpldoc-ce image. The base is pinned by digest; Dependabot proposes updates. No build tools and no
+# Python packages: the app is the standard library plus the files in smpldoc/. The build applies
 # Debian's security fixes to the packages already there, because the upstream image can lag them.
+#
+# Two programs read PDFs and images, offline (issue #9, docs/ROADMAP.md step 8): Poppler for a PDF's
+# own text and page images, Tesseract (English) for text in pixels. They come from Debian, signed and
+# security-patched, installed by name like the security fixes above: an exact version pin would vanish
+# from the mirror at the next Debian fix and break the build. The CI SBOM records every version.
 FROM python:3.12-slim-trixie@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
 
 # Smaller attack surface: nothing here needs pip at run time.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb \
  && { python -m pip uninstall -y pip setuptools wheel >/dev/null 2>&1 || true; } \
  && groupadd --system --gid 10001 smpldoc \

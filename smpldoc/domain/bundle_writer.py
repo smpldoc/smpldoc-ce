@@ -1,8 +1,9 @@
-"""Write a bundle (docs/BUNDLE_FORMAT.md) for a document smpldoc can read today: plain text.
+"""Write a bundle (docs/BUNDLE_FORMAT.md) for a document smpldoc can read: plain text, or a PDF or
+image that a reader adapter has read into a `Reading` (domain/reading.py).
 
 Pure functions: bytes in, a mapping of path to bytes out. Nothing here touches storage or imports an
-adapter. PDFs and images are not readable yet (roadmap step 3), so `skip_reason` says so and the
-caller records that no bundle was written. Everything is deterministic: the same inputs give the same
+adapter. A document that cannot be read is skipped with a short code, and the caller records that no
+bundle was written. Everything is deterministic: the same inputs give the same
 bytes, so writing a bundle again after a crash or a reprocess is harmless.
 
 Plain text has no page geometry, so words are placed on a fixed grid (60 lines of up to 100
@@ -16,6 +17,7 @@ from datetime import datetime, timezone
 from typing import Optional, Sequence
 
 from .bundle import FORMAT, VERSION
+from . import reading as rd
 
 MAX_TEXT_BYTES = 256 * 1024  # larger text is skipped, not cut: a bundle must hold everything read
 LINES_PER_PAGE, COLUMNS = 60, 100
@@ -46,14 +48,25 @@ def skip_reason(content_type: str, data: bytes) -> str:
 
 def build(*, company: str, bundle_id: str, job_id: str, created_at: str, sender: str, subject: str,
           filename: str, content_type: str, data: bytes, pairs: Sequence[tuple[str, str]],
-          source_kind: str = "mail") -> Optional[dict[str, bytes]]:
-    """The files of one bundle, or None if the document cannot be read yet."""
-    if skip_reason(content_type, data):
+          source_kind: str = "mail", reading: Optional[rd.Reading] = None) -> Optional[dict[str, bytes]]:
+    """The files of one bundle, or None if the document cannot be read yet. With a `reading`, the
+    document is a PDF or an image and its type comes from its bytes; `pairs` are not used, because the
+    fields are found in the reading itself, with the words they came from."""
+    if reading is not None:
+        kind = rd.sniff(data)
+        if not kind:
+            raise ValueError("a reading needs a PDF or an image")
+        original_type, engines = rd.CONTENT_TYPE[kind], _read_engines(reading)
+        text, layout, ids = _read_text_and_layout(reading)
+        fields = {"kind": "document", "fields": _read_fields(reading, ids)}
+    elif skip_reason(content_type, data):
         return None
+    else:
+        original_type, engines = "text/plain", _ENGINES
+        lines = _grid(data.decode("utf-8", errors="replace"))
+        text, layout, located = _text_and_layout(lines)
+        fields = {"kind": "document", "fields": _fields(pairs, lines, located)}
     when = _utc(created_at)
-    lines = _grid(data.decode("utf-8", errors="replace"))
-    text, layout, located = _text_and_layout(lines)
-    fields = {"kind": "document", "fields": _fields(pairs, lines, located)}
     pages = len(text["pages"])
     card = {"kind": "document", "category": "other", "title": _title(subject, filename), "parties": [], "dates": {},
             "totals": {}, "pages": pages, "language": "und", "summary": "", "tags": []}
@@ -63,8 +76,8 @@ def build(*, company: str, bundle_id: str, job_id: str, created_at: str, sender:
         "format": FORMAT, "version": VERSION, "bundle_id": bundle_id, "company": company, "job_id": job_id,
         "created_at": when,
         "source": {"kind": source_kind, "sender": sender[:320], "subject": _CONTROL.sub(" ", subject)[:998], "received_at": when},
-        "original": {"path": original, "content_type": "text/plain", "size": len(data), "sha256": _sha(data)},
-        "engines": _ENGINES,
+        "original": {"path": original, "content_type": original_type, "size": len(data), "sha256": _sha(data)},
+        "engines": engines,
         "files": {name: _sha(body) for name, body in derived.items()},
         "upgraded_from": [],
     }
@@ -123,6 +136,50 @@ def _block(page, n, line_ids, words):
 
 def _r(x: float) -> float:
     return round(x, 4)
+
+
+# ---- a reading -> text, layout, fields --------------------------------------------------------------
+def _read_engines(reading):
+    used = [{"step": step, "name": name, "version": version[:64]} for step, name, version in reading.engines]
+    return used + [{"step": "layout", "name": "reader-blocks", "version": "1"},
+                   {"step": "fields", "name": "label-lines", "version": "1"},
+                   {"step": "card", "name": "basic", "version": "1"}]
+
+
+def _read_text_and_layout(reading):
+    """text.json and layout.json from what the reader found, and for each (page, word) the ids it got.
+    A word longer than the format allows is split into pieces that share its box."""
+    pages, layout_pages, ids = [], [], {}
+    for p, page in enumerate(reading.pages, 1):
+        words, blocks = [], []
+        for line in rd.lines(page):
+            line_ids = []
+            for i, w in line:
+                mine = []
+                for start in range(0, len(w.text), MAX_WORD):
+                    wid = f"p{p}w{len(words) + 1}"
+                    words.append({"id": wid, "text": w.text[start:start + MAX_WORD], "box": [_r(x) for x in w.box],
+                                  "confidence": _r(w.confidence)})
+                    mine.append(wid)
+                ids[(p - 1, i)] = mine
+                line_ids += mine
+            if not line_ids:
+                continue
+            block_key = line[0][1].block
+            if blocks and blocks[-1][0] == block_key:
+                blocks[-1][1].append(line_ids)
+            else:
+                blocks.append((block_key, [line_ids]))
+        pages.append({"page": p, "width_pt": _r(page.width_pt), "height_pt": _r(page.height_pt), "rotation": 0,
+                      "source": page.source, "words": words})
+        layout_pages.append({"page": p, "blocks": [_block(p, n, lines_, words) for n, (_, lines_) in enumerate(blocks, 1)]})
+    return {"pages": pages}, {"pages": layout_pages}, ids
+
+
+def _read_fields(reading, ids):
+    return [{"name": _field_name(f.name), "value": f.value, "confidence": f.confidence,
+             "evidence": [wid for ref in f.evidence for wid in ids[ref]], "engine": "label-lines"}
+            for f in rd.label_fields(reading)]
 
 
 # ---- fields ----------------------------------------------------------------------------------

@@ -504,3 +504,106 @@ class Bundles(RunnerCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# ---- PDFs and images (roadmap step 8) -----------------------------------------------------------------
+from smpldoc.domain import reading as rd  # noqa: E402
+
+
+class FakeReader:
+    """Reads any PDF or image as one page holding `Ref: R-7`, or fails as told."""
+
+    def __init__(self, fail=None, fail_times=0):
+        self.fail, self.fail_times, self.calls = fail, fail_times, []
+
+    def read(self, kind, data):
+        self.calls.append(kind)
+        if self.fail_times:
+            self.fail_times -= 1
+            raise OSError("engine crashed on secret document text")
+        if self.fail:
+            raise rd.ReadError(self.fail)
+        words = (rd.Word("Ref:", (0.1, 0.1, 0.2, 0.12), 0.99, 1, 1), rd.Word("R-7", (0.21, 0.1, 0.3, 0.12), 0.9, 1, 1))
+        return rd.Reading((rd.Page(612, 792, "ocr", words),), (("ocr", "tesseract", "5.5.0"),))
+
+
+def scan_mail(files=(("scan.pdf", b"%PDF-1.4 fake"),), body="See attached.\n"):
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Message-ID"] = "s@x.test", "acme@in.test", "Scan", "<scan@x.test>"
+    m.set_content(body)
+    for name, data in files:
+        m.add_attachment(data, maintype="application", subtype="octet-stream", filename=name)
+    return m.as_bytes()
+
+
+class ReadDocuments(RunnerCase):
+    def setUp(self):
+        super().setUp()
+        self.bundles = MemoryBundleStore()
+
+    def run_bundled(self, **kw):
+        return self.runner(bundles=self.bundles, **kw).run_once()
+
+    def test_a_pdf_is_read_its_fields_kept_and_its_bundle_written(self):
+        reader = FakeReader()
+        self.deliver(scan_mail())
+        self.run_bundled(reader=reader)
+        job = self.only_job()
+        self.assertEqual((job.status, reader.calls), ("ready", ["pdf"]))
+        (pdf,) = [d for d in self.store.list_documents(self.acme.id, job.id) if d.filename == "scan.pdf"]
+        self.assertEqual([(v.document_id, v.name, v.value) for v in self.store.list_field_values(self.acme.id, job.id)],
+                         [(pdf.id, "ref", "R-7")])
+        files = self.bundles.get("acme", pdf.id)
+        self.assertEqual(bundle.validate(files), [])
+        self.assertEqual(json.loads(files["fields.json"])["fields"][0]["evidence"], ["p1w2"])
+        (event,) = [e for e in self.store.list_events(self.acme.id, job.id) if e.step == "bundle"]
+        self.assertEqual(event.detail, "1 written")
+
+    def test_the_kind_comes_from_the_bytes_and_each_file_is_read_once(self):
+        reader = FakeReader()
+        png, tif, jpg = b"\x89PNG\r\n\x1a\n..", b"II*\x00..", b"\xff\xd8\xff.."
+        self.deliver(scan_mail([("a.pdf", png), ("b.txt", tif), ("c", jpg), ("d.pdf", b"PK\x03\x04 not a pdf")]))
+        self.run_bundled(reader=reader)
+        self.assertEqual(reader.calls, ["png", "tiff", "jpeg"])
+        (event,) = [e for e in self.store.list_events(self.acme.id, self.only_job().id) if e.step == "bundle"]
+        self.assertEqual(event.detail, "3 written, 1 skipped (not-readable-yet)")
+
+    def test_a_file_that_cannot_be_read_is_skipped_and_the_job_still_finishes(self):
+        self.deliver(scan_mail())
+        self.run_bundled(reader=FakeReader(fail="too-many-pages"))
+        job = self.only_job()
+        self.assertEqual(job.status, "ready")
+        self.assertEqual(self.bundles.list_ids("acme"), [])
+        self.assertEqual(self.steps(job), [("ingest", "ok"), ("extract", "ok"), ("bundle", "ok"), ("rules", "ok"), ("finish", "ok")])
+        (event,) = [e for e in self.store.list_events(self.acme.id, job.id) if e.step == "bundle"]
+        self.assertEqual(event.detail, "0 written, 1 skipped (too-many-pages)")
+
+    def test_an_engine_crash_is_retried_and_never_stores_document_text(self):
+        self.deliver(scan_mail())
+        self.run_bundled(reader=FakeReader(fail_times=1))
+        job = self.only_job()
+        self.assertEqual(job.status, "ready")
+        self.assertIn(("extract", "retry"), self.steps(job))
+        self.assertNotIn("secret", " ".join(e.detail for e in self.store.list_events(self.acme.id, job.id)))
+        self.assertEqual(len(self.bundles.list_ids("acme")), 1)
+
+    def test_the_message_text_is_never_sent_to_the_reader(self):
+        reader = FakeReader()
+        self.deliver(mail(body="%PDF-1.4 looks like a pdf but is the message text\n"))
+        self.run_bundled(reader=reader)
+        self.assertEqual(reader.calls, [])
+
+    def test_a_reprocess_reads_the_unchanged_original_again(self):
+        reader = FakeReader()
+        self.deliver(scan_mail())
+        self.run_bundled(reader=reader)
+        job = self.only_job()
+        self.store.move_job(self.acme.id, job.id, ("ready",), "extracting")
+        self.run_bundled(reader=reader)
+        self.assertEqual(reader.calls, ["pdf", "pdf"])
+        self.assertEqual(len(self.store.list_field_values(self.acme.id, job.id)), 1)
+
+    def test_without_a_reader_a_pdf_is_skipped_as_before(self):
+        self.deliver(scan_mail())
+        self.run_bundled()
+        (event,) = [e for e in self.store.list_events(self.acme.id, self.only_job().id) if e.step == "bundle"]
+        self.assertEqual(event.detail, "0 written, 1 skipped (not-readable-yet)")
