@@ -1,0 +1,36 @@
+# Documentation
+
+Every page, grouped by what you are trying to do. Each page starts with what it covers and how
+finished that part is.
+
+## Run it
+
+| Page | What it covers |
+| --- | --- |
+| [DEPLOY_AWS.md](DEPLOY_AWS.md) | Deploy on AWS: SES, a private bucket, one machine, no stored keys |
+| [CONFIG.md](CONFIG.md) | Every setting, its default and what it means |
+| [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and the commands that manage them |
+
+## Build on it
+
+| Page | What it covers |
+| --- | --- |
+| [BUNDLE_FORMAT.md](BUNDLE_FORMAT.md) | The document bundle: files, schemas, versions |
+| [RELAY_PROTOCOL.md](RELAY_PROTOCOL.md) | How the container pulls mail from a relay, so anyone can run one |
+
+## How it is made
+
+| Page | What it covers |
+| --- | --- |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The container, its ports and adapters, and where code goes |
+| [FEATURES.md](FEATURES.md) | One row per feature, with its status and tests |
+| [ROADMAP.md](ROADMAP.md) | What comes next, in order |
+| [DESIGN.md](DESIGN.md) | How the portal will look: calm, stable, friendly |
+
+## About the project
+
+| Page | What it covers |
+| --- | --- |
+| [../SECURITY.md](../SECURITY.md) | What smpldoc will never do, how to verify a release, how to report a problem |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to help |
+| [../CHANGELOG.md](../CHANGELOG.md) | What changed, release by release |

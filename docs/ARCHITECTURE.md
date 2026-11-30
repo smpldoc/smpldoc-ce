@@ -1,7 +1,7 @@
 # Architecture
 
-**Status: first code.** The core runner, the SQLite store, the file blob, a plain-text extractor and
-the relay-pull mail adapter exist, with tests. See [FEATURES.md](FEATURES.md) for what is built and
+**Status: first code.** The core runner, the SQLite store, the file blob, a plain-text extractor,
+mail from a relay or from SES through S3, rules, forwarding and bundle writing exist, with tests. See [FEATURES.md](FEATURES.md) for what is built and
 planned, [ROADMAP.md](ROADMAP.md) for what comes next, and [RELAY_PROTOCOL.md](RELAY_PROTOCOL.md) for the relay.
 
 ## The shape

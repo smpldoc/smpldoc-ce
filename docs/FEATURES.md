@@ -36,7 +36,7 @@ New features start as a row here, then an issue, then a failing test.
 | bundle-upgrade | Upgrade bundles between format versions with nothing lost | planned | | `docs/bundle-upgrades/` |
 | blob-s3 | Bundles in an S3-compatible bucket | planned | | Reuses the SigV4 signer |
 | extract-bedrock | Read PDFs and images with an AI service | planned | | Optional, operator configured |
-| portal | Web UI for jobs | planned | | Closed by default, OIDC required to bind beyond loopback |
+| portal | Web UI for jobs | planned | | Closed by default, OIDC required to bind beyond loopback. Look: `DESIGN.md` |
 | oidc | Sign-in through any OIDC provider | planned | | Recipes: Entra, Cognito, Okta, Clerk |
 | mcp | MCP server: search cards, read bundles | planned | | Read only by default, same OIDC tokens |
 | container-release | Sign, SBOM and publish the image on a version tag | planned | | cosign, CycloneDX |
