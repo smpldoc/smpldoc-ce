@@ -27,6 +27,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The journal (roadmap step 3, `docs/DURABILITY.md`): a `Journal` port for an append-only, hash-chained
+  record of every change. Each event has a gap-free number, a random UUID, a time, a type, the company,
+  who caused it, its data, and the hash of the event before it. The folder adapter writes one file per
+  event under `<data dir>/journal/`, durably before returning, never overwrites one, and lets only one
+  process write at a time. `python -m smpldoc journal-verify` walks the chain and names the first
+  missing, reordered or edited event. Nothing writes to the journal yet; step 4 routes every change
+  through it.
 - Bundles are written (roadmap step 2). Each readable document (plain text today) becomes a v1.0 bundle in
   `<data dir>/bundles/<company>/<bundle id>/`, written whole or not at all, with a `bundle` step event. A new
   `BundleStore` port with a folder adapter and an in-memory adapter that pass one shared contract test, a

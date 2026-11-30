@@ -87,3 +87,28 @@ class MemoryMailOut:
             raise SendError("simulated failure", permanent=self.permanent)
         self.sent.append(mail)
         return f"<mem{next(self._n)}@memory.invalid>"
+
+
+class MemoryJournal:
+    """The journal in memory (docs/DURABILITY.md). Same rules as the folder journal; nothing persisted."""
+
+    def __init__(self, clock=None):
+        from smpldoc.domain.journal import utc_now
+        self._events, self._clock = [], clock or utc_now
+
+    def append(self, type_, company, actor, data):
+        import uuid
+        from smpldoc.domain.journal import GENESIS, make_event
+        prev = self._events[-1]["hash"] if self._events else GENESIS
+        e = make_event(len(self._events) + 1, str(uuid.uuid4()), self._clock(), type_, company, actor, data, prev)
+        self._events.append(e)
+        return e
+
+    def read(self, after=0):
+        return iter([e for e in self._events if e["seq"] > after])
+
+    def last(self):
+        return self._events[-1] if self._events else None
+
+    def close(self):
+        pass
