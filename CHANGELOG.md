@@ -19,6 +19,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The SQLite store is now a view: it refuses any write that is not the journal applying an event. A
+  data folder written before the journal existed is refused at start (there is no release yet, so
+  start from an empty folder). The journal's lock is now held per write instead of for the life of the
+  process.
 - Base image moved from Debian 12 (bookworm) to Debian 13 (trixie), same Python 3.12, pinned by
   digest. The bookworm image carried a fixable high-severity PAM finding that its upstream image had
   not yet picked up, which failed the image scan. The build now also applies Debian's security fixes
@@ -27,6 +31,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Every change goes through the journal (roadmap step 4, `docs/DURABILITY.md`). Each write holds the
+  journal's lock, applies events it has not seen, tries the change, appends one event (method,
+  arguments, the ids it creates and its time) only if something changed, then commits the database
+  with "applied up to this event". A crash between the event and the commit is repaired on the next
+  write or start. Replaying the journal into an empty database gives exactly the same database. The
+  running container and commands run beside it share one gap-free journal.
 - The journal (roadmap step 3, `docs/DURABILITY.md`): a `Journal` port for an append-only, hash-chained
   record of every change. Each event has a gap-free number, a random UUID, a time, a type, the company,
   who caused it, its data, and the hash of the event before it. The folder adapter writes one file per

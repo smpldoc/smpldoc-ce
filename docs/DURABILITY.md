@@ -1,6 +1,7 @@
 # Durability: the journal
 
-**Status: design, agreed 2026-11-30. Being built (`ROADMAP.md`, steps 3 to 7).**
+**Status: agreed 2026-11-30. Built: the journal and every write through it (steps 3 and 4). Next:
+restore and rewind commands, bucket storage, linking to the relay (`ROADMAP.md`, steps 5 to 7).**
 
 smpldoc must never lose mail, never change anything without a record of it, and always be able to go
 back to an earlier state and process again. This page is the contract for how that works. It is the
@@ -57,9 +58,15 @@ journal  append the event and wait until it is durable
 apply    update SQLite and its "last applied" mark in one transaction
 ```
 
-A move that is not allowed writes no event and returns "no". There is one writer at a time. If the
-container stops between journal and apply, it applies the missing events from the journal when it
-starts again.
+A move that is not allowed writes no event and returns "no". There is one writer at a time: each write
+holds the journal's lock from "decide" to "apply", so the running container and a command run beside
+it (`add-company`, `rules`) take turns on one gap-free journal. Before deciding, the writer applies any
+events it has not seen yet. If the container stops between journal and apply, that same catch-up
+applies the missing event the next time anything writes or starts.
+
+How it is enforced: the SQLite view refuses every write unless the journal is applying an event, and
+a test fails the build if a write method is added without an event type, or if any code reaches into
+the database directly. A data folder written before the journal existed is refused at start.
 
 ## Going back and processing again
 

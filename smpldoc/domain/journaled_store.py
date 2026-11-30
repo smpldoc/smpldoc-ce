@@ -1,0 +1,147 @@
+"""The Store, journaled (docs/DURABILITY.md, roadmap step 4). The only way state changes.
+
+Every write, under the journal's single-writer lock:
+  1. catch up: apply any events the view has not seen (another process, or a crash before commit)
+  2. try the change in a view transaction, with new ids and one time recorded
+  3. nothing changed (a refused move, a repeated job): roll back, write no event
+  4. append the event, with the method, its arguments, the ids and the time, durably
+  5. commit the view with "applied up to this event"
+
+A crash after 4 and before 5 is repaired by step 1 next time. Replaying the journal into an empty view
+gives exactly the same database, because every id and time comes from the event.
+"""
+import threading
+from dataclasses import asdict
+
+from .models import Condition, NewDocument, NewValue
+
+# Store method -> event type. Anything not listed here is a read and goes straight to the view.
+WRITES = {
+    "add_company": "company.added",
+    "create_job": "job.created",
+    "set_status": "job.status_set",
+    "complete_job": "job.completed",
+    "move_job": "job.moved",
+    "settle_delivery": "job.delivery_settled",
+    "add_event": "job.step",
+    "add_rule": "rule.added",
+    "set_rule_enabled": "rule.enabled_set",
+    "delete_rule": "rule.deleted",
+    "add_target": "target.added",
+    "delete_target": "target.deleted",
+}
+
+
+class NotJournaled(RuntimeError):
+    """The database has data the journal knows nothing about."""
+
+
+def _decode(method, args):
+    args = dict(args)
+    if method == "create_job":
+        args["documents"] = [NewDocument(**d) for d in args["documents"]]
+    elif method == "complete_job":
+        args["values"] = [NewValue(**v) for v in args["values"]]
+        args["conflict"] = tuple(args["conflict"])
+    elif method == "add_rule":
+        args["conditions"] = [Condition(**c) for c in args["conditions"]]
+    return args
+
+
+def _changed(result):
+    if isinstance(result, tuple) and len(result) == 2 and isinstance(result[1], bool):
+        return result[1]  # create_job: (job, created)
+    if isinstance(result, bool):
+        return result  # a compare-and-set that did not match changed nothing
+    return True
+
+
+class JournaledStore:
+    def __init__(self, view, journal, actor="runner"):
+        self.view, self.journal, self.actor = view, journal, actor
+        self._lock = threading.RLock()
+        with self._lock, journal.writing():
+            if view.applied() == 0 and journal.last() is None and view.has_data():
+                raise NotJournaled("this database was written before the journal existed: start from an empty "
+                                   "data folder (there is no release yet, so nothing needs migrating)")
+            self._catch_up()
+
+    def __getattr__(self, name):
+        return getattr(self.view, name)  # reads
+
+    def close(self):
+        self.view.close()
+        close = getattr(self.journal, "close", None)
+        if close:
+            close()
+
+    def catch_up(self):
+        with self._lock, self.journal.writing():
+            self._catch_up()
+
+    def _catch_up(self):
+        for e in self.journal.read(after=self.view.applied()):
+            d = e["data"]
+            with self.view.applying(d["ids"], d["at"]):
+                getattr(self.view, d["method"])(**_decode(d["method"], d["args"]))
+                self.view.commit(e["seq"])
+
+    def _write(self, method, company, args):
+        with self._lock, self.journal.writing():
+            self._catch_up()
+            with self.view.applying() as tx:
+                result = getattr(self.view, method)(**_decode(method, args))
+                if not _changed(result):
+                    return result  # leaving without commit rolls the transaction back
+                if company is None:
+                    company = result.id  # add_company: the event belongs to the company it creates
+                event = self.journal.append(WRITES[method], company, self.actor,
+                                            {"method": method, "args": args, "ids": tx.ids, "at": tx.at})
+                self.view.commit(event["seq"])
+            return result
+
+    # ---- writes: same signatures as the Store port --------------------------------------------
+    def add_company(self, slug, name):
+        return self._write("add_company", None, {"slug": slug, "name": name})
+
+    def create_job(self, company_id, source_id, sender, subject, raw_key, status, documents, recipient=""):
+        return self._write("create_job", company_id, {
+            "company_id": company_id, "source_id": source_id, "sender": sender, "subject": subject, "raw_key": raw_key,
+            "status": status, "documents": [asdict(d) for d in documents], "recipient": recipient})
+
+    def set_status(self, company_id, job_id, status, error=""):
+        return self._write("set_status", company_id, {"company_id": company_id, "job_id": job_id, "status": status, "error": error})
+
+    def complete_job(self, company_id, job_id, values, status="ready", conflict=(), forward_target=""):
+        return self._write("complete_job", company_id, {
+            "company_id": company_id, "job_id": job_id, "values": [asdict(v) for v in values], "status": status,
+            "conflict": list(conflict), "forward_target": forward_target})
+
+    def move_job(self, company_id, job_id, from_statuses, to_status, forward_target=None, clear_conflict=True):
+        return self._write("move_job", company_id, {
+            "company_id": company_id, "job_id": job_id, "from_statuses": list(from_statuses), "to_status": to_status,
+            "forward_target": forward_target, "clear_conflict": clear_conflict})
+
+    def settle_delivery(self, company_id, job_id, ok, error=""):
+        return self._write("settle_delivery", company_id, {"company_id": company_id, "job_id": job_id, "ok": ok, "error": error})
+
+    def add_event(self, company_id, job_id, step, outcome, attempt=1, detail=""):
+        return self._write("add_event", company_id, {
+            "company_id": company_id, "job_id": job_id, "step": step, "outcome": outcome, "attempt": attempt, "detail": detail})
+
+    def add_rule(self, company_id, name, action, target, conditions, enabled=True):
+        return self._write("add_rule", company_id, {
+            "company_id": company_id, "name": name, "action": action, "target": target,
+            "conditions": [{"field": c.field, "pattern": c.pattern} for c in conditions], "enabled": enabled})
+
+    def set_rule_enabled(self, company_id, rule_id, enabled):
+        return self._write("set_rule_enabled", company_id, {"company_id": company_id, "rule_id": rule_id, "enabled": enabled})
+
+    def delete_rule(self, company_id, rule_id):
+        return self._write("delete_rule", company_id, {"company_id": company_id, "rule_id": rule_id})
+
+    def add_target(self, company_id, name, address):
+        return self._write("add_target", company_id, {"company_id": company_id, "name": name, "address": address})
+
+    def delete_target(self, company_id, name):
+        return self._write("delete_target", company_id, {"company_id": company_id, "name": name})

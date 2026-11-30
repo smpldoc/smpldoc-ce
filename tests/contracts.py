@@ -10,6 +10,16 @@ from smpldoc.domain.models import Condition, NewDocument, NewValue
 RAW = b"From: a@b.test\r\n\r\nbody \x00\xff\xfe binary-safe\r\n"
 
 
+def journaled(path=":memory:", data_dir=None, actor="test"):
+    """A store that writes the only allowed way: through a journal (docs/DURABILITY.md). In memory, or
+    on a data folder exactly like the container (<data>/smpldoc.db and <data>/journal/)."""
+    from smpldoc.adapters.fs_journal import FileJournal
+    from smpldoc.adapters.memory import MemoryJournal
+    from smpldoc.adapters.sqlite_store import SqliteStore
+    from smpldoc.domain.journaled_store import JournaledStore
+    return JournaledStore(SqliteStore(path), FileJournal(data_dir) if data_dir else MemoryJournal(), actor=actor)
+
+
 class StoreContract:
     def make_store(self):
         raise NotImplementedError
@@ -403,6 +413,13 @@ class JournalContract:
         with self.assertRaises(ValueError):
             self.journal.append("job.created", "c1", "", {})
         self.assertIsNone(self.journal.last())
+
+    def test_writing_holds_the_lock_across_several_appends(self):
+        with self.journal.writing():
+            with self.journal.writing():
+                a = self.journal.append("job.event", "c1", "runner", {})
+            b = self.journal.append("job.event", "c1", "runner", {})
+        self.assertEqual((a["seq"], b["seq"]), (1, 2))
 
     def test_a_written_journal_verifies(self):
         from smpldoc.domain.journal import verify

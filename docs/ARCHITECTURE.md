@@ -41,7 +41,7 @@ same interfaces.
 | `MailIn`: a raw message appears, hand it over | `relay-pull` (built), `s3-inbox`, `imap` |
 | `MailOut`: send a message | `ses-send`, `smtp` |
 | `Extractor`: read a document, return field values | `bedrock`, others later |
-| `Store`: jobs, documents, field values, history | `sqlite` (first), Postgres later |
+| `Store`: jobs, documents, field values, history. Changed only through the journal, so it is a rebuildable view | `sqlite` (built, journaled), Postgres later |
 | `Blob`: original documents | `s3`, `filesystem` (built) |
 | `BundleStore`: one bundle (a set of files) per document, replaced whole | `filesystem` (built), `s3` |
 | `Journal`: every change, append-only and hash-chained ([DURABILITY.md](DURABILITY.md)) | `filesystem` (built), `memory` (built), `s3` |

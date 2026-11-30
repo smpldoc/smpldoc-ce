@@ -1,4 +1,8 @@
-"""Store adapter on a single SQLite file. Every query carries the company id."""
+"""Store adapter on a single SQLite file. Every query carries the company id.
+
+This is a view (docs/DURABILITY.md): it changes only while the journal applies an event
+(applying()), with the event's ids and time, and it remembers the last event applied. A write at any
+other time raises WriteOutsideJournal, so nothing can change state without a journal event."""
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -33,6 +37,8 @@ CREATE TABLE IF NOT EXISTS rule (
   conditions TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS forward_target (
   company_id TEXT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, PRIMARY KEY (company_id, name));
+CREATE TABLE IF NOT EXISTS journal_state (id INTEGER PRIMARY KEY CHECK (id = 1), applied INTEGER NOT NULL);
+INSERT OR IGNORE INTO journal_state VALUES (1, 0);
 """
 # Columns added after the first release of the schema: an older database file gains them on open.
 ADDED = {"job": [("recipient", "TEXT NOT NULL DEFAULT ''"), ("rule_conflict", "TEXT NOT NULL DEFAULT ''"),
@@ -47,6 +53,34 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+class WriteOutsideJournal(RuntimeError):
+    """State may change only while the journal applies an event (docs/DURABILITY.md)."""
+
+
+class _Apply:
+    """One event being applied: hands out the ids it creates (new ones, recorded, or the recorded ones
+    again on replay) and its one time."""
+
+    def __init__(self, ids, at):
+        self._replay = list(ids) if ids is not None else None
+        self.ids, self.at = [], at
+
+    def new_id(self):
+        i = self._replay.pop(0) if self._replay is not None else new_id()
+        self.ids.append(i)
+        return i
+
+
+def _journaled(method):
+    def guarded(self, *args, **kwargs):
+        if self._apply is None:
+            raise WriteOutsideJournal(f"{method.__name__} changes state: go through the journal (JournaledStore)")
+        return method(self, *args, **kwargs)
+    guarded.__name__ = method.__name__
+    guarded.__wrapped_journal__ = True
+    return guarded
+
+
 def _job(r):
     return Job(*r[:9], recipient=r[9], rule_conflict=tuple(x for x in r[10].split(",") if x), forward_target=r[11])
 
@@ -57,6 +91,7 @@ def _rule(r):
 
 class SqliteStore:
     def __init__(self, path=":memory:"):
+        self._apply = None
         self.db = sqlite3.connect(path, isolation_level=None, check_same_thread=False, timeout=10)
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
@@ -69,20 +104,54 @@ class SqliteStore:
     def close(self):
         self.db.close()
 
+    # ---- the journal's side ------------------------------------------------------------------
+    @contextmanager
+    def applying(self, ids=None, at=None):
+        """A write transaction for one event. Writes are allowed only inside. Nothing is kept unless
+        commit(seq) is called; leaving without it, or with an error, rolls everything back."""
+        if self._apply is not None:
+            raise RuntimeError("already applying an event")
+        self.db.execute("BEGIN IMMEDIATE")
+        self._apply = _Apply(ids, at or _now())
+        try:
+            yield self._apply
+        finally:
+            self._apply = None
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
+
+    def commit(self, seq):
+        self.db.execute("UPDATE journal_state SET applied = ? WHERE id = 1", (seq,))
+        self.db.execute("COMMIT")
+
+    def applied(self):
+        return self.db.execute("SELECT applied FROM journal_state WHERE id = 1").fetchone()[0]
+
+    def has_data(self):
+        return any(self.db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("company", "job", "rule", "forward_target"))
+
+    def _new_id(self):
+        return self._apply.new_id()
+
+    def _stamp(self):
+        return self._apply.at
+
     @contextmanager
     def _tx(self):
-        self.db.execute("BEGIN IMMEDIATE")
+        self.db.execute("SAVEPOINT op")
         try:
             yield
         except BaseException:
-            self.db.execute("ROLLBACK")
+            self.db.execute("ROLLBACK TO op")
+            self.db.execute("RELEASE op")
             raise
-        self.db.execute("COMMIT")
+        self.db.execute("RELEASE op")
 
     # ---- companies and jobs -------------------------------------------------------------
+    @_journaled
     def add_company(self, slug, name):
         try:
-            c = Company(new_id(), slug, name)
+            c = Company(self._new_id(), slug, name)
             self.db.execute("INSERT INTO company VALUES (?,?,?)", (c.id, c.slug, c.name))
             return c
         except sqlite3.IntegrityError:
@@ -96,17 +165,18 @@ class SqliteStore:
         row = self.db.execute("SELECT id, slug, name FROM company WHERE id = ?", (company_id,)).fetchone()
         return Company(*row) if row else None
 
+    @_journaled
     def create_job(self, company_id, source_id, sender, subject, raw_key, status, documents, recipient=""):
         with self._tx():
             row = self.db.execute(f"SELECT {JOB} FROM job WHERE company_id = ? AND source_id = ?", (company_id, source_id)).fetchone()
             if row:
                 return _job(row), False
-            job = Job(new_id(), company_id, source_id, status, sender, subject, raw_key, "", _now(), recipient)
+            job = Job(self._new_id(), company_id, source_id, status, sender, subject, raw_key, "", self._stamp(), recipient)
             self.db.execute("INSERT INTO job (id, company_id, source_id, status, sender, subject, raw_key, error, created_at, recipient) VALUES (?,?,?,?,?,?,?,?,?,?)",
                             (job.id, company_id, source_id, status, sender, subject, raw_key, "", job.created_at, recipient))
             for d in documents:
                 self.db.execute("INSERT INTO document (id, company_id, job_id, filename, content_type, blob_key, size, kind) VALUES (?,?,?,?,?,?,?,?)",
-                                (new_id(), company_id, job.id, d.filename, d.content_type, d.blob_key, d.size, d.kind))
+                                (self._new_id(), company_id, job.id, d.filename, d.content_type, d.blob_key, d.size, d.kind))
             return job, True
 
     def get_job(self, company_id, job_id):
@@ -126,6 +196,7 @@ class SqliteStore:
     def list_to_deliver(self):
         return [_job(r) for r in self.db.execute(f"SELECT {JOB} FROM job WHERE status = 'ready' AND forward_target != '' ORDER BY id")]
 
+    @_journaled
     def set_status(self, company_id, job_id, status, error=""):
         self.db.execute("UPDATE job SET status = ?, error = ? WHERE company_id = ? AND id = ?", (status, error, company_id, job_id))
 
@@ -134,6 +205,7 @@ class SqliteStore:
             "SELECT id, company_id, job_id, filename, content_type, blob_key, size, kind FROM document "
             "WHERE company_id = ? AND job_id = ? ORDER BY rowid", (company_id, job_id))]
 
+    @_journaled
     def complete_job(self, company_id, job_id, values, status="ready", conflict=(), forward_target=""):
         if status not in FINAL:
             raise ValueError(f"a finished job is {', '.join(FINAL)}, not {status!r}")
@@ -150,6 +222,7 @@ class SqliteStore:
                             (status, ",".join(conflict), forward_target, company_id, job_id))
             return True
 
+    @_journaled
     def move_job(self, company_id, job_id, from_statuses, to_status, forward_target=None, clear_conflict=True):
         marks = ",".join("?" * len(from_statuses))
         cur = self.db.execute(
@@ -159,6 +232,7 @@ class SqliteStore:
             (to_status, 1 if clear_conflict else 0, forward_target, company_id, job_id, *from_statuses))
         return cur.rowcount > 0
 
+    @_journaled
     def settle_delivery(self, company_id, job_id, ok, error=""):
         if ok:
             cur = self.db.execute("UPDATE job SET status = 'done', forward_target = '', error = '' WHERE company_id = ? AND id = ? AND status = 'ready' AND forward_target != ''", (company_id, job_id))
@@ -170,20 +244,22 @@ class SqliteStore:
         return [FieldValue(*r) for r in self.db.execute(
             "SELECT company_id, job_id, document_id, name, value FROM field_value WHERE company_id = ? AND job_id = ? ORDER BY seq", (company_id, job_id))]
 
+    @_journaled
     def add_event(self, company_id, job_id, step, outcome, attempt=1, detail=""):
         self.db.execute("INSERT INTO event (company_id, job_id, step, outcome, attempt, detail, at) VALUES (?,?,?,?,?,?,?)",
-                        (company_id, job_id, step, outcome, attempt, detail, _now()))
+                        (company_id, job_id, step, outcome, attempt, detail, self._stamp()))
 
     def list_events(self, company_id, job_id):
         return [Event(*r) for r in self.db.execute(
             "SELECT company_id, job_id, step, outcome, attempt, detail, at FROM event WHERE company_id = ? AND job_id = ? ORDER BY seq", (company_id, job_id))]
 
     # ---- rules ---------------------------------------------------------------------------
+    @_journaled
     def add_rule(self, company_id, name, action, target, conditions, enabled=True):
         with self._tx():
             if self.db.execute("SELECT COUNT(*) FROM rule WHERE company_id = ?", (company_id,)).fetchone()[0] >= MAX_RULES:
                 raise ValueError(f"a company can have at most {MAX_RULES} rules")
-            r = Rule(new_id(), company_id, name, action, target, enabled, tuple(Condition(c.field, c.pattern) for c in conditions), _now())
+            r = Rule(self._new_id(), company_id, name, action, target, enabled, tuple(Condition(c.field, c.pattern) for c in conditions), self._stamp())
             self.db.execute(f"INSERT INTO rule (id, company_id, name, action, target, enabled, conditions, created_at) VALUES (?,?,?,?,?,?,?,?)",
                             (r.id, company_id, name, action, target, int(enabled), json.dumps([[c.field, c.pattern] for c in r.conditions]), r.created_at))
             return r
@@ -196,13 +272,16 @@ class SqliteStore:
         row = self.db.execute(f"SELECT {RULE} FROM rule WHERE company_id = ? AND id = ?", (company_id, rule_id)).fetchone()
         return _rule(row) if row else None
 
+    @_journaled
     def set_rule_enabled(self, company_id, rule_id, enabled):
         return self.db.execute("UPDATE rule SET enabled = ? WHERE company_id = ? AND id = ?", (int(enabled), company_id, rule_id)).rowcount > 0
 
+    @_journaled
     def delete_rule(self, company_id, rule_id):
         return self.db.execute("DELETE FROM rule WHERE company_id = ? AND id = ?", (company_id, rule_id)).rowcount > 0
 
     # ---- forward targets -------------------------------------------------------------------
+    @_journaled
     def add_target(self, company_id, name, address):
         if not valid_name(name):
             raise ValueError("a target name is lowercase letters, digits and dashes")
@@ -221,5 +300,6 @@ class SqliteStore:
     def list_targets(self, company_id):
         return [Target(*r) for r in self.db.execute("SELECT company_id, name, address FROM forward_target WHERE company_id = ? ORDER BY name", (company_id,))]
 
+    @_journaled
     def delete_target(self, company_id, name):
         return self.db.execute("DELETE FROM forward_target WHERE company_id = ? AND name = ?", (company_id, name)).rowcount > 0

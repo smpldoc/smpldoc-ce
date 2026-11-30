@@ -48,9 +48,12 @@ def run_loop(runner, beat, poll_seconds, wait, log):
             return
 
 
-def _open(config):
+def _open(config, actor="cli"):
+    """The store, journaled: every change is an event in <data dir>/journal first (docs/DURABILITY.md)."""
+    from smpldoc.adapters.fs_journal import FileJournal
+    from smpldoc.domain.journaled_store import JournaledStore
     os.makedirs(config.data_dir, mode=0o700, exist_ok=True)
-    return SqliteStore(os.path.join(config.data_dir, "smpldoc.db"))
+    return JournaledStore(SqliteStore(os.path.join(config.data_dir, "smpldoc.db")), FileJournal(config.data_dir), actor=actor)
 
 
 def _bundle_validate(args, out, err) -> int:
@@ -165,7 +168,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         print(f"Refusing to start: {e}", file=err)
         return 3
 
-    store = _open(config)
+    store = _open(config, actor="runner")
     runner = Runner(build_mail_in(config, env), store, FileBlob(os.path.join(config.data_dir, "blobs")),
                     PlainTextExtractor(), batch=config.batch,
                     bundles=FileBundleStore(os.path.join(config.data_dir, "bundles")),

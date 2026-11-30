@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 
-from smpldoc.adapters.sqlite_store import SqliteStore
+from tests.contracts import journaled
 from smpldoc.domain.models import NewValue
 from smpldoc.main import main
 
@@ -15,7 +15,7 @@ class AdminCliTest(unittest.TestCase):
         self.data = os.path.join(self._d.name, "data")
         self.env = {"SMPLDOC_DATA_DIR": self.data}
         self.assertEqual(self.run_cli("add-company", "acme", "Acme")[0], 0)
-        self.store = SqliteStore(os.path.join(self.data, "smpldoc.db"))
+        self.store = journaled(os.path.join(self.data, "smpldoc.db"), data_dir=self.data)
         self.addCleanup(self.store.close)
         self.company = self.store.find_company_by_slug("acme")
 

@@ -4,16 +4,19 @@
   hard-linked to its final name, and the folder is flushed too.
 - Never overwritten: linking to a name that exists fails, so an event file is written exactly once.
   Finished files are made read-only.
-- One writer: an exclusive lock on <root>/journal.lock for as long as the journal is open, so two
-  containers pointed at the same folder cannot both write.
-- A crash mid-write leaves only a .tmp- file, which is ignored and cleaned up on the next open.
+- One writer at a time: appends hold an exclusive lock on <root>/journal.lock and re-read the newest
+  event first, so the running container and a command run beside it (add-company, rules) share one
+  gap-free journal. writing() holds the lock across a decide-then-append.
+- A crash mid-write leaves only a .tmp- file, which is ignored and cleaned up under the lock.
 """
 import fcntl
 import json
 import os
 import re
 import tempfile
+import threading
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 from smpldoc.domain.journal import GENESIS, canonical, make_event, utc_now
@@ -31,26 +34,42 @@ def read_events(root, after=0):
             yield json.loads((d / name).read_bytes())
 
 
-class JournalLocked(RuntimeError):
-    """Another process has this journal open for writing."""
-
-
 class FileJournal:
     def __init__(self, root, clock=None):
         self.dir = Path(root) / "journal"
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._clock = clock or utc_now
-        self._lock = open(Path(root) / "journal.lock", "a")
-        try:
-            fcntl.flock(self._lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            self._lock.close()
-            raise JournalLocked(f"{self.dir} is already open for writing by another process") from None
-        for leftover in self.dir.glob(".tmp-*"):
-            leftover.unlink(missing_ok=True)
+        self._lockfile = open(Path(root) / "journal.lock", "a")
+        self._thread_lock = threading.RLock()
+        self._depth = 0
+        self._refresh()
+
+    def _refresh(self):
         names = self._names()
         self._last = self._load(names[-1]) if names else None
         self._next_seq = (self._last["seq"] + 1) if self._last else 1
+
+    @contextmanager
+    def writing(self):
+        """Hold the writer's lock, with the newest event loaded, for a decide-then-append."""
+        with self._thread_lock:
+            if self._depth:
+                self._depth += 1
+                try:
+                    yield self
+                finally:
+                    self._depth -= 1
+                return
+            fcntl.flock(self._lockfile.fileno(), fcntl.LOCK_EX)
+            self._depth = 1
+            try:
+                for leftover in self.dir.glob(".tmp-*"):
+                    leftover.unlink(missing_ok=True)
+                self._refresh()
+                yield self
+            finally:
+                self._depth = 0
+                fcntl.flock(self._lockfile.fileno(), fcntl.LOCK_UN)
 
     def _names(self):
         return sorted(n for n in os.listdir(self.dir) if NAME.match(n))
@@ -59,6 +78,10 @@ class FileJournal:
         return json.loads((self.dir / name).read_bytes())
 
     def append(self, type_, company, actor, data):
+        with self.writing():
+            return self._append(type_, company, actor, data)
+
+    def _append(self, type_, company, actor, data):
         seq = self._next_seq
         prev = self._last["hash"] if self._last else GENESIS
         event = make_event(seq, str(uuid.uuid4()), self._clock(), type_, company, actor, data, prev)
@@ -90,6 +113,5 @@ class FileJournal:
         return self._last
 
     def close(self):
-        if not self._lock.closed:
-            fcntl.flock(self._lock.fileno(), fcntl.LOCK_UN)
-            self._lock.close()
+        if not self._lockfile.closed:
+            self._lockfile.close()
