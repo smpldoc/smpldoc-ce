@@ -31,6 +31,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Restore, replay and rewind (roadmap step 5, `docs/DURABILITY.md`). `restore` checks the journal,
+  keeps the old database aside and rebuilds it from every event; it refuses while the container runs,
+  which now holds `<data dir>/run.lock` for its whole life (a second container on the same folder is
+  refused too). `replay --to SEQ FILE` writes the state as of one event to a new file, for reading.
+  `job-rewind COMPANY JOB SEQ` puts a job back as it was by appending a `job.restored` event; nothing in
+  the journal is ever removed, so a replay still ends in the same place.
 - Every change goes through the journal (roadmap step 4, `docs/DURABILITY.md`). Each write holds the
   journal's lock, applies events it has not seen, tries the change, appends one event (method,
   arguments, the ids it creates and its time) only if something changed, then commits the database

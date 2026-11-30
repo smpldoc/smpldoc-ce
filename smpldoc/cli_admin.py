@@ -9,7 +9,7 @@ from smpldoc.domain.rules import ACTIONS, validate_rule
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
 
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-COMMANDS = {"rules", "rule-add", "rule-enable", "rule-disable", "rule-delete", "targets", "target-add", "target-delete", "job-action", "resolve"}
+COMMANDS = {"rules", "rule-add", "rule-enable", "rule-disable", "rule-delete", "targets", "target-add", "target-delete", "job-action", "resolve", "job-rewind"}
 
 
 def clean(text, limit=200):
@@ -31,6 +31,21 @@ def run_admin(command, args, store, out, err) -> int:
     if company is None:
         return fail(f"no company {clean(args[0], 63)!r}")
     rest, cid = args[1:], company.id
+
+    # ---- put a job back as it was at an earlier event (docs/DURABILITY.md)
+    if command == "job-rewind":
+        if len(rest) != 2 or not rest[1].isdigit():
+            return fail("usage: job-rewind COMPANY JOB_ID SEQ   (SEQ: an event number from journal-verify or the journal folder)")
+        try:
+            ok = store.rewind_job(cid, rest[0], int(rest[1]))
+        except ValueError as e:
+            return fail(str(e))
+        if not ok:
+            return fail("no such job")
+        job = store.get_job(cid, rest[0])
+        say(f"job {clean(job.id, 40)} is back as it was at event {rest[1]}: {job.status}"
+            + (f", forward to {clean(job.forward_target, 41)} queued again" if job.forward_target else ""))
+        return 0
 
     # ---- targets
     if command == "targets":

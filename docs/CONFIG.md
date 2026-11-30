@@ -39,6 +39,9 @@ python -m smpldoc job acme JOB_ID          # one job: documents, values, step hi
 python -m smpldoc rules acme               # rules, forward targets and job moves: see ROUTING.md
 python -m smpldoc add-company acme "Acme"  # a company's mail address is acme@<your domain>
 python -m smpldoc journal-verify           # check the journal's hash chain; safe beside a running container
+python -m smpldoc restore                  # rebuild the database from the journal (stop the container first)
+python -m smpldoc replay --to 120 then.db  # the state as of event 120, in a new file, for reading
+python -m smpldoc job-rewind acme JOB 120  # put one job back as it was at event 120 (a new event)
 ```
 
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure).

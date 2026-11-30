@@ -23,6 +23,7 @@ WRITES = {
     "complete_job": "job.completed",
     "move_job": "job.moved",
     "settle_delivery": "job.delivery_settled",
+    "restore_job": "job.restored",
     "add_event": "job.step",
     "add_rule": "rule.added",
     "set_rule_enabled": "rule.enabled_set",
@@ -43,9 +44,24 @@ def _decode(method, args):
     elif method == "complete_job":
         args["values"] = [NewValue(**v) for v in args["values"]]
         args["conflict"] = tuple(args["conflict"])
+    elif method == "restore_job":
+        args["values"] = [NewValue(**v) for v in args["values"]]
+        args["rule_conflict"] = tuple(args["rule_conflict"])
     elif method == "add_rule":
         args["conditions"] = [Condition(**c) for c in args["conditions"]]
     return args
+
+
+def replay_into(view, events, to=None):
+    """Apply events to a view in order, with their own ids and times, up to and including seq `to`.
+    Used to catch up, to rebuild (restore), and to look at an earlier state (replay --to)."""
+    for e in events:
+        if to is not None and e["seq"] > to:
+            break
+        d = e["data"]
+        with view.applying(d["ids"], d["at"]):
+            getattr(view, d["method"])(**_decode(d["method"], d["args"]))
+            view.commit(e["seq"])
 
 
 def _changed(result):
@@ -57,8 +73,9 @@ def _changed(result):
 
 
 class JournaledStore:
-    def __init__(self, view, journal, actor="runner"):
-        self.view, self.journal, self.actor = view, journal, actor
+    def __init__(self, view, journal, actor="runner", scratch=None):
+        """scratch: makes an empty view to rebuild an earlier state in (needed for rewind_job)."""
+        self.view, self.journal, self.actor, self._scratch = view, journal, actor, scratch
         self._lock = threading.RLock()
         with self._lock, journal.writing():
             if view.applied() == 0 and journal.last() is None and view.has_data():
@@ -80,11 +97,25 @@ class JournaledStore:
             self._catch_up()
 
     def _catch_up(self):
-        for e in self.journal.read(after=self.view.applied()):
-            d = e["data"]
-            with self.view.applying(d["ids"], d["at"]):
-                getattr(self.view, d["method"])(**_decode(d["method"], d["args"]))
-                self.view.commit(e["seq"])
+        replay_into(self.view, self.journal.read(after=self.view.applied()))
+
+    def rewind_job(self, company_id, job_id, seq):
+        """Put a job back as it was right after event `seq`, by appending a job.restored event. Nothing
+        in the journal is removed, so the history shows the rewind and a replay still ends here."""
+        last = self.journal.last()
+        if not isinstance(seq, int) or seq < 1 or last is None or seq > last["seq"]:
+            raise ValueError(f"event {seq} is not in the journal (1 to {last['seq'] if last else 0})")
+        then = self._scratch()
+        try:
+            replay_into(then, self.journal.read(), to=seq)
+            job = then.get_job(company_id, job_id)
+            if job is None:
+                raise ValueError(f"that job did not exist yet at event {seq}")
+            values = then.list_field_values(company_id, job_id)
+        finally:
+            then.close()
+        return self.restore_job(company_id, job_id, job.status, job.error, job.rule_conflict, job.forward_target,
+                                [NewValue(v.document_id, v.name, v.value) for v in values], to_seq=seq)
 
     def _write(self, method, company, args):
         with self._lock, self.journal.writing():
@@ -121,6 +152,12 @@ class JournaledStore:
         return self._write("move_job", company_id, {
             "company_id": company_id, "job_id": job_id, "from_statuses": list(from_statuses), "to_status": to_status,
             "forward_target": forward_target, "clear_conflict": clear_conflict})
+
+    def restore_job(self, company_id, job_id, status, error, rule_conflict, forward_target, values, to_seq=0):
+        return self._write("restore_job", company_id, {
+            "company_id": company_id, "job_id": job_id, "status": status, "error": error,
+            "rule_conflict": list(rule_conflict), "forward_target": forward_target,
+            "values": [asdict(v) for v in values], "to_seq": to_seq})
 
     def settle_delivery(self, company_id, job_id, ok, error=""):
         return self._write("settle_delivery", company_id, {"company_id": company_id, "job_id": job_id, "ok": ok, "error": error})

@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | check-config | journal-verify | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | check-config | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -53,7 +53,68 @@ def _open(config, actor="cli"):
     from smpldoc.adapters.fs_journal import FileJournal
     from smpldoc.domain.journaled_store import JournaledStore
     os.makedirs(config.data_dir, mode=0o700, exist_ok=True)
-    return JournaledStore(SqliteStore(os.path.join(config.data_dir, "smpldoc.db")), FileJournal(config.data_dir), actor=actor)
+    return JournaledStore(SqliteStore(os.path.join(config.data_dir, "smpldoc.db")), FileJournal(config.data_dir), actor=actor,
+                          scratch=lambda: SqliteStore(":memory:"))
+
+
+def _container_running(data_dir):
+    """The running container holds <data dir>/run.lock for its whole life (see main's run path)."""
+    import fcntl
+    path = os.path.join(data_dir, "run.lock")
+    if not os.path.exists(path):
+        return False
+    with open(path, "a") as f:
+        try:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    return False
+
+
+def _restore(config, out, err) -> int:
+    """Rebuild the database from the journal (docs/DURABILITY.md). The old file is kept aside."""
+    from smpldoc.adapters.fs_journal import read_events
+    from smpldoc.domain.journal import verify
+    if _container_running(config.data_dir):
+        print("the container is running on this data folder: stop the container first, then restore", file=err)
+        return 1
+    ok, good, bad, why = verify(read_events(config.data_dir))
+    if not ok:
+        print(f"journal broken at event {bad}: {why}. Nothing was changed.", file=err)
+        return 1
+    db = os.path.join(config.data_dir, "smpldoc.db")
+    if os.path.exists(db):
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(db + suffix):
+                os.rename(db + suffix, f"{db}.before-restore-{stamp}{suffix}")
+    store = _open(config)
+    try:
+        print(f"restored {store.view.applied()} events into {db}", file=out)
+    finally:
+        store.close()
+    return 0
+
+
+def _replay(args, config, out, err) -> int:
+    """Write the state as of one event to a separate database file, for looking at. Changes nothing."""
+    from smpldoc.adapters.fs_journal import read_events
+    from smpldoc.domain.journaled_store import replay_into
+    if len(args) != 3 or args[0] != "--to" or not args[1].isdigit():
+        print("usage: replay --to SEQ NEW_FILE.db", file=err)
+        return 2
+    seq, path = int(args[1]), args[2]
+    if os.path.exists(path):
+        print(f"{path} exists: replay writes only to a new file", file=err)
+        return 1
+    view = SqliteStore(path)
+    try:
+        replay_into(view, read_events(config.data_dir), to=seq)
+        print(f"wrote the state as of event {view.applied()} to {path}", file=out)
+    finally:
+        view.close()
+    return 0
 
 
 def _bundle_validate(args, out, err) -> int:
@@ -89,6 +150,10 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         return _bundle_validate(args, out, err)
 
     try:
+        if command == "restore":
+            return _restore(load(env, need_relay=False), out, err)
+        if command == "replay":
+            return _replay(args, load(env, need_relay=False), out, err)
         if command == "journal-verify":
             from smpldoc.adapters.fs_journal import read_events
             from smpldoc.domain.journal import verify
@@ -153,7 +218,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | check-config | journal-verify | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
+            print("usage: python -m smpldoc [run | check-config | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
@@ -168,6 +233,14 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         print(f"Refusing to start: {e}", file=err)
         return 3
 
+    import fcntl
+    os.makedirs(config.data_dir, mode=0o700, exist_ok=True)
+    run_lock = open(os.path.join(config.data_dir, "run.lock"), "a")  # held for life: restore refuses meanwhile
+    try:
+        fcntl.flock(run_lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("another container is already running on this data folder", file=err)
+        return 3
     store = _open(config, actor="runner")
     runner = Runner(build_mail_in(config, env), store, FileBlob(os.path.join(config.data_dir, "blobs")),
                     PlainTextExtractor(), batch=config.batch,
