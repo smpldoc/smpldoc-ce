@@ -233,6 +233,21 @@ class SqliteStore:
         return cur.rowcount > 0
 
     @_journaled
+    def restore_job(self, company_id, job_id, status, error, rule_conflict, forward_target, values, to_seq=0):
+        """Put a job back as it was at event to_seq (job-rewind). Documents never change, so only the
+        job's own fields and its values are restored. False if there is no such job."""
+        with self._tx():
+            cur = self.db.execute("UPDATE job SET status = ?, error = ?, rule_conflict = ?, forward_target = ? WHERE company_id = ? AND id = ?",
+                                  (status, error, ",".join(rule_conflict), forward_target, company_id, job_id))
+            if cur.rowcount == 0:
+                return False
+            self.db.execute("DELETE FROM field_value WHERE company_id = ? AND job_id = ?", (company_id, job_id))
+            for v in values:
+                self.db.execute("INSERT INTO field_value (company_id, job_id, document_id, name, value) VALUES (?,?,?,?,?)",
+                                (company_id, job_id, v.document_id, v.name, v.value))
+            return True
+
+    @_journaled
     def settle_delivery(self, company_id, job_id, ok, error=""):
         if ok:
             cur = self.db.execute("UPDATE job SET status = 'done', forward_target = '', error = '' WHERE company_id = ? AND id = ? AND status = 'ready' AND forward_target != ''", (company_id, job_id))

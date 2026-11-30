@@ -32,7 +32,7 @@ New features start as a row here, then an issue, then a failing test.
 | bundle-write | Write a bundle per document the runner can read | built | `tests/test_bundle_writer.py`, `tests/test_runner.py`, `tests/test_main.py` | Plain text only until `extract-pdf-image`. Every bundle passes the validator. Card is a placeholder until `card` |
 | journal | Append-only, hash-chained event journal with `journal-verify` | built | `tests/test_journal.py` | `DURABILITY.md`. Folder adapter. The container and commands run beside it share one journal |
 | journaled-store | Every state change is a journal event first; the store is a rebuildable view | built | `tests/test_journaled_store.py` | The view refuses writes outside the journal; tests fail on any new unjournaled write |
-| restore-replay | `restore`, `replay --to SEQ`, `job-rewind`, `reprocess` as events | planned | | Going back is always a new event |
+| restore-replay | `restore`, `replay --to SEQ`, `job-rewind`, reprocess as events | built | `tests/test_restore.py` | Going back is always a new event. `restore` refuses while the container runs |
 | relay-link | Pair a container with the relay by a short code; collect at the relay's pace | planned | | Token goes straight to the container, never through a browser |
 | extract-pdf-image | Split pages, use PDF text, OCR the rest, with positions | planned | | Local OCR in the image, offline |
 | card | Classify each document and write its quick-read card | planned | | |

@@ -17,7 +17,8 @@ def journaled(path=":memory:", data_dir=None, actor="test"):
     from smpldoc.adapters.memory import MemoryJournal
     from smpldoc.adapters.sqlite_store import SqliteStore
     from smpldoc.domain.journaled_store import JournaledStore
-    return JournaledStore(SqliteStore(path), FileJournal(data_dir) if data_dir else MemoryJournal(), actor=actor)
+    return JournaledStore(SqliteStore(path), FileJournal(data_dir) if data_dir else MemoryJournal(), actor=actor,
+                          scratch=lambda: SqliteStore(":memory:"))
 
 
 class StoreContract:

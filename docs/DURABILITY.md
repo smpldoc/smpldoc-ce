@@ -1,7 +1,7 @@
 # Durability: the journal
 
-**Status: agreed 2026-11-30. Built: the journal and every write through it (steps 3 and 4). Next:
-restore and rewind commands, bucket storage, linking to the relay (`ROADMAP.md`, steps 5 to 7).**
+**Status: agreed 2026-11-30. Built: the journal, every write through it, and restore, replay and
+rewind (steps 3 to 5). Next: bucket storage and linking to the relay (`ROADMAP.md`, steps 6 and 7).**
 
 smpldoc must never lose mail, never change anything without a record of it, and always be able to go
 back to an earlier state and process again. This page is the contract for how that works. It is the
@@ -73,10 +73,10 @@ the database directly. A data folder written before the journal existed is refus
 | You want to | Command | What happens |
 | --- | --- | --- |
 | Check nothing is missing or edited | `journal verify` | Walks the hash chain and reports the first bad event |
-| Rebuild after losing the container | `restore` | A fresh SQLite is filled by applying every event in order |
-| See the state at an earlier moment | `replay --to SEQ` | Builds a separate database as of event SEQ, for reading |
-| Put one job back as it was | `job-rewind JOB SEQ` | Appends a `job.restored` event holding the job's state at SEQ |
-| Read a job again | `reprocess JOB` | Appends `job.reprocess`; the runner reads the unchanged original again |
+| Rebuild after losing the container or the database | `restore` | Checks the journal, keeps the old database aside, and fills a fresh one by applying every event in order. Refused while the container runs (it holds `run.lock`) |
+| See the state at an earlier moment | `replay --to SEQ NEW_FILE.db` | Writes a separate database as of event SEQ, for reading. Never overwrites a file |
+| Put one job back as it was | `job-rewind COMPANY JOB SEQ` | Appends a `job.restored` event holding the job's status, flags and values at SEQ. A queued forward comes back too, so it is sent again |
+| Read a job again | `job-action COMPANY JOB reprocess` | Appends a `job.moved` event back to `extracting`; the runner reads the unchanged original again |
 
 Nothing is ever rewound by deleting events. Going back is always a new event, so the history shows it.
 
