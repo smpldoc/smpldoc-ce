@@ -30,11 +30,15 @@ New features start as a row here, then an issue, then a failing test.
 | bundle-format | Bundle format v1.0: schemas, example bundle, validator, `bundle-validate` | built | `tests/test_bundle.py`, `tests/test_schema_check.py` | `BUNDLE_FORMAT.md` |
 | bundle-store | A `BundleStore` port: a bundle is written whole or not at all, per company | built | `tests/test_adapters.py` (shared contract: folder and memory) | Folder under the data dir. Bucket comes with `blob-s3` |
 | bundle-write | Write a bundle per document the runner can read | built | `tests/test_bundle_writer.py`, `tests/test_runner.py`, `tests/test_main.py` | Plain text only until `extract-pdf-image`. Every bundle passes the validator. Card is a placeholder until `card` |
+| journal | Append-only, hash-chained event journal with `journal verify` | planned | | `DURABILITY.md` |
+| journaled-store | Every state change is a journal event first; the store is a rebuildable view | planned | | A test fails the build on any other write |
+| restore-replay | `restore`, `replay --to SEQ`, `job-rewind`, `reprocess` as events | planned | | Going back is always a new event |
+| relay-link | Pair a container with the relay by a short code; collect at the relay's pace | planned | | Token goes straight to the container, never through a browser |
 | extract-pdf-image | Split pages, use PDF text, OCR the rest, with positions | planned | | Local OCR in the image, offline |
 | card | Classify each document and write its quick-read card | planned | | |
 | index | Search cards; `reindex` rebuilds the index from storage | planned | | |
 | bundle-upgrade | Upgrade bundles between format versions with nothing lost | planned | | `docs/bundle-upgrades/` |
-| blob-s3 | Bundles in an S3-compatible bucket | planned | | Reuses the SigV4 signer |
+| blob-s3 | Journal, originals and bundles in an S3-compatible bucket | planned | | Reuses the SigV4 signer. Makes the container only a worker |
 | extract-bedrock | Read PDFs and images with an AI service | planned | | Optional, operator configured |
 | portal | Web UI for jobs | planned | | Closed by default, OIDC required to bind beyond loopback. Look: `DESIGN.md` |
 | oidc | Sign-in through any OIDC provider | planned | | Recipes: Entra, Cognito, Okta, Clerk |

@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Documentation
 
+- `docs/DURABILITY.md`: the journal design. Every change is an append-only, hash-chained event before
+  it is visible; SQLite is a rebuildable view; files are written before the events that name them; mail
+  is confirmed to its source last; and any state can be restored, replayed to an earlier point and
+  processed again. The roadmap puts it first (steps 3 to 7), with bucket storage and linking to the relay.
+- `docs/RELAY_PROTOCOL.md` states the hosted relay's current free tier.
 - The README says what is built today, shows how a job flows in four steps, and maps the docs.
   `docs/README.md` lists every page by purpose. `docs/DESIGN.md` records the agreed look for the
   future portal: calm, stable, friendly, one green accent, system fonts, CSS only.

@@ -2,7 +2,8 @@
 
 **Status: first code.** The core runner, the SQLite store, the file blob, a plain-text extractor,
 mail from a relay or from SES through S3, rules, forwarding and bundle writing exist, with tests. See [FEATURES.md](FEATURES.md) for what is built and
-planned, [ROADMAP.md](ROADMAP.md) for what comes next, and [RELAY_PROTOCOL.md](RELAY_PROTOCOL.md) for the relay.
+planned, [ROADMAP.md](ROADMAP.md) for what comes next, [RELAY_PROTOCOL.md](RELAY_PROTOCOL.md) for the relay, and
+[DURABILITY.md](DURABILITY.md) for how every change is journaled and can be replayed.
 
 ## The shape
 

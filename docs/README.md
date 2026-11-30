@@ -23,6 +23,7 @@ finished that part is.
 | Page | What it covers |
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The container, its ports and adapters, and where code goes |
+| [DURABILITY.md](DURABILITY.md) | The journal: every change logged first, rebuild, rewind and process again |
 | [FEATURES.md](FEATURES.md) | One row per feature, with its status and tests |
 | [ROADMAP.md](ROADMAP.md) | What comes next, in order |
 | [DESIGN.md](DESIGN.md) | How the portal will look: calm, stable, friendly |

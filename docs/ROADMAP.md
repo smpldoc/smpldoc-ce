@@ -34,8 +34,10 @@ The full contract, including how versions change, is [BUNDLE_FORMAT.md](BUNDLE_F
 
 ### Rules for this chapter
 
-- **Storage is the source of truth.** Bundles are files in a folder or an S3-compatible bucket. The
-  database only indexes them and can be rebuilt from storage at any time.
+- **Storage is the source of truth.** The journal, originals and bundles are files in a folder or an
+  S3-compatible bucket. The database is only a view of them and can be rebuilt at any time.
+- **Nothing changes outside the journal.** Every change is a logged event first, and any state can be
+  rebuilt, inspected as of an earlier point, and processed again (`DURABILITY.md`).
 - **The original is never changed.** Everything else in a bundle can be regenerated from it.
 - **Versions never lose data.** A newer format version reads every older one, and each version
   step ships with a tested upgrade and a written upgrade note.
@@ -49,15 +51,23 @@ The full contract, including how versions change, is [BUNDLE_FORMAT.md](BUNDLE_F
    validator, and `bundle-validate`.
 2. **Write bundles** (built): the runner writes a bundle for every document it can read to a `BundleStore`
    (a folder today). Plain-text documents only; PDFs and images are skipped until step 3.
-3. **Read PDFs and images:** split pages, use a PDF's own text where it has one, OCR the rest, and
+3. **Journal:** an append-only, hash-chained event journal on a folder, with `journal verify`
+   (`DURABILITY.md`). The durability rules come before any new feature builds on unlogged writes.
+4. **Every write through the journal:** the store becomes a view applied from events, ids and times are
+   fixed in each event, and a test fails the build if anything changes state another way.
+5. **Restore, replay and rewind:** `restore`, `replay --to SEQ`, `job-rewind` and `reprocess` as events.
+6. **Bucket storage:** the journal, originals and bundles in an S3-compatible bucket, so the container
+   is only a worker. A new container on the same bucket runs `restore` and carries on.
+7. **Link to the relay:** pair a container with a short code instead of copying a token, and collect
+   mail at the pace the relay asks for.
+8. **Read PDFs and images:** split pages, use a PDF's own text where it has one, OCR the rest, and
    fill `text.json` and `layout.json` with positions.
-4. **Cards:** classify each document and write `card.json` from its fields and text.
-5. **Index:** search cards in SQLite, and a `reindex` command that rebuilds the index from storage.
-6. **Upgrades:** the upgrade framework, `bundle upgrade`, and a test that every old example bundle
-   upgrades to the current version with nothing lost.
-7. **MCP:** read-only tools to search cards and read bundles, with a golden test of the tool list.
-8. **Bucket blob:** bundles in an S3-compatible bucket, with no volume needed.
-9. **First release:** signed image, SBOM, release notes.
+9. **Cards:** classify each document and write `card.json` from its fields and text.
+10. **Index:** search cards in SQLite, and a `reindex` command that rebuilds the index from storage.
+11. **Upgrades:** the upgrade framework, `bundle upgrade`, and a test that every old example bundle
+    upgrades to the current version with nothing lost.
+12. **MCP:** read-only tools to search cards and read bundles, with a golden test of the tool list.
+13. **First release:** signed image, SBOM, release notes.
 
 ### Not in this chapter
 

@@ -32,6 +32,7 @@ so a crash never loses mail. Receipts are opaque and URL-quoted by the client.
 
 ## What the hosted relay adds (private service, not in this repo)
 
-Email Routing catch-all, a per-company queue, sign-up, and a free tier of 100 emails a day. Over the
-limit, mail is rejected at receive time. The relay keeps a message only until it is acked or
+Email Routing catch-all, a per-company queue, sign-up, and a free tier: one issued address, 5,000
+emails a month, up to 1,000 waiting, held 3 days. Over the monthly limit, mail is rejected at receive
+time; when the queue is full, the sender is told to retry later. The relay keeps a message only until it is acked or
 its retention window passes.

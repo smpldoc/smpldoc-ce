@@ -1,0 +1,95 @@
+# Durability: the journal
+
+**Status: design, agreed 2026-11-30. Being built (`ROADMAP.md`, steps 3 to 7).**
+
+smpldoc must never lose mail, never change anything without a record of it, and always be able to go
+back to an earlier state and process again. This page is the contract for how that works. It is the
+same idea as a workflow engine's event history, built from plain files, with nothing extra to run.
+
+## The rules
+
+1. **Nothing changes except through the journal.** Every change to a company, rule, forward target,
+   job, document or value is an event appended to the journal *before* it is visible anywhere else.
+   A test fails the build if any code writes state another way.
+2. **The journal is append-only.** An event is never edited or deleted. Undoing something is a new
+   event.
+3. **Every event has a GUID, a sequence number and a hash.** The hash covers the event and the hash
+   of the one before it, so a missing, reordered or edited event is detected by `journal verify`.
+4. **The database is a view.** SQLite holds the current state for fast reads and remembers the last
+   event it applied. It can be deleted at any time and rebuilt from the journal.
+5. **Files are written before the event that names them.** Originals and bundles are stored by
+   content hash first, so an event never points at a file that is not there.
+6. **Mail is confirmed to its source last.** The container acks a message to the relay (or deletes it
+   from the inbox bucket) only after the event recording it is in the journal. If the container dies
+   before that, the source hands the message out again and the journal's idempotent job key skips the
+   copy already recorded.
+7. **The container is a worker, not the source of truth.** The journal, the originals and the bundles
+   live in storage you own: a folder on a volume, or an S3-compatible bucket. A new container pointed
+   at the same storage rebuilds itself and carries on.
+
+## What an event looks like
+
+```json
+{
+  "seq": 1042,
+  "id": "0b9f3c3e-6a0f-4f1e-9a7c-2f4f2d6f1b8e",
+  "at": "2026-11-30T14:02:11.384Z",
+  "type": "job.created",
+  "company": "c_0193...",
+  "actor": "runner",
+  "data": { "...": "everything needed to apply it, including the ids it creates" },
+  "prev": "9d1c...",
+  "hash": "4ab2..."
+}
+```
+
+- `seq` is gap-free and orders everything. `id` is a random UUID, unique across machines.
+- `at` and every id the event creates are decided once, written into the event, and reused when the
+  event is replayed, so a replay produces exactly the same state.
+- `actor` says who caused it: `runner`, `cli`, a person's sign-in, or `replay`.
+- `hash` is the SHA-256 of the event without `hash`, in canonical JSON. `prev` is the previous hash.
+
+## Writing a change
+
+```
+decide   read current state, check the move is allowed (for example: only a held job can be reviewed)
+journal  append the event and wait until it is durable
+apply    update SQLite and its "last applied" mark in one transaction
+```
+
+A move that is not allowed writes no event and returns "no". There is one writer at a time. If the
+container stops between journal and apply, it applies the missing events from the journal when it
+starts again.
+
+## Going back and processing again
+
+| You want to | Command | What happens |
+| --- | --- | --- |
+| Check nothing is missing or edited | `journal verify` | Walks the hash chain and reports the first bad event |
+| Rebuild after losing the container | `restore` | A fresh SQLite is filled by applying every event in order |
+| See the state at an earlier moment | `replay --to SEQ` | Builds a separate database as of event SEQ, for reading |
+| Put one job back as it was | `job-rewind JOB SEQ` | Appends a `job.restored` event holding the job's state at SEQ |
+| Read a job again | `reprocess JOB` | Appends `job.reprocess`; the runner reads the unchanged original again |
+
+Nothing is ever rewound by deleting events. Going back is always a new event, so the history shows it.
+
+## Where it is stored
+
+| What | Where | Notes |
+| --- | --- | --- |
+| Journal | `journal/` in your storage, one file per event, named by `seq` | Small JSON files, written once |
+| Originals and documents | `blob/`, named by content hash | Written once, never changed |
+| Bundles | `bundles/` (`BUNDLE_FORMAT.md`) | Rebuilt from originals when the format changes |
+| Current state | SQLite on the container's disk | A cache. `restore` rebuilds it |
+| Secrets (relay token, mail password) | Your platform's secret store or secret files | Never in the journal or the bucket. Link the container again after a rebuild |
+
+Storage is a folder on a volume or an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO). Turn on
+bucket versioning so even a mistaken overwrite of a file outside the journal can be recovered.
+
+## Why not a database server or a document database
+
+A database server or a document database would be a second service to run, pay for and keep alive,
+and the container would stop when it is down. Neither holds large files well, so a bucket is needed
+anyway. Plain files in a bucket are the cheapest durable store there is, readable without smpldoc,
+and they outlive any one version of the software. A durable workflow engine or an external database
+can still be added later through the same ports; the free edition never needs one.
