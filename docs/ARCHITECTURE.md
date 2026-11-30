@@ -44,6 +44,7 @@ same interfaces.
 | `Store`: jobs, documents, field values, history | `sqlite` (first), Postgres later |
 | `Blob`: original documents | `s3`, `filesystem` (built) |
 | `BundleStore`: one bundle (a set of files) per document, replaced whole | `filesystem` (built), `s3` |
+| `Journal`: every change, append-only and hash-chained ([DURABILITY.md](DURABILITY.md)) | `filesystem` (built), `memory` (built), `s3` |
 
 Every adapter must pass the same shared contract test for its port.
 

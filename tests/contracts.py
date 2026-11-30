@@ -356,3 +356,56 @@ class MailInContract:
         for v in ("pass", "fail", "unknown"):
             self.deliver(verdict=v)
         self.assertEqual(sorted(m.verdict for m in self.mail.poll(10)), ["fail", "pass", "unknown"])
+
+
+class JournalContract:
+    """docs/DURABILITY.md: append-only, gap-free, hash-chained, durable before append returns."""
+
+    def make_journal(self):
+        raise NotImplementedError
+
+    def setUp(self):
+        self.journal = self.make_journal()
+        self.addCleanup(self.journal.close)
+
+    def test_append_numbers_events_without_gaps_and_chains_them(self):
+        a = self.journal.append("company.added", "c1", "cli", {"slug": "acme", "name": "Acme"})
+        b = self.journal.append("job.created", "c1", "runner", {"job": "j1"})
+        self.assertEqual((a["seq"], b["seq"]), (1, 2))
+        self.assertEqual(a["prev"], "0" * 64)
+        self.assertEqual(b["prev"], a["hash"])
+        self.assertNotEqual(a["id"], b["id"])
+        self.assertRegex(a["id"], r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+        self.assertRegex(a["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
+
+    def test_read_returns_events_in_order_from_a_point(self):
+        for i in range(5):
+            self.journal.append("job.event", "c1", "runner", {"i": i})
+        self.assertEqual([e["seq"] for e in self.journal.read()], [1, 2, 3, 4, 5])
+        self.assertEqual([e["data"]["i"] for e in self.journal.read(after=3)], [3, 4])
+        self.assertEqual(self.journal.last()["seq"], 5)
+
+    def test_data_round_trips_exactly(self):
+        data = {"subject": "Invoice \u00e9\u4e2d \U0001f4c4", "n": 3, "ok": True, "none": None, "list": [1, "x"]}
+        self.journal.append("job.created", "c1", "runner", data)
+        self.assertEqual(next(self.journal.read())["data"], data)
+
+    def test_an_empty_journal_has_no_last_event(self):
+        self.assertIsNone(self.journal.last())
+        self.assertEqual(list(self.journal.read()), [])
+
+    def test_bad_events_are_refused_and_nothing_is_written(self):
+        for bad_type in ("", "Job.Created", "job", "job.created; drop", "x" * 100):
+            with self.assertRaises(ValueError, msg=bad_type):
+                self.journal.append(bad_type, "c1", "runner", {})
+        with self.assertRaises(ValueError):
+            self.journal.append("job.created", "c1", "runner", {"x": float("nan")})
+        with self.assertRaises(ValueError):
+            self.journal.append("job.created", "c1", "", {})
+        self.assertIsNone(self.journal.last())
+
+    def test_a_written_journal_verifies(self):
+        from smpldoc.domain.journal import verify
+        for i in range(3):
+            self.journal.append("job.event", "c1", "runner", {"i": i})
+        self.assertEqual(verify(self.journal.read()), (True, 3, None, ""))

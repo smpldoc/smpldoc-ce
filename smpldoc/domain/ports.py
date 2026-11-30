@@ -1,6 +1,6 @@
 """The ports. The core talks to the outside world only through these; adapters implement them.
 Every adapter must pass the shared contract tests in tests/contracts.py."""
-from typing import Mapping, Optional, Protocol, Sequence
+from typing import Iterator, Mapping, Optional, Protocol, Sequence
 
 from .models import (Company, Document, Event, FieldValue, Inbound, Job, NewDocument, NewValue, OutgoingMail, Rule, Target)
 
@@ -46,6 +46,20 @@ class BundleStore(Protocol):
 
     def list_ids(self, company: str) -> list[str]:
         """Bundle ids of one company, sorted (so oldest first: ids are time ordered)."""
+
+
+class Journal(Protocol):
+    """The append-only, hash-chained record of every change (docs/DURABILITY.md). One writer at a time."""
+
+    def append(self, type_: str, company: str, actor: str, data: dict) -> dict:
+        """Number, hash and store one event, durably, before returning it. Raises ValueError, storing
+        nothing, for a bad type, actor or data. Never overwrites an existing event."""
+
+    def read(self, after: int = 0) -> Iterator[dict]:
+        """Events with seq > after, in order."""
+
+    def last(self) -> Optional[dict]:
+        """The newest event, or None for an empty journal."""
 
 
 class Extractor(Protocol):

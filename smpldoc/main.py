@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | check-config | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | check-config | journal-verify | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -86,6 +86,15 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         return _bundle_validate(args, out, err)
 
     try:
+        if command == "journal-verify":
+            from smpldoc.adapters.fs_journal import read_events
+            from smpldoc.domain.journal import verify
+            ok, good, bad, why = verify(read_events(load(env, need_relay=False).data_dir))
+            if not ok:
+                print(f"journal broken at event {bad}: {why}. {good} events before it are intact.", file=err)
+                return 1
+            print(f"journal ok: {good} events", file=out)
+            return 0
         if command == "add-company":
             if len(args) != 2 or not SLUG.match(args[0]):
                 print("usage: add-company SLUG NAME   (slug: lowercase letters, digits, dashes)", file=err)
@@ -141,7 +150,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | check-config | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
+            print("usage: python -m smpldoc [run | check-config | journal-verify | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
