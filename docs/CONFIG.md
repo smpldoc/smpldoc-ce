@@ -23,7 +23,12 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_SMTP_PASSWORD_FILE` | none | File holding the SMTP password. Preferred. Or `SMPLDOC_SMTP_PASSWORD`, not both |
 | `SMPLDOC_MAIL_FROM` | none | The address forwards are sent from. It must be allowed by your SMTP service |
 | `SMPLDOC_MAX_FORWARD_BYTES` | `10000000` | The most attachment bytes one forward may carry |
-| `SMPLDOC_DATA_DIR` | `/data` | SQLite file, stored documents (`blobs/`) and bundles (`bundles/`). Created with mode 700 |
+| `SMPLDOC_DATA_DIR` | `/data` | The SQLite view and the lock files, plus the journal, documents (`blobs/`) and bundles (`bundles/`) when storage is `folder`. Created with mode 700 |
+| `SMPLDOC_STORAGE` | `folder` | Where the journal, documents and bundles live: `folder` (the data folder) or `s3`. With `s3` the container is only a worker: a new one on the same bucket runs `restore` and carries on ([DURABILITY.md](DURABILITY.md)) |
+| `SMPLDOC_STORAGE_BUCKET` | none, required for `s3` | The bucket. Turn on versioning. Can be the mail bucket, under a different prefix |
+| `SMPLDOC_STORAGE_REGION` | none, required for `s3` | The bucket's region |
+| `SMPLDOC_STORAGE_PREFIX` | `smpldoc/` | Folder in the bucket: `journal/`, `blob/` and `bundles/` live under it |
+| `SMPLDOC_STORAGE_ENDPOINT` | AWS | An S3-compatible server instead of AWS (Cloudflare R2, MinIO). `https` only (plain `http` on loopback). It must support create-only writes (`If-None-Match: *`) |
 | `SMPLDOC_POLL_SECONDS` | `30` | Seconds between pulls (1 to 3600). Errors back off up to 8 times longer |
 | `SMPLDOC_BATCH` | `10` | Messages per pull (1 to 100) |
 | `SMPLDOC_BIND` | `127.0.0.1` | Listen address. The image sets `0.0.0.0` because only health checks are served |
@@ -49,6 +54,7 @@ Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start 
 `/healthz` says the process is up. `/readyz` says a pull cycle finished recently, so it turns 503
 while the relay is unreachable.
 
-AWS credentials are never `SMPLDOC_` settings. The S3 source reads `AWS_ACCESS_KEY_ID` and
+Bucket storage needs `s3:ListBucket` on the bucket (for the prefix) and `s3:GetObject` and
+`s3:PutObject` on `<prefix>*`. It never deletes. AWS credentials are never `SMPLDOC_` settings. The S3 source reads `AWS_ACCESS_KEY_ID` and
 `AWS_SECRET_ACCESS_KEY` (for trials), or uses an ECS task role or an EC2 instance role (preferred).
 See [DEPLOY_AWS.md](DEPLOY_AWS.md).

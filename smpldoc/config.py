@@ -13,7 +13,8 @@ KNOWN = {"SMPLDOC_DATA_DIR", "SMPLDOC_RELAY_URL", "SMPLDOC_RELAY_TOKEN", "SMPLDO
          "SMPLDOC_MAIL_SOURCE", "SMPLDOC_S3_BUCKET", "SMPLDOC_S3_REGION", "SMPLDOC_S3_PREFIX", "SMPLDOC_S3_ENDPOINT",
          "SMPLDOC_S3_AUTHSERV_ID", "SMPLDOC_MAIL_DOMAIN", "SMPLDOC_MAX_MESSAGE_BYTES",
          "SMPLDOC_SMTP_HOST", "SMPLDOC_SMTP_PORT", "SMPLDOC_SMTP_SECURITY", "SMPLDOC_SMTP_USER", "SMPLDOC_SMTP_PASSWORD",
-         "SMPLDOC_SMTP_PASSWORD_FILE", "SMPLDOC_MAIL_FROM", "SMPLDOC_MAX_FORWARD_BYTES"}
+         "SMPLDOC_SMTP_PASSWORD_FILE", "SMPLDOC_MAIL_FROM", "SMPLDOC_MAX_FORWARD_BYTES",
+         "SMPLDOC_STORAGE", "SMPLDOC_STORAGE_BUCKET", "SMPLDOC_STORAGE_REGION", "SMPLDOC_STORAGE_PREFIX", "SMPLDOC_STORAGE_ENDPOINT"}
 SMTP_HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
@@ -51,6 +52,12 @@ class Config:
     smtp_password: Optional[str] = field(default=None, repr=False)
     mail_from: Optional[str] = None
     max_forward_bytes: int = 10_000_000
+    # Where the journal, originals and bundles live (docs/DURABILITY.md): the data folder, or a bucket.
+    storage: str = "folder"
+    storage_bucket: Optional[str] = None
+    storage_region: Optional[str] = None
+    storage_prefix: str = "smpldoc/"
+    storage_endpoint: Optional[str] = None
 
 
 def _number(env, name, default, low, high, kind):
@@ -153,7 +160,24 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
             raise ConfigError("SMPLDOC_SMTP_USER needs SMPLDOC_SMTP_PASSWORD or SMPLDOC_SMTP_PASSWORD_FILE")
     elif mail_from and not valid_address(mail_from):
         raise ConfigError("SMPLDOC_MAIL_FROM must be a valid sender address")
+    storage = env.get("SMPLDOC_STORAGE", "folder")
+    if storage not in ("folder", "s3"):
+        raise ConfigError("SMPLDOC_STORAGE must be folder or s3")
+    st_bucket = _checked(env, "SMPLDOC_STORAGE_BUCKET", None, BUCKET, "S3 bucket name")
+    st_region = _checked(env, "SMPLDOC_STORAGE_REGION", None, REGION, "AWS region")
+    st_prefix = _checked(env, "SMPLDOC_STORAGE_PREFIX", "smpldoc/", PREFIX, "folder like smpldoc/")
+    if ".." in st_prefix.split("/"):
+        raise ConfigError("SMPLDOC_STORAGE_PREFIX must not contain '..'")
+    st_endpoint = env.get("SMPLDOC_STORAGE_ENDPOINT") or None
+    if st_endpoint:
+        try:
+            validate_url(st_endpoint)
+        except ValueError:
+            raise ConfigError("SMPLDOC_STORAGE_ENDPOINT must be https (plain http only on loopback)") from None
+    if storage == "s3" and not (st_bucket and st_region):
+        raise ConfigError("SMPLDOC_STORAGE=s3 needs SMPLDOC_STORAGE_BUCKET and SMPLDOC_STORAGE_REGION")
     return Config(
+        storage=storage, storage_bucket=st_bucket, storage_region=st_region, storage_prefix=st_prefix, storage_endpoint=st_endpoint,
         data_dir=env.get("SMPLDOC_DATA_DIR", "/data"), relay_url=url, relay_token=token,
         poll_seconds=_number(env, "SMPLDOC_POLL_SECONDS", 30.0, 1, 3600, float),
         batch=_number(env, "SMPLDOC_BATCH", 10, 1, 100, int),

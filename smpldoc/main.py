@@ -48,12 +48,46 @@ def run_loop(runner, beat, poll_seconds, wait, log):
             return
 
 
-def _open(config, actor="cli"):
-    """The store, journaled: every change is an event in <data dir>/journal first (docs/DURABILITY.md)."""
+def _objects(config, env):
+    from smpldoc.adapters.aws_creds import CredentialProvider
+    from smpldoc.adapters.s3_objects import S3Objects
+    return S3Objects(config.storage_bucket, config.storage_region, CredentialProvider(env), endpoint=config.storage_endpoint,
+                     prefix=config.storage_prefix)
+
+
+def _journal(config, env):
+    """Where the journal lives (docs/DURABILITY.md): the data folder, or a bucket."""
+    if config.storage == "s3":
+        from smpldoc.adapters.s3_storage import S3Journal
+        return S3Journal(_objects(config, env), lock_file=os.path.join(config.data_dir, "journal.lock"))
     from smpldoc.adapters.fs_journal import FileJournal
+    return FileJournal(config.data_dir)
+
+
+def _events(config, env):
+    """Read every event without taking the writer's lock (verify, restore, replay)."""
+    if config.storage == "s3":
+        from smpldoc.adapters.s3_storage import S3Journal
+        return S3Journal(_objects(config, env)).read()
+    from smpldoc.adapters.fs_journal import read_events
+    return read_events(config.data_dir)
+
+
+def _files(config, env):
+    """(blob, bundles): originals and bundles, in the data folder or the bucket."""
+    if config.storage == "s3":
+        from smpldoc.adapters.s3_storage import S3Blob, S3BundleStore
+        o = _objects(config, env)
+        return S3Blob(o), S3BundleStore(o)
+    return FileBlob(os.path.join(config.data_dir, "blobs")), FileBundleStore(os.path.join(config.data_dir, "bundles"))
+
+
+def _open(config, actor="cli", env=None):
+    """The store, journaled: every change is an event in the journal first (docs/DURABILITY.md). The
+    database is always on the local disk; the journal is wherever SMPLDOC_STORAGE says."""
     from smpldoc.domain.journaled_store import JournaledStore
     os.makedirs(config.data_dir, mode=0o700, exist_ok=True)
-    return JournaledStore(SqliteStore(os.path.join(config.data_dir, "smpldoc.db")), FileJournal(config.data_dir), actor=actor,
+    return JournaledStore(SqliteStore(os.path.join(config.data_dir, "smpldoc.db")), _journal(config, env or os.environ), actor=actor,
                           scratch=lambda: SqliteStore(":memory:"))
 
 
@@ -72,14 +106,13 @@ def _container_running(data_dir):
     return False
 
 
-def _restore(config, out, err) -> int:
+def _restore(config, env, out, err) -> int:
     """Rebuild the database from the journal (docs/DURABILITY.md). The old file is kept aside."""
-    from smpldoc.adapters.fs_journal import read_events
     from smpldoc.domain.journal import verify
     if _container_running(config.data_dir):
         print("the container is running on this data folder: stop the container first, then restore", file=err)
         return 1
-    ok, good, bad, why = verify(read_events(config.data_dir))
+    ok, good, bad, why = verify(_events(config, env))
     if not ok:
         print(f"journal broken at event {bad}: {why}. Nothing was changed.", file=err)
         return 1
@@ -89,7 +122,7 @@ def _restore(config, out, err) -> int:
         for suffix in ("", "-wal", "-shm"):
             if os.path.exists(db + suffix):
                 os.rename(db + suffix, f"{db}.before-restore-{stamp}{suffix}")
-    store = _open(config)
+    store = _open(config, env=env)
     try:
         print(f"restored {store.view.applied()} events into {db}", file=out)
     finally:
@@ -97,9 +130,8 @@ def _restore(config, out, err) -> int:
     return 0
 
 
-def _replay(args, config, out, err) -> int:
+def _replay(args, config, env, out, err) -> int:
     """Write the state as of one event to a separate database file, for looking at. Changes nothing."""
-    from smpldoc.adapters.fs_journal import read_events
     from smpldoc.domain.journaled_store import replay_into
     if len(args) != 3 or args[0] != "--to" or not args[1].isdigit():
         print("usage: replay --to SEQ NEW_FILE.db", file=err)
@@ -110,7 +142,7 @@ def _replay(args, config, out, err) -> int:
         return 1
     view = SqliteStore(path)
     try:
-        replay_into(view, read_events(config.data_dir), to=seq)
+        replay_into(view, _events(config, env), to=seq)
         print(f"wrote the state as of event {view.applied()} to {path}", file=out)
     finally:
         view.close()
@@ -151,13 +183,12 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
 
     try:
         if command == "restore":
-            return _restore(load(env, need_relay=False), out, err)
+            return _restore(load(env, need_relay=False), env, out, err)
         if command == "replay":
-            return _replay(args, load(env, need_relay=False), out, err)
+            return _replay(args, load(env, need_relay=False), env, out, err)
         if command == "journal-verify":
-            from smpldoc.adapters.fs_journal import read_events
             from smpldoc.domain.journal import verify
-            ok, good, bad, why = verify(read_events(load(env, need_relay=False).data_dir))
+            ok, good, bad, why = verify(_events(load(env, need_relay=False), env))
             if not ok:
                 print(f"journal broken at event {bad}: {why}. {good} events before it are intact.", file=err)
                 return 1
@@ -167,7 +198,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             if len(args) != 2 or not SLUG.match(args[0]):
                 print("usage: add-company SLUG NAME   (slug: lowercase letters, digits, dashes)", file=err)
                 return 1
-            store = _open(load(env, need_relay=False))
+            store = _open(load(env, need_relay=False), env=env)
             try:
                 store.add_company(args[0], args[1])
             except ValueError as e:
@@ -178,7 +209,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"added {args[0]}", file=out)
             return 0
         if command in ADMIN_COMMANDS:
-            store = _open(load(env, need_relay=False))
+            store = _open(load(env, need_relay=False), env=env)
             try:
                 return run_admin(command, args, store, out, err)
             finally:
@@ -188,7 +219,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             if len(args) != need:
                 print("usage: jobs COMPANY   |   job COMPANY JOB_ID", file=err)
                 return 1
-            store = _open(load(env, need_relay=False))
+            store = _open(load(env, need_relay=False), env=env)
             try:
                 company = store.find_company_by_slug(args[0])
                 if company is None:
@@ -241,10 +272,11 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
     except BlockingIOError:
         print("another container is already running on this data folder", file=err)
         return 3
-    store = _open(config, actor="runner")
-    runner = Runner(build_mail_in(config, env), store, FileBlob(os.path.join(config.data_dir, "blobs")),
+    store = _open(config, actor="runner", env=env)
+    blob, bundles = _files(config, env)
+    runner = Runner(build_mail_in(config, env), store, blob,
                     PlainTextExtractor(), batch=config.batch,
-                    bundles=FileBundleStore(os.path.join(config.data_dir, "bundles")),
+                    bundles=bundles,
                     mail_out=build_mail_out(config), evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes)
     server = build_server(config.bind, config.port, routes)
     threading.Thread(target=server.serve_forever, daemon=True).start()

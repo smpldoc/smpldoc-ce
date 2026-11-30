@@ -31,6 +31,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Bucket storage (roadmap step 6, `docs/DURABILITY.md`). With `SMPLDOC_STORAGE=s3` the journal,
+  documents and bundles live in an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO), so the container
+  is only a worker: a new one on the same bucket runs `restore` and carries on. Journal events are
+  written create-only, so a second writer fails rather than overwriting one. A bundle's files are
+  written under a new version before its `HEAD` switches to it. `journal-verify`, `restore` and `replay`
+  read the bucket. The SQLite view and the lock files stay on the local disk. Standard library only,
+  reusing the SigV4 signer.
 - Restore, replay and rewind (roadmap step 5, `docs/DURABILITY.md`). `restore` checks the journal,
   keeps the old database aside and rebuilds it from every event; it refuses while the container runs,
   which now holds `<data dir>/run.lock` for its whole life (a second container on the same folder is

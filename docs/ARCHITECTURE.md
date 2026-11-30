@@ -42,9 +42,9 @@ same interfaces.
 | `MailOut`: send a message | `ses-send`, `smtp` |
 | `Extractor`: read a document, return field values | `bedrock`, others later |
 | `Store`: jobs, documents, field values, history. Changed only through the journal, so it is a rebuildable view | `sqlite` (built, journaled), Postgres later |
-| `Blob`: original documents | `s3`, `filesystem` (built) |
-| `BundleStore`: one bundle (a set of files) per document, replaced whole | `filesystem` (built), `s3` |
-| `Journal`: every change, append-only and hash-chained ([DURABILITY.md](DURABILITY.md)) | `filesystem` (built), `memory` (built), `s3` |
+| `Blob`: original documents | `filesystem` (built), `s3` (built) |
+| `BundleStore`: one bundle (a set of files) per document, replaced whole | `filesystem` (built), `s3` (built: versions plus a `HEAD` written last) |
+| `Journal`: every change, append-only and hash-chained ([DURABILITY.md](DURABILITY.md)) | `filesystem` (built), `memory` (built), `s3` (built: create-only writes) |
 
 Every adapter must pass the same shared contract test for its port.
 

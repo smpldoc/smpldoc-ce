@@ -1,7 +1,7 @@
 # Durability: the journal
 
-**Status: agreed 2026-11-30. Built: the journal, every write through it, and restore, replay and
-rewind (steps 3 to 5). Next: bucket storage and linking to the relay (`ROADMAP.md`, steps 6 and 7).**
+**Status: agreed 2026-11-30. Built: the journal, every write through it, restore, replay and rewind,
+and bucket storage (steps 3 to 6). Next: linking to the relay (`ROADMAP.md`, step 7).**
 
 smpldoc must never lose mail, never change anything without a record of it, and always be able to go
 back to an earlier state and process again. This page is the contract for how that works. It is the
@@ -90,8 +90,15 @@ Nothing is ever rewound by deleting events. Going back is always a new event, so
 | Current state | SQLite on the container's disk | A cache. `restore` rebuilds it |
 | Secrets (relay token, mail password) | Your platform's secret store or secret files | Never in the journal or the bucket. Link the container again after a rebuild |
 
-Storage is a folder on a volume or an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO). Turn on
-bucket versioning so even a mistaken overwrite of a file outside the journal can be recovered.
+Storage is a folder on a volume or an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO), chosen with
+`SMPLDOC_STORAGE` ([CONFIG.md](CONFIG.md)). In a bucket, each journal event is written create-only
+(`If-None-Match: *`), so a second writer fails instead of overwriting, and a bundle's files are written
+under a new version before its `HEAD` is switched to it. Turn on bucket versioning so even a mistaken
+overwrite of a file outside the journal can be recovered.
+
+Recovering a lost container on bucket storage: start a new container with the same settings, run
+`restore` (it rebuilds the SQLite view from the bucket's journal), link it to the relay again, and start
+it. Mail the old container never confirmed is handed out again by the relay.
 
 ## Why not a database server or a document database
 
