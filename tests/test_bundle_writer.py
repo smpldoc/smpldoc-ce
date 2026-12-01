@@ -136,19 +136,26 @@ class FieldsAndCardTest(unittest.TestCase):
         self.assertEqual(len(names[1]), 64)
         self.assertEqual(bundle.validate(files), [])
 
-    def test_the_card_is_an_honest_unknown_until_cards_are_built(self):
+    def test_the_card_says_what_the_document_is_and_fields_json_agrees(self):
         files = build()
         card = doc(files, "card.json")
-        self.assertEqual((card["kind"], card["category"], card["language"]), ("document", "other", "und"))
-        self.assertEqual(doc(files, "fields.json")["kind"], "document")
-        self.assertEqual(card["title"], "Scan")
+        self.assertEqual((card["kind"], card["category"]), ("invoice", "financial"))
+        self.assertEqual(card["title"], "Invoice 4471 from Example Supply Co")
+        self.assertEqual(card["dates"], {"due": "2026-12-28"})
+        self.assertEqual(doc(files, "fields.json")["kind"], "invoice")
         self.assertLessEqual(len(files["card.json"]), bundle.CARD_MAX_BYTES)
+        self.assertEqual(bundle.validate(files), [])
 
-    def test_title_falls_back_to_the_file_name_then_a_default_and_is_clean(self):
-        self.assertEqual(doc(build(subject=""), "card.json")["title"], "invoice")
-        self.assertEqual(doc(build(subject="", filename=""), "card.json")["title"], "Untitled document")
-        self.assertEqual(doc(build(subject="a\x00b\nc"), "card.json")["title"], "a b c")
-        self.assertEqual(len(doc(build(subject="s" * 900), "card.json")["title"]), 200)
+    def test_a_document_of_no_clear_kind_keeps_an_honest_unknown(self):
+        card = doc(build(data="Notes from Tuesday\nWe talked about the plan.\n", pairs=[]), "card.json")
+        self.assertEqual((card["kind"], card["category"], card["title"]), ("document", "other", "Scan"))
+
+    def test_title_of_an_unknown_falls_back_to_the_file_name_then_a_default_and_is_clean(self):
+        plain = dict(data="hello there\n", pairs=[])
+        self.assertEqual(doc(build(subject="", **plain), "card.json")["title"], "invoice")
+        self.assertEqual(doc(build(subject="", filename="", **plain), "card.json")["title"], "Untitled document")
+        self.assertEqual(doc(build(subject="a\x00b\nc", **plain), "card.json")["title"], "a b c")
+        self.assertEqual(len(doc(build(subject="s" * 900, **plain), "card.json")["title"]), 200)
 
     def test_sender_and_subject_are_capped_to_the_manifest_limits(self):
         m = doc(build(sender="s" * 400, subject="t" * 2000), "manifest.json")
@@ -244,10 +251,13 @@ class ReadDocumentBundleTest(unittest.TestCase):
         engines = doc(build_read(), "manifest.json")["engines"]
         self.assertEqual([(e["step"], e["name"]) for e in engines],
                          [("split", "poppler"), ("pdf-text", "poppler"), ("ocr", "tesseract"), ("layout", "reader-blocks"),
-                          ("fields", "label-lines"), ("card", "basic")])
+                          ("fields", "label-lines"), ("card", "rules")])
 
-    def test_the_card_counts_pages(self):
-        self.assertEqual(doc(build_read(), "card.json")["pages"], 2)
+    def test_the_card_counts_pages_and_reads_the_pages_text(self):
+        card = doc(build_read(), "card.json")
+        self.assertEqual((card["pages"], card["kind"], card["totals"]), (2, "invoice", {"total": "9.50"}))
+        self.assertIn("scanned", card["tags"])  # page 2 was read from pixels
+        self.assertEqual(doc(build_read(), "fields.json")["kind"], "invoice")
 
     def test_images_keep_their_type_and_a_blank_scan_is_still_a_bundle(self):
         png = b"\x89PNG\r\n\x1a\nstand-in"

@@ -7,8 +7,8 @@ It is **self-hosted**: one container in your own cloud account. Your documents n
 Free and open source under Apache-2.0.
 
 > **Status: early, no release yet.** The job pipeline, mail intake, rules, forwarding, the
-> document bundle format, the journal and reading PDFs and images are built and tested. Cards,
-> search, MCP and a signed release come next. Watch or star the repository to follow progress.
+> document bundle format, the journal, reading PDFs and images, and quick-read cards are built
+> and tested. Search, MCP and a signed release come next. Watch or star the repository to follow progress.
 
 ## How it works
 

@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Quick-read cards (roadmap step 9). Every bundle's `card.json` now says what the document is (invoice,
+  bill, receipt, statement, contract, delivery note, purchase order, letter, form), its category, its
+  parties, its issued and due dates, its totals and currency, its language and a one-sentence summary,
+  made offline by readable rules in `smpldoc/domain/card.py`. Anything unclear is left out: an ambiguous
+  date such as 03/04/2026, an amount in two currencies, or a document that matches no kind clearly
+  (`document`). Works in English, German, French, Spanish, Italian, Dutch and Portuguese.
 - PDFs and images are read (roadmap step 8, issue #9). PDF, TIFF, JPEG and PNG attachments are read on the
   container itself: a PDF's own text and word positions by Poppler, and scans and images by Tesseract, with
   each word's confidence. `Name: value` lines become field values, and each document's bundle holds its
