@@ -18,6 +18,7 @@ from typing import Optional, Sequence
 
 from .bundle import FORMAT, VERSION
 from . import reading as rd
+from .card import make_card
 
 MAX_TEXT_BYTES = 256 * 1024  # larger text is skipped, not cut: a bundle must hold everything read
 LINES_PER_PAGE, COLUMNS = 60, 100
@@ -32,7 +33,7 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 _FILE_BAD = re.compile(r"[^A-Za-z0-9._ ()+,=@-]")
 _ENGINES = [{"step": "layout", "name": "text-grid", "version": "1"},
             {"step": "fields", "name": "plain-text", "version": "1"},
-            {"step": "card", "name": "basic", "version": "1"}]
+            {"step": "card", "name": "rules", "version": "1"}]
 
 
 def skip_reason(content_type: str, data: bytes) -> str:
@@ -59,6 +60,9 @@ def build(*, company: str, bundle_id: str, job_id: str, created_at: str, sender:
         original_type, engines = rd.CONTENT_TYPE[kind], _read_engines(reading)
         text, layout, ids = _read_text_and_layout(reading)
         fields = {"kind": "document", "fields": _read_fields(reading, ids)}
+        plain = "\n".join(" ".join(w.text for _, w in line) for page in reading.pages for line in rd.lines(page))
+        found = [(f.name, f.value) for f in rd.label_fields(reading)]
+        scanned = any(page.source == "ocr" for page in reading.pages)
     elif skip_reason(content_type, data):
         return None
     else:
@@ -66,10 +70,12 @@ def build(*, company: str, bundle_id: str, job_id: str, created_at: str, sender:
         lines = _grid(data.decode("utf-8", errors="replace"))
         text, layout, located = _text_and_layout(lines)
         fields = {"kind": "document", "fields": _fields(pairs, lines, located)}
+        plain, found, scanned = data.decode("utf-8", errors="replace"), list(pairs), False
     when = _utc(created_at)
     pages = len(text["pages"])
-    card = {"kind": "document", "category": "other", "title": _title(subject, filename), "parties": [], "dates": {},
-            "totals": {}, "pages": pages, "language": "und", "summary": "", "tags": []}
+    card = make_card(text=plain, fields=found, subject=subject, fallback_title=_title(subject, filename), pages=pages,
+                     scanned=scanned)
+    fields["kind"] = card["kind"]  # the format requires the two to agree
     derived = {"text.json": _json(text), "layout.json": _json(layout), "fields.json": _json(fields), "card.json": _json(card)}
     original = "original/" + _safe_name(filename)
     manifest = {
@@ -143,7 +149,7 @@ def _read_engines(reading):
     used = [{"step": step, "name": name, "version": version[:64]} for step, name, version in reading.engines]
     return used + [{"step": "layout", "name": "reader-blocks", "version": "1"},
                    {"step": "fields", "name": "label-lines", "version": "1"},
-                   {"step": "card", "name": "basic", "version": "1"}]
+                   {"step": "card", "name": "rules", "version": "1"}]
 
 
 def _read_text_and_layout(reading):

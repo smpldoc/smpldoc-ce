@@ -62,7 +62,7 @@ The full contract, including how versions change, is [BUNDLE_FORMAT.md](BUNDLE_F
    mail at the pace the relay asks for.
 8. **Read PDFs and images** (built): split pages, use a PDF's own text where it has one, OCR the rest
    with Tesseract, and fill `text.json`, `layout.json` and `fields.json` with positions. PDF, TIFF, JPEG, PNG.
-9. **Cards:** classify each document and write `card.json` from its fields and text.
+9. **Cards** (built): classify each document and write `card.json` from its fields and text, offline, by rules.
 10. **Index:** search cards in SQLite, and a `reindex` command that rebuilds the index from storage.
 11. **Upgrades:** the upgrade framework, `bundle upgrade`, and a test that every old example bundle
     upgrades to the current version with nothing lost.

@@ -172,8 +172,29 @@ rules step. A `bundle` step event records `N written` and, if any were skipped, 
 - **Fields:** the `Name: value` pairs the extractor read, in order. Evidence is the words of the value on the
   first unused line that holds it, with confidence 1. A value that no line matches is kept with no
   evidence and confidence 0.5. Names are made to fit the format (`2nd_total` becomes `f_2nd_total`).
-- **Card:** a placeholder until cards are built (step 4): kind `document`, category `other`, language `und`,
-  the title from the subject (or the file name), and the page count.
+- **Card** (engine `rules`, `smpldoc/domain/card.py`): made offline from the document's text and fields by
+  rules anyone can read. Anything that cannot be told for sure is left out, never guessed.
+  - **Kind:** each kind has strong words (2 points: `invoice`, `Rechnung`, `delivery note`, `Dear ...`) and weak
+    ones (1 point). A strong word in a short heading line or the subject, or in a field name, adds 2 more. The
+    highest score of at least 3 wins; otherwise the kind is `document`. `fields.json` gets the same kind.
+  - **Category** follows the kind. A form or unknown document with two or more identity words (passport, date
+    of birth, nationality, ...) is `identity`.
+  - **Dates** come from date fields: `issued` (`date`, `invoice_date`), `due` (`due_date`, `payment_due`), or the
+    field's own name (`order_date` becomes `order`). Accepted: `2026-12-01`, `01.12.2026` (always day first),
+    `25/12/2026`, `1 December 2026`, `Dec 1, 2026` and month names in English, German, French, Spanish, Italian,
+    Dutch and Portuguese. A date that could be read two ways (`03/04/2026`) is left out.
+  - **Totals** come from amount fields: `total`, `amount_due`, `subtotal`, `tax`, `net`. `1,234.56`, `1.234,56`,
+    `1 234,56`, `1'234.50` and `(12.00)` are understood. The currency is set only when exactly one is named,
+    in the amounts or else in the text (`€`, `£`, `$` as USD, or a code such as `CHF`).
+  - **Parties:** the issuer (`from`, `vendor`, `supplier`, ...) first, then `bill_to`, `customer`, `ship_to` and
+    the like. For an invoice, bill, receipt, statement, delivery note or order with no issuer field, the first
+    line of the document is the issuer when it looks like a name.
+  - **Title:** the kind, its number and its issuer (`Invoice INV-1042 from Example Supply Co`). An unknown
+    document keeps the subject, or the file name.
+  - **Language:** the commonest of English, German, French, Spanish, Italian, Dutch and Portuguese by their
+    short words, or `und` when it is not clear.
+  - **Summary:** one plain sentence from what was found. **Tags:** the kind and category, and `scanned` when
+    any page was read from pixels. A card that would pass 2048 bytes is shortened in a fixed order.
 - **Original:** stored exactly as received, under `original/` with a safe version of its file name.
 
 Check any bundle with `python -m smpldoc bundle-validate FOLDER`.
