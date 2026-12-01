@@ -1,7 +1,32 @@
-# smpldoc Community Edition
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo-light.svg" alt="smpldoc" width="300">
+  </picture>
+</p>
 
-Forward an email with documents. smpldoc reads it, pulls out the field values you care about, and
-routes the job to where it should go.
+<p align="center">
+  <strong>Community Edition</strong><br>
+  Forward an email with documents. smpldoc reads it, pulls out the field values you care about,
+  and routes the job to where it should go.
+</p>
+
+<p align="center">
+  <a href="https://github.com/smpldoc/smpldoc-ce/actions/workflows/deploy.yml"><img alt="Build" src="https://github.com/smpldoc/smpldoc-ce/actions/workflows/deploy.yml/badge.svg?branch=main"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/smpldoc/smpldoc-ce"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/smpldoc/smpldoc-ce/badge"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-1d6b58"></a>
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-1d6b58">
+  <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-one_container-1d6b58">
+</p>
+
+<p align="center">
+  <a href="docs/DEPLOY_AWS.md">Deploy on AWS</a> ·
+  <a href="docs/CONFIG.md">Configuration</a> ·
+  <a href="docs/ROADMAP.md">Roadmap</a> ·
+  <a href="SECURITY.md">Security</a>
+</p>
+
+---
 
 It is **self-hosted**: one container in your own cloud account. Your documents never reach us.
 Free and open source under Apache-2.0.

@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Documentation
 
+- Brand assets in `docs/assets/`: the icon, light and dark logos and a social preview card, recorded in
+  `docs/DESIGN.md`. The README opens with the logo, build, Scorecard and license badges, and quick links.
 - `docs/DURABILITY.md`: the journal design. Every change is an append-only, hash-chained event before
   it is visible; SQLite is a rebuildable view; files are written before the events that name them; mail
   is confirmed to its source last; and any state can be restored, replayed to an earlier point and

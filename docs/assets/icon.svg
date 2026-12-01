@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="t">
+  <title id="t">smpldoc</title>
+  <rect width="512" height="512" rx="112" fill="#1d6b58"/>
+  <g transform="translate(-8 0)">
+    <path d="M172 92h124l80 80v228a20 20 0 0 1-20 20H172a20 20 0 0 1-20-20V112a20 20 0 0 1 20-20z" fill="#f7f7f4"/>
+    <path d="M296 92v60a20 20 0 0 0 20 20h60z" fill="#b9d8cc"/>
+    <g fill="none" stroke="#1d6b58" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M200 212h96"/>
+      <path d="M200 262h64"/>
+      <path d="M200 350h120m-38-38 38 38-38 38"/>
+    </g>
+  </g>
+</svg>

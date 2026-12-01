@@ -46,6 +46,19 @@ Spacing is a 4px base (4, 8, 12, 16, 24, 32, 48). Radii: 6px controls, 10px pane
 Controls are 36px tall. Text: 28/36 page title, 20/28 panel title, 15/24 body, 13/20 small,
 12/16 label.
 
+## Brand assets
+
+In `docs/assets/`, all drawn from the tokens above with text turned into outlines, so nothing loads a
+font or calls out.
+
+| File | Use |
+| --- | --- |
+| `icon.svg`, `icon-512.png` | The mark: a page whose lines end in an arrow (read the values, route the job). Organisation avatar, favicon, portal header |
+| `logo-light.svg`, `logo-dark.svg` | Mark and wordmark, for light and dark backgrounds (the README picks one) |
+| `social-preview.svg`, `social-preview.png` | 1280 by 640 card for the repository's social preview |
+
+The mark stays `accent` light (`#1d6b58`) on every background; only the wordmark's ink changes.
+
 ## Components
 
 Page shell, button, status badge, field, table, value list, document card, timeline, notice and empty
