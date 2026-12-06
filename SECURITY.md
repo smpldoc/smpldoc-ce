@@ -6,7 +6,8 @@ problem.
 
 **Status: first code, no release yet.** The promises below are the rules every change must meet,
 and the checks that enforce them are described under "How we enforce this". The container image is
-built, scanned and smoke-tested on every pull request but not yet signed or published.
+built, scanned and smoke-tested on every pull request. The release workflow that signs and publishes
+it is in place and runs for the first time at the first release ([docs/RELEASES.md](docs/RELEASES.md)).
 
 ## What smpldoc will never do
 
@@ -23,14 +24,15 @@ built, scanned and smoke-tested on every pull request but not yet signed or publ
 
 ## How to check a release (from the first release)
 
-Each release will publish:
+Each release publishes:
 
-- a container image signed with Sigstore `cosign`, pinned by digest (never use `latest`),
+- a container image signed with Sigstore `cosign`, pinned by digest. There is no `latest` tag.
 - an SBOM (CycloneDX) and a checksums file, each with a signature bundle,
 - build provenance,
 - release notes with the exact `cosign verify` command.
 
-Verify the signature before you run an image. If it fails, do not run it, and tell us.
+Verify the signature before you run an image. If it fails, do not run it, and tell us. The steps, and
+what can and cannot publish a release, are in [docs/RELEASES.md](docs/RELEASES.md).
 
 ## How we enforce this
 
@@ -39,11 +41,14 @@ Verify the signature before you run an image. If it fails, do not run it, and te
   only Poppler and Tesseract, which read PDFs and images (issue #9). A test fails the build if anything
   else is installed. A release is therefore identified by its own signed digest, not rebuilt bit for bit.
 - Workflows default to read-only permissions and never use `pull_request_target`.
-- CI fails on a committed secret, an unpinned dependency source, or a download piped to a shell.
+- CI fails on a committed secret, a personal email address, an unpinned dependency source, or a
+  download piped to a shell.
+- Only the release workflow publishes, only from a version tag on a commit already on `main`, with
+  no build cache and no stored secret. Version tags cannot be moved or deleted.
 - Pull requests run a vulnerability scan on the image once an image exists.
 - OpenSSF Scorecard runs weekly and its result is public.
-- Dependency updates arrive in small, reviewed pull requests. Security updates arrive as soon as
-  they are published.
+- Dependency updates arrive in small, reviewed pull requests, at least a week after the version was
+  published. Security updates arrive as soon as they are published.
 
 ## If it is exposed to the internet by mistake
 

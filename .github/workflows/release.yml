@@ -1,0 +1,250 @@
+name: "_manual:release"
+
+# Publishes a signed container image and a GitHub release. Nothing else in this
+# repository publishes anything: pull requests and pushes to main only build and test.
+#
+# Two ways in:
+#   - Run this workflow by hand on main with a version, such as 0.1.1. The `tag`
+#     job tags that commit and starts this workflow again on the tag, so the
+#     signature identity is the same as for a pushed tag.
+#   - Push a v*.*.* tag. It gets the same checks.
+#
+# Rules (docs/RELEASES.md):
+#   - The tagged commit must already be on main, so only reviewed code is released.
+#   - The version must be the next patch unless a minor or major is asked for
+#     (docs/decisions/0001-patch-releases-by-default.md).
+#   - No build cache, no stored secrets: the built-in token and a short-lived
+#     signing identity only.
+#   - No moving `latest` tag. Users pin a version or a digest.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, such as 0.1.1. Must be in CHANGELOG.md and smpldoc/__init__.py."
+        required: true
+        type: string
+      minor_or_major:
+        description: "Minor or major release. Leave off for a patch (see docs/decisions/0001)."
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  tag:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      MINOR_OR_MAJOR: ${{ inputs.minor_or_major }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag this commit and start the release on the tag
+        run: |
+          bash scripts/check-version-match.sh "$VERSION"
+          # pipefail, so a failed tag lookup stops here instead of reading as "no releases".
+          set -o pipefail
+          gh api --paginate "repos/${GH_REPO}/git/matching-refs/tags/v" --jq '.[].ref' \
+            | bash scripts/check-release-version.sh "$VERSION" "$MINOR_OR_MAJOR"
+          # Reuse the tag if an earlier run already made it on this commit, so a
+          # failed start can be run again. A tag on any other commit is an error.
+          if ! existing=$(gh api "repos/${GH_REPO}/git/ref/tags/v${VERSION}" --jq '.object.sha' 2>/dev/null); then
+            existing=""
+          fi
+          if [ -z "$existing" ]; then
+            gh api "repos/${GH_REPO}/git/refs" -f "ref=refs/tags/v${VERSION}" -f "sha=${GITHUB_SHA}"
+          elif [ "$existing" != "$GITHUB_SHA" ]; then
+            echo "::error::v${VERSION} already exists on a different commit (${existing})"; exit 1
+          fi
+          gh workflow run release.yml --ref "v${VERSION}" -f "version=${VERSION}" -f "minor_or_major=${MINOR_OR_MAJOR}"
+
+  # Runs on every tag run, however the tag was made, and publish waits for it.
+  test:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      MINOR_OR_MAJOR: ${{ inputs.minor_or_major || false }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tagged commit is on main
+        run: |
+          # "behind" or "identical" means main already contains this commit.
+          status=$(gh api "repos/${GH_REPO}/compare/main...${GITHUB_SHA}" --jq .status)
+          case "$status" in
+            identical|behind) echo "${TAG} (${GITHUB_SHA}) is on main." ;;
+            *) echo "::error::${TAG} points at ${GITHUB_SHA}, which is not on main (${status}). Release from main only."; exit 1 ;;
+          esac
+
+      - name: Check the version
+        run: |
+          set -o pipefail
+          version="${TAG#v}"
+          bash scripts/check-version-match.sh "$version"
+          gh api --paginate "repos/${GH_REPO}/git/matching-refs/tags/v" --jq '.[].ref' \
+            | bash scripts/check-release-version.sh "$version" "$MINOR_OR_MAJOR"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Tests and repository rules
+        run: |
+          python -B -m unittest discover -s scripts
+          python -B -m unittest discover -s tests -t .
+          python scripts/check_repo.py
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}}
+          labels: |
+            org.opencontainers.image.title=smpldoc Community Edition
+            org.opencontainers.image.licenses=Apache-2.0
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Sign the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      - name: Verify the signature as a user would
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+
+      - run: mkdir -p release
+
+      - name: Software bill of materials for the release
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          format: cyclonedx-json
+          output-file: release/smpldoc-ce-${{ github.ref_name }}.sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Sign and check the release files
+        env:
+          TAG: ${{ github.ref_name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          cd release
+          echo "${IMAGE}@${DIGEST}" > "smpldoc-ce-${TAG}.image.txt"
+          sha256sum smpldoc-ce-* > "smpldoc-ce-${TAG}.SHA256SUMS"
+          for file in "smpldoc-ce-${TAG}.SHA256SUMS" "smpldoc-ce-${TAG}.sbom.cdx.json"; do
+            cosign sign-blob --yes "$file" --bundle "$file.sigstore.json"
+            cosign verify-blob "$file" --bundle "$file.sigstore.json" \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          done
+          ls -l
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          version="${TAG#v}"
+          awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "## Image"
+            echo
+            echo '```'
+            echo "${IMAGE}:${version}"
+            echo "${IMAGE}@${DIGEST}"
+            echo '```'
+            echo
+            echo "Verify the signature before you run it:"
+            echo
+            echo '```'
+            echo "cosign verify ${IMAGE}@${DIGEST} \\"
+            echo "  --certificate-identity-regexp '^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
+            echo
+            echo "The SBOM and checksums attached below are signed the same way. Verify one with:"
+            echo
+            echo '```'
+            echo "cosign verify-blob smpldoc-ce-${TAG}.SHA256SUMS \\"
+            echo "  --bundle smpldoc-ce-${TAG}.SHA256SUMS.sigstore.json \\"
+            echo "  --certificate-identity-regexp '^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
+          } >> notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md --verify-tag release/*

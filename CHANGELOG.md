@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Release workflow (`_manual:release`). It publishes only from a version tag on a commit already on
+  `main`: a multi-platform image signed with Sigstore, with provenance and an SBOM, plus signed release
+  files and notes that give the exact `cosign verify` command. The workflow checks each signature
+  before it creates the release, publishes no `latest` tag, and uses no build cache or stored secret.
+  Releases are patch bumps by default. `docs/RELEASES.md` explains how to check a release.
 - Quick-read cards (roadmap step 9). Every bundle's `card.json` now says what the document is (invoice,
   bill, receipt, statement, contract, delivery note, purchase order, letter, form), its category, its
   parties, its issued and due dates, its totals and currency, its language and a one-sentence summary,
@@ -24,8 +29,16 @@ All notable changes to this project are documented here. The format follows
   log line names the reading programs and their versions. CI reads real PDFs and images inside the built
   image with the hardening flags.
 
+### Security
+
+- `scripts/check_repo.py` now also fails on a personal email address (anything but reserved example
+  and no-reply addresses) and on a private chat or session link, and requires `.github/CODEOWNERS`.
+- Dependabot waits seven days after a version is published before proposing a routine update.
+
 ### Documentation
 
+- `docs/RELEASES.md`: what a release contains, what is never published, and how to check one.
+  Decisions `0001` (patch releases by default) and `0002` (releases only from reviewed tags).
 - `docs/DURABILITY.md`: the journal design. Every change is an append-only, hash-chained event before
   it is visible; SQLite is a rebuildable view; files are written before the events that name them; mail
   is confirmed to its source last; and any state can be restored, replayed to an earlier point and

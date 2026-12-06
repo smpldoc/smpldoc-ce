@@ -26,6 +26,8 @@ finished that part is.
 | [DURABILITY.md](DURABILITY.md) | The journal: every change logged first, rebuild, rewind and process again |
 | [FEATURES.md](FEATURES.md) | One row per feature, with its status and tests |
 | [ROADMAP.md](ROADMAP.md) | What comes next, in order |
+| [RELEASES.md](RELEASES.md) | How a release is made and signed, and how to check one before you run it |
+| [decisions/](decisions/) | Short records of decisions: versions, how releases are made |
 | [DESIGN.md](DESIGN.md) | How the portal will look: calm, stable, friendly |
 
 ## About the project

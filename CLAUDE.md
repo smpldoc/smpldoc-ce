@@ -6,8 +6,8 @@ extracts field values and routes each job. It runs in the operator's own cloud a
 extractor, PDF and image reader (Poppler and Tesseract, issue #9), relay link and SES/S3 mail, rules,
 forwarding, bundle writing. Python 3.12, standard library only, plus those two programs in the image. Features: `docs/FEATURES.md`.**
 
-Facts, wording and decisions live in the private standards repo and arrive here as `reference/`
-through an automated "Update reference data" pull request. Never edit `reference/` by hand.
+Product facts and wording arrive in `reference/` through an automated "Update reference data" pull
+request. Never edit `reference/` by hand.
 
 ## Rules for every change
 
@@ -20,9 +20,14 @@ through an automated "Update reference data" pull request. Never edit `reference
 - Never commit secrets, keys or personal data. Never add `pull_request_target`.
 - Tests first. Write the failing test, then the code. `domain/` imports nothing from a cloud
   library or an adapter.
-- Workflows are few. `_auto:deploy` runs on pull requests, pushes and tags. `_manual:ops` is for
-  one-off actions with a dropdown. `scorecard` is the one exception, because OpenSSF requires it
-  to be its own workflow.
+- Workflows are few. `_auto:deploy` runs on pull requests and pushes to `main`, and never publishes.
+  `_manual:release` is the only workflow that publishes, from a version tag on `main`
+  (`docs/RELEASES.md`). `_manual:ops` is for one-off actions with a dropdown. `scorecard` is the
+  one exception to the naming, because OpenSSF requires it to be its own workflow.
+- Releases are patch bumps by default (`docs/decisions/0001-patch-releases-by-default.md`). Leave
+  changes under `[Unreleased]` until a maintainer starts a release.
+- Commit messages and pull requests describe the change for a reader of the project: a short
+  imperative summary, then why. No chat or session links, no tool trailers, no personal notes.
 - Update `CHANGELOG.md` and the docs when behaviour changes.
 
 ## Checks (the same as CI)
