@@ -6,7 +6,7 @@
 # own text and page images, Tesseract (English) for text in pixels. They come from Debian, signed and
 # security-patched, installed by name like the security fixes above: an exact version pin would vanish
 # from the mirror at the next Debian fix and break the build. The CI SBOM records every version.
-FROM python:3.12-slim-trixie@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 # Smaller attack surface: nothing here needs pip at run time.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
