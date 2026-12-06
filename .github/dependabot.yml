@@ -1,5 +1,7 @@
 # Routine version updates arrive once a month, grouped, so main changes
-# slowly. Security updates are separate and arrive as soon as they're published
+# slowly, and only for versions published at least seven days earlier, so a
+# bad release is usually pulled before it reaches this project. Security
+# updates are separate, skip the wait, and arrive as soon as they're published
 # (enable Dependabot security updates in the repository settings).
 # Add an entry here for each ecosystem as it appears (npm, pip, docker, terraform).
 version: 2
@@ -8,6 +10,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -15,3 +19,5 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7

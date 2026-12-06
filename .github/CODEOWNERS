@@ -1,0 +1,7 @@
+# Every change needs the maintainer's review. Workflows, the image and the
+# synced reference data are called out so they are never changed unnoticed.
+*            @benjamin-mcdaniel
+/.github/    @benjamin-mcdaniel
+/Dockerfile  @benjamin-mcdaniel
+/scripts/    @benjamin-mcdaniel
+/reference/  @benjamin-mcdaniel

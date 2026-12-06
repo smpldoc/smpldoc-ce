@@ -41,6 +41,13 @@ python scripts/check_repo.py
 - Keep each pull request focused on one change.
 - Add or update tests for behavior changes.
 - Make sure CI is green.
+- Write the commit message for someone reading the project's history: a short imperative summary,
+  then why. Commit with your GitHub no-reply address if you don't want your own address public.
+
+## Releases
+
+Maintainers release from the **Actions** tab with `_manual:release`. Merging a pull request never
+publishes anything. How releases are made and checked: [docs/RELEASES.md](docs/RELEASES.md).
 
 By submitting a contribution, you agree it's licensed under the [Apache License 2.0](LICENSE).
 

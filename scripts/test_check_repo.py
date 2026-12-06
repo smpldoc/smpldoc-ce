@@ -10,6 +10,8 @@ SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 AWS_KEY = "AK" + "IA" + "ABCDEFGHIJKLMNOP"
 PRIVATE_KEY = "-----" + "BEGIN RSA PRIVATE KEY" + "-----"
 GITHUB_TOKEN = "gh" + "p_" + "a" * 36
+PERSONAL_EMAIL = "someone" + "@" + "gmail.com"
+SESSION_LINK = "https://claude.ai/code/" + "session_" + "0123abc"
 
 
 def workflow(body: str) -> str:
@@ -74,6 +76,25 @@ class SecretTests(unittest.TestCase):
         self.assertEqual(cr.check_secrets("The access key id is read from the platform role.\n", "f.md"), [])
 
 
+class PersonalDataTests(unittest.TestCase):
+    def test_a_real_mailbox_is_found(self):
+        errors = cr.check_emails(f"Contact {PERSONAL_EMAIL} for help.\n", "f.md")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("f.md", errors[0])
+
+    def test_reserved_and_noreply_addresses_pass(self):
+        text = ("ap@example.com a@b.test x@mail.example.org p@detour.example.com n@x.invalid "
+                "1+u@users.noreply.github.com git@github.com h@localhost.localhost\n")
+        self.assertEqual(cr.check_emails(text, "f.md"), [])
+
+    def test_a_chat_or_session_link_is_found(self):
+        self.assertEqual(len(cr.check_notes(f"See {SESSION_LINK}\n", "f.md")), 1)
+        self.assertEqual(len(cr.check_notes("Claude-" + "Session: x\n", "f.md")), 1)
+
+    def test_ordinary_mentions_pass(self):
+        self.assertEqual(cr.check_notes("Works with Claude Code, Codex and Cursor.\n", "f.md"), [])
+
+
 class DockerfileTests(unittest.TestCase):
     def test_base_image_needs_digest(self):
         self.assertEqual(len(cr.check_dockerfile("FROM python:3.12-slim\n", "Dockerfile")), 1)
@@ -96,6 +117,7 @@ class RequiredFileTests(unittest.TestCase):
             errors = cr.check_required_files(Path(tmp))
             self.assertTrue(any("LICENSE" in e for e in errors))
             self.assertTrue(any("SECURITY.md" in e for e in errors))
+            self.assertTrue(any("CODEOWNERS" in e for e in errors))
 
 
 class RepositoryTests(unittest.TestCase):

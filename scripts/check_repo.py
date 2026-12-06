@@ -12,7 +12,7 @@ from pathlib import Path
 
 REQUIRED_FILES = (
     "LICENSE", "README.md", "SECURITY.md", "CHANGELOG.md", "CONTRIBUTING.md",
-    "CODE_OF_CONDUCT.md", ".github/dependabot.yml",
+    "CODE_OF_CONDUCT.md", ".github/dependabot.yml", ".github/CODEOWNERS",
 )
 
 USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)", re.MULTILINE)
@@ -27,6 +27,15 @@ SECRET_SHAPES = {
     "private key block": re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY"),
     "GitHub token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"),
     "Slack token": re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
+}
+# Every address in the repository is a reserved example or a no-reply address (RFC 2606 and 6761).
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
+SAFE_EMAIL_DOMAINS = ("example.com", "example.org", "example.net", "users.noreply.github.com", "github.com")
+SAFE_EMAIL_TLDS = ("test", "example", "invalid", "localhost")
+# Links to private chats or tool sessions mean nothing to a reader and may expose a private workspace.
+NOTES = {
+    "private chat or session link": re.compile(r"claude\.ai/(?:code/session|chat)|chatgpt\.com/(?:c|share)/"),
+    "tool session trailer": re.compile(r"^Claude-Session:", re.MULTILINE),
 }
 SKIP_DIRS = {".git", "node_modules", "__pycache__", "dist", ".data"}
 
@@ -63,6 +72,21 @@ def check_secrets(text: str, filename: str) -> list[str]:
     return [f"{filename}: looks like a {label}" for label, shape in SECRET_SHAPES.items() if shape.search(text)]
 
 
+def check_emails(text: str, filename: str) -> list[str]:
+    errors = []
+    for domain in sorted({d.lower() for d in EMAIL.findall(text)}):
+        if domain.rsplit(".", 1)[-1] in SAFE_EMAIL_TLDS:
+            continue
+        if any(domain == d or domain.endswith("." + d) for d in SAFE_EMAIL_DOMAINS):
+            continue
+        errors.append(f"{filename}: has an address at {domain}; use example.com or a .test address")
+    return errors
+
+
+def check_notes(text: str, filename: str) -> list[str]:
+    return [f"{filename}: has a {label}" for label, shape in NOTES.items() if shape.search(text)]
+
+
 def check_dockerfile(text: str, filename: str) -> list[str]:
     errors, stages = [], set()
     for image, stage in FROM.findall(text):
@@ -90,7 +114,7 @@ def run(root: Path) -> list[str]:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue  # binary files cannot hold the text shapes we look for
-        errors += check_secrets(text, name)
+        errors += check_secrets(text, name) + check_emails(text, name) + check_notes(text, name)
         if path.parent == root / ".github" / "workflows" and path.suffix in {".yml", ".yaml"}:
             for check in (check_pins, check_permissions, check_triggers, check_pipe_to_shell):
                 errors += check(text, name)

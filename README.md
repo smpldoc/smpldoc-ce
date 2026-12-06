@@ -52,7 +52,8 @@ public:
 
 - No telemetry, no self-update, no outbound call except to a service you configured.
 - Runs as a non-root user with a read-only filesystem and no extra capabilities.
-- Every release will be signed, ship with an SBOM, and be pinned by digest.
+- Every release will be signed, ship with an SBOM, and be pinned by digest. Only a reviewed version tag
+  on `main` can publish one ([docs/RELEASES.md](docs/RELEASES.md)).
 - Every GitHub Action and base image is pinned, and CI fails on a committed secret.
 
 Read [SECURITY.md](SECURITY.md) for the full list, how to verify a release, and how to report a
