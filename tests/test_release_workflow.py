@@ -46,8 +46,13 @@ class ReleaseWorkflowTest(unittest.TestCase):
 
     def test_the_image_is_signed_and_then_verified(self):
         publish = job(self.text, "publish")
-        sign, verify = publish.index("cosign sign --yes"), publish.index("cosign verify ")
+        # The commands themselves, not the copies echoed into the release notes.
+        sign = publish.index('run: cosign sign --yes "${IMAGE}@${DIGEST}"')
+        verify = publish.index('\n          cosign verify "${IMAGE}@${DIGEST}"')
+        verify_files = publish.index('\n            cosign verify-blob "$file"')
+        create = publish.index("gh release create")
         self.assertLess(sign, verify)
+        self.assertLess(verify_files, create)
         self.assertIn("--certificate-oidc-issuer https://token.actions.githubusercontent.com", publish)
 
     def test_it_publishes_no_moving_latest_tag(self):

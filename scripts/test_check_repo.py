@@ -70,10 +70,10 @@ class SecretTests(unittest.TestCase):
     def test_known_secret_shapes_are_found(self):
         for secret in (AWS_KEY, PRIVATE_KEY, GITHUB_TOKEN):
             with self.subTest(secret=secret[:8]):
-                self.assertEqual(len(cr.check_secrets(f"value = {secret}\n", "f.txt")), 1)
+                self.assertEqual(len(cr.check_leaks(f"value = {secret}\n", "f.txt")), 1)
 
     def test_ordinary_text_passes(self):
-        self.assertEqual(cr.check_secrets("The access key id is read from the platform role.\n", "f.md"), [])
+        self.assertEqual(cr.check_leaks("The access key id is read from the platform role.\n", "f.md"), [])
 
 
 class PersonalDataTests(unittest.TestCase):

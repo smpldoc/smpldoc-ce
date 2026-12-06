@@ -22,7 +22,7 @@ TOP_LEVEL_PERMISSIONS = re.compile(r"^permissions:", re.MULTILINE)
 PULL_REQUEST_TARGET = re.compile(r"^\s*pull_request_target\b", re.MULTILINE)
 PIPE_TO_SHELL = re.compile(r"\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b")
 FROM = re.compile(r"^\s*FROM\s+(?:--\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE | re.MULTILINE)
-SECRET_SHAPES = {
+LEAK_SHAPES = {
     "AWS access key id": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     "private key block": re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY"),
     "GitHub token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"),
@@ -68,8 +68,8 @@ def check_pipe_to_shell(text: str, filename: str) -> list[str]:
             for _ in PIPE_TO_SHELL.findall(text)]
 
 
-def check_secrets(text: str, filename: str) -> list[str]:
-    return [f"{filename}: looks like a {label}" for label, shape in SECRET_SHAPES.items() if shape.search(text)]
+def check_leaks(text: str, filename: str) -> list[str]:
+    return [f"{filename}: looks like a {label}" for label, shape in LEAK_SHAPES.items() if shape.search(text)]
 
 
 def check_emails(text: str, filename: str) -> list[str]:
@@ -114,7 +114,7 @@ def run(root: Path) -> list[str]:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue  # binary files cannot hold the text shapes we look for
-        errors += check_secrets(text, name) + check_emails(text, name) + check_notes(text, name)
+        errors += check_leaks(text, name) + check_emails(text, name) + check_notes(text, name)
         if path.parent == root / ".github" / "workflows" and path.suffix in {".yml", ".yaml"}:
             for check in (check_pins, check_permissions, check_triggers, check_pipe_to_shell):
                 errors += check(text, name)
