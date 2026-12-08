@@ -12,13 +12,14 @@ import time
 import urllib.error
 import urllib.request
 
+from smpldoc import USER_AGENT
 from smpldoc.adapters.relay_pull import _NoRedirect, validate_url
 
 sleep = time.sleep  # tests replace it
 
 
 def _post(opener, url, body, timeout=30):
-    req = urllib.request.Request(url, method="POST", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(url, method="POST", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
     try:
         with opener.open(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read(100_000) or b"{}")

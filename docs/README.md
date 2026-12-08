@@ -7,6 +7,7 @@ finished that part is.
 
 | Page | What it covers |
 | --- | --- |
+| [SELF_HOST.md](SELF_HOST.md) | Run it on one machine with Docker: build, link to a relay, start, see jobs |
 | [DEPLOY_AWS.md](DEPLOY_AWS.md) | Deploy on AWS: SES, a private bucket, one machine, no stored keys |
 | [CONFIG.md](CONFIG.md) | Every setting, its default and what it means |
 | [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and the commands that manage them |

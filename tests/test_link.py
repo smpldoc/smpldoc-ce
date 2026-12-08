@@ -41,6 +41,11 @@ class Linking(unittest.TestCase):
         self.assertNotIn(self.relay.token, out + err)  # never printed
         self.assertIsNotNone(SqliteStore(os.path.join(self.data, "smpldoc.db")).find_company_by_slug("3f9a1c7e5b2d8a40"))
 
+    def test_link_names_itself_on_every_call(self):
+        from smpldoc import __version__
+        self.assertEqual(self.run_cmd("link")[0], 0)
+        self.assertEqual(set(self.relay.agents), {f"smpldoc-ce/{__version__}"})
+
     def test_linking_again_replaces_the_token_and_keeps_one_company(self):
         self.assertEqual(self.run_cmd("link")[0], 0)
         self.relay.link_pending, self.relay.token = 0, "smpl_" + "u" * 43

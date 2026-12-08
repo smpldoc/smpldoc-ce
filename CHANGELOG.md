@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A guide to running smpldoc-ce on one machine (`docs/SELF_HOST.md`): build the image, link it to a
+  relay with a short code, start it, and see jobs. The example `compose.yaml` now uses `link`, which
+  saves the token on the data volume, instead of a token file someone has to copy by hand. A token file
+  (`SMPLDOC_RELAY_TOKEN_FILE`) still works.
 - Release workflow (`_manual:release`). It publishes only from a version tag on a commit already on
   `main`: a multi-platform image signed with Sigstore, with provenance and an SBOM, plus signed release
   files and notes that give the exact `cosign verify` command. The workflow checks each signature
@@ -28,6 +32,12 @@ All notable changes to this project are documented here. The format follows
   New settings `SMPLDOC_READER`, `SMPLDOC_READER_LANGUAGES` and `SMPLDOC_READER_MAX_PAGES`. The `started`
   log line names the reading programs and their versions. CI reads real PDFs and images inside the built
   image with the hardening flags.
+
+### Fixed
+
+- The container now names itself (`User-Agent: smpldoc-ce/<version>`) on every call to the relay.
+  Python's default agent is refused by Cloudflare's browser check (error 1010), so `link` and mail
+  pickup failed with a 403 against the hosted relay.
 
 ### Security
 

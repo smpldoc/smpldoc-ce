@@ -11,7 +11,7 @@ class FakeRelay:
         # Linking (step 7): pending polls before approval, or "expired"; and a collection pace.
         self.link_pending, self.link_outcome, self.linked_address = 1, "approve", "3f9a1c7e5b2d8a40@relay.test"
         self.retry_after = None
-        self.queue, self.inflight, self.seen = [], {}, []
+        self.queue, self.inflight, self.seen, self.agents = [], {}, [], []
         self._n = 0
         relay = self
 
@@ -33,6 +33,7 @@ class FakeRelay:
                 self.wfile.write(body)
 
             def do_GET(self):
+                relay.agents.append(self.headers.get("User-Agent"))
                 if not self._auth():
                     return
                 u = urlparse(self.path)
@@ -62,6 +63,7 @@ class FakeRelay:
                 self._send(404)
 
             def do_POST(self):
+                relay.agents.append(self.headers.get("User-Agent"))
                 path = urlparse(self.path).path
                 if path == "/v1/link":
                     relay.seen.append((self.command, self.path, self.headers.get("Authorization")))
