@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-09
+
+The first release. A minor version starts the 0.1 line; every release after it is a patch by default
+(decision 0001).
+
 ### Added
 
 - A guide to running smpldoc-ce on one machine (`docs/SELF_HOST.md`): build the image, link it to a
