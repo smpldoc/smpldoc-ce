@@ -6,6 +6,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import quote, urlparse
 
+from smpldoc import USER_AGENT
 from smpldoc.domain.models import Inbound, VERDICTS
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -49,7 +50,7 @@ class RelayPull:
 
     def _call(self, method, path, limit=None):
         req = urllib.request.Request(self.base + path, method=method,
-                                     headers={"Authorization": f"Bearer {self.token}"})
+                                     headers={"Authorization": f"Bearer {self.token}", "User-Agent": USER_AGENT})
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:
                 body = resp.read((limit or 1_000_000) + 1)

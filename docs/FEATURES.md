@@ -44,6 +44,7 @@ New features start as a row here, then an issue, then a failing test.
 | oidc | Sign-in through any OIDC provider | planned | | Recipes: Entra, Cognito, Okta, Clerk |
 | mcp | MCP server: search cards, read bundles | planned | | Read only by default, same OIDC tokens |
 | container-release | Sign, SBOM and publish the image on a version tag | building | `tests/test_release_workflow.py` | `_manual:release`, `RELEASES.md`. Runs for the first time at the first release |
+| deploy-self-host | Guide and compose file for one machine with Docker and a relay | built | `tests/test_self_host_doc.py`, `tests/test_container.py` | `SELF_HOST.md`. Builds from source until the first release |
 | deploy-aws | CloudFormation stack and guide | building | `tests/test_cloudformation.py`, `cfn-lint` | Linted and statically checked, not yet deployed into a real account |
 | deploy-cloudflare | Deploy guide | planned | | |
 | deploy-azure | Deploy guide | planned | | Azure has no native inbound mail like SES: use the relay |

@@ -56,10 +56,15 @@ class ComposeTest(unittest.TestCase):
         for port in re.findall(r"(?m)^\s*-\s*\"?([^\s\"]*\d+:\d+)\"?\s*$", COMPOSE):
             self.assertTrue(port.startswith("127.0.0.1:"), port)
 
-    def test_the_token_comes_from_a_secret_file_not_the_compose_file(self):
-        self.assertIn("SMPLDOC_RELAY_TOKEN_FILE", COMPOSE)
-        self.assertNotIn("SMPLDOC_RELAY_TOKEN:", COMPOSE)
+    def test_no_token_is_set_in_the_compose_file(self):
+        # `link` saves the token on the data volume (docs/SELF_HOST.md); nobody copies one by hand.
+        self.assertNotRegex(COMPOSE, r"SMPLDOC_RELAY_TOKEN(_FILE)?\s*:")
+        self.assertRegex(COMPOSE, r"(?m)^\s*- smpldoc-data:/data\s*$")
         self.assertIn("secrets/", (ROOT / ".gitignore").read_text())
+
+    def test_the_relay_address_is_required_never_defaulted(self):
+        # No outbound call except to a service the operator configured.
+        self.assertIn("${SMPLDOC_RELAY_URL:?", COMPOSE)
 
 
 AWS_COMPOSE = (ROOT / "deploy" / "aws" / "compose.yaml").read_text()
