@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
+The first release. A minor version starts the 0.1 line; every release after it is a patch by default
+(decision 0001).
+
 ### Added
 
 - The portal. One sign-in, two roles: members see jobs and move them (mark ready, hold, close, reopen,
@@ -16,14 +21,6 @@ All notable changes to this project are documented here. The format follows
   `user-enable`, `user-role` and `sessions-revoke` take control back from the machine.
 - `SMPLDOC_PORTAL` (`local` by default, `public`, `off`) and `SMPLDOC_PUBLIC_URL`. `local` answers only
   requests addressed to localhost; `public` needs an https address and answers only that host.
-
-## [0.1.0] - 2026-12-09
-
-The first release. A minor version starts the 0.1 line; every release after it is a patch by default
-(decision 0001).
-
-### Added
-
 - A guide to running smpldoc-ce on one machine (`docs/SELF_HOST.md`): build the image, link it to a
   relay with a short code, start it, and see jobs. The example `compose.yaml` now uses `link`, which
   saves the token on the data volume, instead of a token file someone has to copy by hand. A token file
