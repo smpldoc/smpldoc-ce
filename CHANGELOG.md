@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The example `compose.yaml` and the self-hosting guide run the signed 0.1.0 image by its digest
+  instead of building from source, and the guide checks its signature with cosign first.
+
 ## [0.1.0] - 2026-12-12
 
 The first release. A minor version starts the 0.1 line; every release after it is a patch by default

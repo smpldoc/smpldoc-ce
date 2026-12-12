@@ -88,7 +88,8 @@ docker compose -f deploy/aws/compose.yaml up -d --build
 docker compose -f deploy/aws/compose.yaml run --rm smpldoc add-company acme "Your company"
 ```
 
-There is no published image yet, so this builds it from the repository. The container is read-only, runs
+This builds the image from the repository. To run the signed release instead, use its digest as in
+[SELF_HOST.md](SELF_HOST.md). The container is read-only, runs
 as a non-root user with no extra capabilities, and publishes its port only on `127.0.0.1`.
 Keep **one** instance running: the S3 source has no cross-process locking.
 

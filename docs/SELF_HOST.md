@@ -4,10 +4,8 @@ How to run smpldoc-ce on one machine you control, with mail coming in through a 
 shortest path from nothing to a working container. For SES and a bucket in your own AWS account
 instead of a relay, read [DEPLOY_AWS.md](DEPLOY_AWS.md).
 
-**How finished this is:** the container, the relay link and the commands below are built and tested.
-There is no published image yet, so step 2 builds it from this repository. Once the first release is
-out, step 2 changes to pulling a signed image by its digest ([RELEASES.md](RELEASES.md)). There is no
-web portal yet: you look at jobs with commands.
+**How finished this is:** version 0.1.0 is released as a signed image. The container, the relay link,
+the portal and the commands below are built and tested.
 
 ## What you need
 
@@ -22,24 +20,32 @@ web portal yet: you look at jobs with commands.
 smpldoc-ce only ever talks to the relay you name in step 1, and to an SMTP server if you set one up
 for forwarding.
 
-## 1. Get the files and name your relay
+## 1. Get the compose file and name your relay
 
 ```bash
-git clone https://github.com/smpldoc/smpldoc-ce.git
-cd smpldoc-ce
+mkdir smpldoc && cd smpldoc
+curl -fsSLO https://raw.githubusercontent.com/smpldoc/smpldoc-ce/v0.1.0/compose.yaml
 printf 'SMPLDOC_RELAY_URL=%s\n' https://relay.smpldoc.com > .env
 ```
 
-`.env` is ignored by git. Put your own relay's address there instead if you run one.
+Put your own relay's address in `.env` instead if you run one.
 
-## 2. Build the image
+## 2. Check the image and pull it
+
+`compose.yaml` names the 0.1.0 image by its digest, `sha256:3150074cd7eb75804eaa9ee859d54ff4374d39a6a1820bf4b96fee23d749f397`, so it can never change
+under you. Check that the release workflow signed it, with
+[cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
 
 ```bash
-docker compose build
+cosign verify ghcr.io/smpldoc/smpldoc-ce@sha256:3150074cd7eb75804eaa9ee859d54ff4374d39a6a1820bf4b96fee23d749f397 \
+  --certificate-identity-regexp '^https://github.com/smpldoc/smpldoc-ce/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+docker compose pull
 ```
 
-This takes a few minutes the first time. The image runs as a non-root user with a read-only
-filesystem; `compose.yaml` keeps those settings, so leave them in place.
+If the check fails, stop and [report it](../SECURITY.md#reporting-a-vulnerability). The image runs as
+a non-root user with a read-only filesystem; `compose.yaml` keeps those settings, so leave them in
+place. To build from source instead, see the comment in `compose.yaml`.
 
 ## 3. Link the container to your relay
 
@@ -100,8 +106,8 @@ SMTP and forward targets ([ROUTING.md](ROUTING.md)).
 
 ## Keep it running
 
-- **Updates:** `git pull`, then `docker compose build` and `docker compose up -d`. Nothing updates
-  itself.
+- **Updates:** nothing updates itself. For a new release, take the digest from its release notes, check
+  it as in step 2, put it in `compose.yaml`, then `docker compose pull` and `docker compose up -d`.
 - **Backups:** everything is in the `smpldoc-data` volume. Back it up, or keep the journal and
   documents in a bucket instead (`SMPLDOC_STORAGE=s3` in [CONFIG.md](CONFIG.md)) so the machine holds
   nothing you need.

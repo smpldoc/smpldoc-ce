@@ -4,10 +4,10 @@ smpldoc handles other people's email and documents, so it is built to be easy to
 to misuse. This page says what it will never do, how to check a release, and how to report a
 problem.
 
-**Status: first code, no release yet.** The promises below are the rules every change must meet,
+**Status: early. First release 0.1.0.** The promises below are the rules every change must meet,
 and the checks that enforce them are described under "How we enforce this". The container image is
-built, scanned and smoke-tested on every pull request. The release workflow that signs and publishes
-it is in place and runs for the first time at the first release ([docs/RELEASES.md](docs/RELEASES.md)).
+built, scanned and smoke-tested on every pull request. Releases are signed and published only by the
+release workflow; check a release before you run it ([docs/RELEASES.md](docs/RELEASES.md)).
 
 ## What smpldoc will never do
 

@@ -6,9 +6,10 @@ routes the job to where it should go.
 It is **self-hosted**: one container in your own cloud account. Your documents never reach us.
 Free and open source under Apache-2.0.
 
-> **Status: early, no release yet.** The job pipeline, mail intake, rules, forwarding, the
-> document bundle format, the journal, reading PDFs and images, and quick-read cards are built
-> and tested. Search, MCP and a signed release come next. Watch or star the repository to follow progress.
+> **Status: early. First release: [0.1.0](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.0),
+> a signed image.** The job pipeline, mail intake, rules, forwarding, the document bundle format, the
+> journal, reading PDFs and images, quick-read cards and the portal are built and tested. Search and
+> MCP come next. Watch or star the repository to follow progress.
 
 ## How it works
 
