@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.0 image by its digest
   instead of building from source, and the guide checks its signature with cosign first.
+- The guide downloads `compose.yaml` from `main`: the copy at the `v0.1.0` tag was written before the
+  image existed, so it still built from source. Found in the first end-to-end run.
 
 ## [0.1.0] - 2026-12-12
 
