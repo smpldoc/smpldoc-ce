@@ -3,7 +3,8 @@
 How to watch smpldoc-ce from Prometheus, Grafana or any tool that reads the Prometheus text format,
 and get an alert when mail stops arriving.
 
-**How finished this is:** built and tested (`tests/test_metrics.py`). Off unless you turn it on.
+**How finished this is:** built and tested (`tests/test_metrics.py`), in version 0.1.2 and later. Off
+unless you turn it on.
 
 ## Turn it on
 

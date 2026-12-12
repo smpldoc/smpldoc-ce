@@ -5,7 +5,8 @@ help them install and configure smpldoc-ce. People can read it too. The exact in
 the current image digest, are in [SELF_HOST.md](SELF_HOST.md): follow that page, and use this one for
 the order, the checks and the safety rules.
 
-**How finished this is:** every command named here is built and tested in the released container.
+**How finished this is:** every command named here is built and tested. `status` arrives in version
+0.1.2; on 0.1.1, use `check-config` and `docker compose logs smpldoc` instead.
 
 ## What smpldoc is, in four lines
 
