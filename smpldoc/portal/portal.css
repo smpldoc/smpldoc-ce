@@ -120,3 +120,7 @@ p { margin: 0 0 12px; }
   .sd-actions { justify-content: flex-start; margin: 4px 0 0 -8px; }
 }
 .sd-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Collect now: one button and what happened last, above the jobs */
+.sd-collect { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 16px; }
+.sd-collect .sd-help { margin: 0; }

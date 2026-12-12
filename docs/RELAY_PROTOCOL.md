@@ -23,13 +23,18 @@ is exposed to the internet by mistake still has no mail endpoint to attack.
 | Call | Meaning | Answer |
 |---|---|---|
 | `GET /v1/messages?limit=N&lease=S` | Hand out up to N (1 to 100) messages and hide them for S seconds | `200 {"messages":[{"id","receipt","sender","recipient","verdict","size"}]}` |
+| `GET /v1/messages?limit=N&lease=S&collect=now` | The same, sooner than the pace allows, when a person asks | `200` as above plus `"collect_now":{"remaining":R}`, or `429` with `Retry-After` when used up |
 | `GET /v1/messages/{receipt}/raw` | The exact raw message | `200 message/rfc822` bytes |
 | `POST /v1/messages/{receipt}/ack` | Done with it. The relay deletes it | `204` |
 | `POST /v1/messages/{receipt}/nack` | Give it back to be delivered again | `204` |
 
 `429` with `Retry-After: SECONDS` on `GET /v1/messages` means "too soon": the relay paces collection
-(the hosted free tier allows one collection an hour, up to 100 messages). The container waits that long
-(at most 65 minutes) and stays healthy; reading, acking and giving back are never paced.
+(the hosted free tier allows one collection every 10 minutes, up to 100 messages). The container waits
+that long (at most 65 minutes) and stays healthy; reading, acking and giving back are never paced.
+
+`collect=now` is sent only when a person presses **Collect now** in the portal. The hosted relay allows
+5 to start, then one more each minute, and never saves more than 5. If the paced collection is due
+anyway, nothing is spent. A relay that does not know `collect=now` simply ignores it.
 
 ## Linking a container
 

@@ -7,9 +7,10 @@ from .reading import Reading
 
 
 class MailIn(Protocol):
-    def poll(self, limit: int) -> list[Inbound]:
+    def poll(self, limit: int, collect_now: bool = False) -> list[Inbound]:
         """Hand out up to `limit` messages. A handed-out message is in flight: not given again
-        until it is nacked (or the adapter's lease runs out)."""
+        until it is nacked (or the adapter's lease runs out). `collect_now` asks a paced source to
+        collect sooner than its pace; sources that are not paced ignore it."""
 
     def fetch(self, message: Inbound) -> bytes:
         """The exact raw RFC 822 bytes."""

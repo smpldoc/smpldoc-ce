@@ -52,7 +52,7 @@ class MemoryMailIn:
         self._raw[i] = bytes(raw)
         self._queue.append(Inbound(i, i, sender, recipient, verdict, len(raw)))
 
-    def poll(self, limit):
+    def poll(self, limit, collect_now=False):  # nothing to hurry: the queue is right here
         out = []
         while self._queue and len(out) < limit:
             m = self._queue.popleft()

@@ -43,13 +43,13 @@ class Runner:
         self.sleep, self.max_attempts, self.base_delay, self.batch = sleep, max_attempts, base_delay, batch
         self.max_forward_bytes, self.max_forward_files = max_forward_bytes, max_forward_files
 
-    def run_once(self) -> RunSummary:
+    def run_once(self, collect_now: bool = False) -> RunSummary:
         summary = RunSummary()
         for job in self.store.list_pending():  # finish work a crash left behind
             self._finish(job, summary)
         for job in self.store.list_to_deliver():  # forwards a person or a crash left queued
             self._deliver(job, summary)
-        for message in self.mail.poll(self.batch):
+        for message in (self.mail.poll(self.batch, collect_now=True) if collect_now else self.mail.poll(self.batch)):
             self._ingest(message, summary)
         return summary
 

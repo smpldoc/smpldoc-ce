@@ -126,7 +126,7 @@ class S3Inbox:
         self._request("DELETE", self._url(key), limit=100_000)
 
     # -- MailIn --------------------------------------------------------------------------
-    def poll(self, limit):
+    def poll(self, limit, collect_now=False):  # every poll lists the bucket: always "now"
         now = self._now()
         self._inflight = {k: t for k, t in self._inflight.items() if t > now}
         out = []

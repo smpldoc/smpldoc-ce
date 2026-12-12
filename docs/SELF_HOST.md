@@ -71,7 +71,8 @@ docker compose logs -f smpldoc
 
 `check-config` says what is set and what is wrong without starting anything. The log shows a
 `started` line, then a line each time it collects mail. On the hosted relay's free plan mail is
-collected about once an hour, so a test email can take up to an hour to show up.
+collected every 10 minutes. To see a test email sooner, press **Collect now** on the portal's Jobs page
+(step 5): 5 to start, then one more each minute.
 
 ## 5. Open the portal
 

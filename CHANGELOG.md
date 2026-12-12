@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Collect now.** A button on the portal's Jobs page asks the relay to collect right away instead of
+  waiting for its pace, and says how many are left or when the next one is ready. The hosted relay's
+  free plan now collects every 10 minutes and allows 5 collect-nows to start, then one more each minute.
+  Relays that do not know the ask ignore it.
+
 ### Changed
 
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.0 image by its digest
