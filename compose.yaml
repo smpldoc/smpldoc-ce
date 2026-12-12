@@ -9,9 +9,9 @@
 # SMPLDOC_PORTAL=public with an https SMPLDOC_PUBLIC_URL behind your own proxy.
 services:
   smpldoc:
-    # The signed 0.1.0 release, by digest so it can never change under you. To build from source
+    # The signed 0.1.1 release, by digest so it can never change under you. To build from source
     # instead: docker build -t smpldoc-ce:local . and put image: smpldoc-ce:local here.
-    image: ghcr.io/smpldoc/smpldoc-ce:0.1.0@sha256:3150074cd7eb75804eaa9ee859d54ff4374d39a6a1820bf4b96fee23d749f397
+    image: ghcr.io/smpldoc/smpldoc-ce:0.1.1@sha256:9db35e002578f25a359997ccf8ddfb8c807650e18c55219224db8c15634e9e4d
     user: "10001:10001"
     read_only: true
     cap_drop:
