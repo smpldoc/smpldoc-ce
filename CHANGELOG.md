@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The portal. One sign-in, two roles: members see jobs and move them (mark ready, hold, close, reopen,
+  read again, forward); admins also invite people, manage forward targets and see the relay link. Plain
+  server-rendered pages with one stylesheet, no JavaScript, light and dark, and a phone layout.
+- Safe first run (decision 0003). `setup` prints a one-time code on the machine; the portal's setup
+  page exists only while a code waits. `users`, `user-add`, `user-reset`, `user-disable`,
+  `user-enable`, `user-role` and `sessions-revoke` take control back from the machine.
+- `SMPLDOC_PORTAL` (`local` by default, `public`, `off`) and `SMPLDOC_PUBLIC_URL`. `local` answers only
+  requests addressed to localhost; `public` needs an https address and answers only that host.
+
 ## [0.1.0] - 2026-12-09
 
 The first release. A minor version starts the 0.1 line; every release after it is a patch by default

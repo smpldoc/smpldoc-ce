@@ -55,8 +55,19 @@ what can and cannot publish a release, are in [docs/RELEASES.md](docs/RELEASES.m
 Assume someone will publish the port by accident. The design limits what that costs:
 
 - **Mail is pulled, never pushed.** There is no inbound mail port to attack.
-- **The only network surface today is `/healthz` and `/readyz`,** which return `{"status":"ok"}` and
-  nothing else: no version, no counts, no names.
+- **Health checks say nothing.** `/healthz` and `/readyz` return `{"status":"ok"}` and nothing else:
+  no version, no counts, no names.
+- **The portal answers only localhost by default.** In `local` mode a browser that reaches the port
+  by IP or domain gets a page saying so, never a sign-in form. `public` mode needs an https address
+  and answers only that host ([decision 0003](docs/decisions/0003-portal-access.md)).
+- **No first-come admin.** The first admin needs a one-time code that only a command on the machine
+  prints. Until one is waiting, `/setup` does not exist. The code is never logged.
+- **Sign-in is hard to attack.** scrypt passwords of 12 characters or more; five wrong tries lock an
+  email for 15 minutes; the answer never says whether an email exists; sessions last 12 hours and are
+  stored as hashes; every form has a per-session token and an origin check; a strict CSP; nothing is
+  loaded from anywhere else.
+- **The machine always wins.** `user-reset`, `user-disable` and `sessions-revoke` take control back
+  without the portal.
 - **Closed by default.** The app binds `127.0.0.1` unless told otherwise. Any route that serves data
   is *protected*, and a protected route answers 401 unless a sign-in check says yes. With no sign-in
   configured it always answers 401.
@@ -115,8 +126,8 @@ Documents are untrusted input, and Poppler and Tesseract are programs written in
 - A single container cannot wall one internal component off from another the way separate
   services can. A flaw in Poppler or Tesseract would run as the container's own user, with its data. The code keeps those boundaries instead, and a build check fails if domain code
   imports a cloud library or an adapter.
-- The portal binds to `127.0.0.1` by default. If you put it on a network, you are responsible for
-  the proxy, TLS and who can reach it.
+- The portal answers only localhost by default. If you set `SMPLDOC_PORTAL=public`, you are responsible
+  for the proxy, its TLS certificate and who can reach it. Consider a VPN or an access proxy in front.
 
 ## Supported versions
 

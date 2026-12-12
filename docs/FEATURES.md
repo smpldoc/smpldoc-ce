@@ -16,16 +16,16 @@ New features start as a row here, then an issue, then a failing test.
 | config | Settings from environment variables, secrets from files, typos are errors | built | `tests/test_config.py` | `CONFIG.md` |
 | entrypoint | `python -m smpldoc` with run, check-config and add-company | built | `tests/test_main.py` | |
 | health | `/healthz` and `/readyz` on a closed HTTP surface | built | `tests/test_http_exposure.py` | Public routes only |
-| exposure-check | Refuse an open bind with unprotected routes; probe protected routes at start | built | `tests/test_http_exposure.py`, `tests/test_main.py` | Protected routes arrive with the portal |
+| exposure-check | Refuse an open bind with unprotected routes; probe protected routes at start | built | `tests/test_http_exposure.py`, `tests/test_main.py`, `tests/test_portal_run.py` | The portal's pages are probed too: signed out, they must refuse |
 | container | Hardened image and example compose file | building | `tests/test_container.py`, `tests/test_release_gates.py`, CI image job | CI scans it, runs it hardened, restarts it on the same volume and keeps an SBOM. Not yet signed or published |
 | mail-in-s3 | Read mail SES wrote to a bucket | built | `tests/test_s3_inbox.py` | `DEPLOY_AWS.md`. Trusts only SES's own verdict header |
 | aws-signing | SigV4 on the standard library | built | `tests/test_sigv4.py` | AWS's examples, plus a botocore cross-check |
 | aws-credentials | ECS task role, EC2 role (IMDSv2) or env keys | built | `tests/test_aws_creds.py` | Roles preferred |
-| cli-jobs | `jobs` and `job` commands to see results | built | `tests/test_main.py` | Until the portal exists |
+| cli-jobs | `jobs` and `job` commands to see results | built | `tests/test_main.py` | The same views as the portal, for scripts |
 | mail-in-imap | Read a mailbox | planned | | |
 | mail-out | Send a forward over SMTP (SES, Microsoft 365, Gmail, any) | built | `tests/test_mail_out.py` | TLS required. `ROUTING.md` |
 | forward-targets | Forward only to named addresses an operator created | built | `tests/test_cli_admin.py`, `tests/test_runner.py` | No arbitrary destinations |
-| job-moves | review, hold, close, reopen, reprocess, forward, with the old product's rules | built | `tests/test_workflow.py`, `tests/test_cli_admin.py` | Commands, no portal yet |
+| job-moves | review, hold, close, reopen, reprocess, forward, with the old product's rules | built | `tests/test_workflow.py`, `tests/test_cli_admin.py` | Commands and the portal |
 | rules | Route a job by regex on from, to, subject, body, file name and format | built | `tests/test_rules.py`, `tests/test_rules_guard.py` | Time-limited subprocess; conflicts go to a person |
 | bundle-format | Bundle format v1.0: schemas, example bundle, validator, `bundle-validate` | built | `tests/test_bundle.py`, `tests/test_schema_check.py` | `BUNDLE_FORMAT.md` |
 | bundle-store | A `BundleStore` port: a bundle is written whole or not at all, per company | built | `tests/test_adapters.py` (shared contract: folder and memory) | Folder under the data dir. Bucket comes with `blob-s3` |
@@ -40,7 +40,8 @@ New features start as a row here, then an issue, then a failing test.
 | bundle-upgrade | Upgrade bundles between format versions with nothing lost | planned | | `docs/bundle-upgrades/` |
 | blob-s3 | Journal, originals and bundles in an S3-compatible bucket | built | `tests/test_s3_storage.py`, `tests/test_config.py` | `SMPLDOC_STORAGE=s3`. Reuses the SigV4 signer. Create-only journal writes. Tested against a local fake S3, not yet a real bucket |
 | extract-bedrock | Read PDFs and images with an AI service | planned | | Optional, operator configured |
-| portal | Web UI for jobs | planned | | Closed by default, OIDC required to bind beyond loopback. Look: `DESIGN.md` |
+| portal | Web UI: jobs and job moves for members; people, forward targets and the relay link state for admins | built | `tests/test_portal_web.py`, `tests/test_portal_run.py` | One sign-in, two roles. `local` mode by default. Look: `DESIGN.md`. Linking from the browser is not built: linking stays a command |
+| portal-accounts | First admin from a one-time code made on the machine; invites; scrypt passwords; lockout; sessions | built | `tests/test_portal_accounts.py`, `tests/test_portal_run.py` | [Decision 0003](decisions/0003-portal-access.md). The machine's commands always win |
 | oidc | Sign-in through any OIDC provider | planned | | Recipes: Entra, Cognito, Okta, Clerk |
 | mcp | MCP server: search cards, read bundles | planned | | Read only by default, same OIDC tokens |
 | container-release | Sign, SBOM and publish the image on a version tag | building | `tests/test_release_workflow.py` | `_manual:release`, `RELEASES.md`. Runs for the first time at the first release |

@@ -71,12 +71,13 @@ The full contract, including how versions change, is [BUNDLE_FORMAT.md](BUNDLE_F
 
 ### Not in this chapter
 
-A web portal, sign-in, and a rebuilt UI come in a later chapter. Until then, commands and MCP are the
-way in.
+OIDC sign-in and a richer UI come in a later chapter. A first portal was pulled forward: local
+accounts with a one-time setup code, admin and member roles, and localhost-only by default
+([decision 0003](decisions/0003-portal-access.md)).
 
 ## Later
 
-- Portal and OIDC sign-in.
+- OIDC sign-in for the portal, and linking the relay from the browser.
 - More mail sources (IMAP) and deploy guides (Cloudflare, Azure).
 - Optional external services through the same ports, for example a durable workflow engine or an
   indexed document database instead of a slow-moving bucket. The free edition always works on its

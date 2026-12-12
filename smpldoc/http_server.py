@@ -1,6 +1,7 @@
-"""A small, closed HTTP surface on the standard library. Today it serves only health checks.
+"""A small, closed HTTP surface on the standard library: health checks, and the portal when it is on.
 Routes are public or protected. A protected route is refused unless an authenticator says yes,
-and with no authenticator it is refused always (fail closed)."""
+and with no authenticator it is refused always (fail closed). Any other path goes to the portal,
+which does its own sign-in checks (smpldoc/portal/web.py); with no portal it is a 404."""
 import json
 import time
 from dataclasses import dataclass
@@ -33,7 +34,7 @@ def default_routes(beat: Heartbeat, max_age: float = 300):
             Route("/readyz", ready, public=True)]
 
 
-def build_server(bind, port, routes, authenticator: Optional[Callable] = None, timeout=10):
+def build_server(bind, port, routes, authenticator: Optional[Callable] = None, timeout=10, portal=None, max_body=16_384):
     table = {r.path: r for r in routes}
 
     class Handler(BaseHTTPRequestHandler):
@@ -55,8 +56,31 @@ def build_server(bind, port, routes, authenticator: Optional[Callable] = None, t
             if not head_only:
                 self.wfile.write(body)
 
+        def _portal(self, method):
+            from smpldoc.portal.web import Request
+            body = b""
+            if method == "POST":
+                try:
+                    length = int(self.headers.get("Content-Length", ""))
+                except ValueError:
+                    return self._reply(411, {"error": "length required"})
+                if length < 0 or length > max_body:
+                    return self._reply(413, {"error": "too large"})
+                body = self.rfile.read(length)
+            path, _, query = self.path.partition("?")
+            headers = {k.lower(): v for k, v in self.headers.items()}
+            resp = portal.handle(Request(method, path, query, headers, body))
+            self.send_response(resp.status)
+            for k, v in [*resp.headers, ("Content-Length", str(len(resp.body))), ("Connection", "close")]:
+                self.send_header(k, v)
+            self.end_headers()
+            if method != "HEAD":
+                self.wfile.write(resp.body)
+
         def _serve(self, head_only):
             route = table.get(self.path.split("?", 1)[0])
+            if route is None and portal is not None:
+                return self._portal("HEAD" if head_only else "GET")
             if route is None:
                 return self._reply(404, {"error": "not found"}, head_only)
             if not route.public and not (authenticator and authenticator(self.headers)):
@@ -77,7 +101,12 @@ def build_server(bind, port, routes, authenticator: Optional[Callable] = None, t
         def _no(self):
             self._reply(405, {"error": "method not allowed"}, extra=(("Allow", "GET, HEAD"),))
 
-        do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _no
+        def do_POST(self):
+            if portal is not None and self.path.split("?", 1)[0] not in table:
+                return self._portal("POST")
+            self._no()
+
+        do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _no
 
     Handler.timeout = timeout
     server = ThreadingHTTPServer((bind, port), Handler)

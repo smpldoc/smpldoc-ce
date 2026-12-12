@@ -1,7 +1,7 @@
 # Design
 
-How the portal looks, once it exists (`FEATURES.md`: `portal`, planned). Until then this page is the
-agreement, so the first page built starts from it instead of from scratch.
+How the portal looks. The stylesheet is `smpldoc/portal/portal.css`; this page is the agreement it
+follows. Checked in a browser in light, dark and at 390px wide; every text pair below is 6:1 or more.
 
 **Calm, stable, friendly.** Neutral surfaces, one green accent, plain words, data in tables.
 
@@ -48,6 +48,13 @@ Controls are 36px tall. Text: 28/36 page title, 20/28 panel title, 15/24 body, 1
 
 ## Components
 
-Page shell, button, status badge, field, table, value list, document card, timeline, notice and empty
-state. All are CSS classes with an `sd-` prefix. The stylesheet arrives with the portal pull request,
-with tests that each page renders under the CSP.
+Page shell, button, status badge, field, table, value list, timeline, notice, tabs and empty state.
+All are CSS classes with an `sd-` prefix. Tests check that every page carries the CSP and loads
+nothing from anywhere else.
+
+- **Tables on phones:** below 720px a `sd-stack` table turns each row into a card, labelled from
+  each cell's `data-label`.
+- **One-time codes** are shown once, large, in `sd-code`, with who they are for and how long they last.
+- **Dark theme** follows the reader's system setting (`prefers-color-scheme`); there is no switch yet.
+  Dark status pairs (soft fill / ink): neutral `#2a2d2a`/`#c9ccc4`, info `#1c2a3d`/`#a9c7ee`, accent
+  `#18302a`/`#9fdcc6`, warn `#3a2c14`/`#f0c987`, danger `#3d1f1a`/`#f3ab9d`.

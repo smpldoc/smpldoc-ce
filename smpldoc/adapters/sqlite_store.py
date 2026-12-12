@@ -161,6 +161,9 @@ class SqliteStore:
         row = self.db.execute("SELECT id, slug, name FROM company WHERE slug = ?", (slug,)).fetchone()
         return Company(*row) if row else None
 
+    def list_companies(self):
+        return [Company(*r) for r in self.db.execute("SELECT id, slug, name FROM company ORDER BY slug")]
+
     def get_company(self, company_id):
         row = self.db.execute("SELECT id, slug, name FROM company WHERE id = ?", (company_id,)).fetchone()
         return Company(*row) if row else None

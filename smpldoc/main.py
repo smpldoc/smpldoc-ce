@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | check-config | link [--label NAME] | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -20,8 +20,9 @@ from smpldoc.config import ConfigError, load
 from smpldoc.domain import bundle
 from smpldoc.domain.runner import Runner
 from smpldoc.exposure import ExposureError, check_exposure, probe_host, self_check
-from smpldoc.http_server import Heartbeat, build_server, default_routes
+from smpldoc.http_server import Heartbeat, Route, build_server, default_routes
 from smpldoc.mail_source import build_mail_in, build_mail_out
+from smpldoc.portal.cli import COMMANDS as PEOPLE_COMMANDS, open_accounts, run_people
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 _clean = clean
@@ -97,6 +98,12 @@ def _open(config, actor="cli", env=None):
     os.makedirs(config.data_dir, mode=0o700, exist_ok=True)
     return JournaledStore(SqliteStore(os.path.join(config.data_dir, "smpldoc.db")), _journal(config, env or os.environ), actor=actor,
                           scratch=lambda: SqliteStore(":memory:"))
+
+
+def _relay_info(config):
+    from urllib.parse import urlsplit
+    return {"source": config.mail_source, "linked": bool(config.relay_token),
+            "relay_host": urlsplit(config.relay_url).hostname if config.relay_url else ""}
 
 
 def _container_running(data_dir):
@@ -227,6 +234,8 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
                 store.close()
             print(f"added {args[0]}", file=out)
             return 0
+        if command in PEOPLE_COMMANDS:
+            return run_people(command, args, load(env, need_relay=False).data_dir, out, err)
         if command in ADMIN_COMMANDS:
             store = _open(load(env, need_relay=False), env=env)
             try:
@@ -268,7 +277,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | check-config | link [--label NAME] | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
+            print("usage: python -m smpldoc [run | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
@@ -277,8 +286,11 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
 
     beat = Heartbeat()
     routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + list(extra_routes)
+    # The portal's own pages, probed like protected routes: signed out, they must refuse.
+    probes = [Route("/", None, public=False), Route("/admin", None, public=False)] if config.portal != "off" else []
     try:
-        check_exposure(config.bind, routes, auth_configured=False)  # sign-in does not exist yet
+        check_exposure(config.bind, routes, auth_configured=False)
+        check_exposure(config.bind, probes, auth_configured=True)  # the portal has its own sign-in
     except ExposureError as e:
         print(f"Refusing to start: {e}", file=err)
         return 3
@@ -302,11 +314,17 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
                     mail_out=build_mail_out(config), evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes)
-    server = build_server(config.bind, config.port, routes)
+    accounts = portal = None
+    if config.portal != "off":
+        from smpldoc.portal.web import Portal
+        accounts = open_accounts(config.data_dir)
+        portal = Portal(accounts, lambda actor="portal": _open(config, actor=actor, env=env), mode=config.portal,
+                        public_url=config.public_url, relay=lambda: _relay_info(config), log=log)
+    server = build_server(config.bind, config.port, routes, portal=portal)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         try:
-            self_check(f"http://{probe_host(config.bind)}:{server.server_address[1]}", routes)
+            self_check(f"http://{probe_host(config.bind)}:{server.server_address[1]}", routes + probes)
         except ExposureError as e:
             print(f"Refusing to start: {e}", file=err)
             return 3
@@ -314,8 +332,10 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             for sig in (signal.SIGTERM, signal.SIGINT):
                 signal.signal(sig, lambda *_: stop.set())
         # Which programs read PDFs and images: their versions, "missing" (files are then skipped), or "off".
-        log({"event": "started", "bind": config.bind, "port": config.port,
+        log({"event": "started", "bind": config.bind, "port": config.port, "portal": config.portal,
              "reader": "off" if reader is None else reader.versions() or "missing"})
+        if accounts is not None and not accounts.has_admin():
+            log({"event": "portal.setup_needed", "how": "run `setup` on this machine for a one-time code"})
         run_loop(runner, beat, config.poll_seconds, stop.wait, log)
         log({"event": "stopped"})
         return 0
@@ -323,3 +343,5 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         server.shutdown()
         server.server_close()
         store.close()
+        if accounts is not None:
+            accounts.close()

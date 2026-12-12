@@ -1,0 +1,527 @@
+"""The portal's pages (docs/decisions/0003-portal-access.md, look: docs/DESIGN.md).
+
+Plain server-rendered HTML, one stylesheet, no JavaScript, nothing loaded from anywhere else. One
+sign-in for everyone; members work with jobs, admins also manage people, forward targets and the relay.
+
+Safety rules, each with a test in tests/test_portal_web.py:
+- `local` mode answers only requests addressed to localhost; `public` mode only its own https host.
+- Signed-out pages answer 401 with the sign-in form and show no data.
+- Every POST carries a form token (per session, or a cookie for the sign-in forms) and, when the
+  browser sends one, an Origin that matches this portal.
+- Everything that came from mail is escaped. Every response carries a strict CSP and no-store."""
+import hmac
+import html
+import os
+import re
+import secrets
+from dataclasses import dataclass, field
+from http.cookies import CookieError, SimpleCookie
+from urllib.parse import parse_qs, urlsplit
+
+from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
+from smpldoc.portal.accounts import ROLES, SESSION_SECONDS, AccountError
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+JOB_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+CSS_PATH = os.path.join(os.path.dirname(__file__), "portal.css")
+STATUSES = ("received", "extracting", "ready", "held", "failed", "done", "closed")
+BADGE = {"received": "neutral", "closed": "neutral", "extracting": "info", "ready": "accent", "done": "accent",
+         "held": "warn", "failed": "danger"}
+ACTION_LABEL = {"review": "Mark ready", "hold": "Hold", "close": "Close", "reopen": "Reopen",
+                "reprocess": "Read again", "forward": "Forward"}
+CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; "
+       "base-uri 'none'")
+
+
+@dataclass
+class Request:
+    method: str
+    path: str
+    query: str
+    headers: dict  # lower-case names
+    body: bytes = b""
+
+
+@dataclass
+class Response:
+    status: int
+    body: bytes
+    headers: list = field(default_factory=list)
+
+
+def e(value) -> str:
+    return html.escape(str(value), quote=True)
+
+
+class Portal:
+    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None):
+        if mode not in ("local", "public"):
+            raise ValueError("portal mode is local or public")
+        self.accounts, self.open_store, self.mode = accounts, open_store, mode
+        self.relay = relay or (lambda: {"source": None, "linked": False, "relay_host": ""})
+        self.log = log or (lambda fields: None)
+        if mode == "public":
+            parts = urlsplit(public_url or "")
+            if parts.scheme != "https" or not parts.hostname or parts.path not in ("", "/") or parts.query:
+                raise ValueError("public mode needs SMPLDOC_PUBLIC_URL like https://docs.example.com")
+            self.public_host = parts.netloc.lower()
+            self.public_origin = f"https://{self.public_host}"
+        prefix = "__Host-" if mode == "public" else ""
+        self.session_cookie, self.form_cookie = f"{prefix}smpldoc", f"{prefix}smpldoc_form"
+        with open(CSS_PATH, "rb") as f:
+            self.css = f.read()
+
+    # ---- plumbing
+    def handle(self, req: Request) -> Response:
+        try:
+            resp = self._handle(req)
+        except Exception as exc:  # never show a traceback to a browser
+            self.log({"event": "portal.error", "error": type(exc).__name__})
+            resp = self._page(500, "Something went wrong", '<p>The portal hit an error. The log has its name. Try again.</p>')
+        resp.headers += [("Content-Security-Policy", CSP), ("X-Frame-Options", "DENY"),
+                         ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"),
+                         ("Cache-Control", "no-store"), ("Cross-Origin-Opener-Policy", "same-origin"),
+                         ("Permissions-Policy", "camera=(), microphone=(), geolocation=()")]
+        if self.mode == "public":
+            resp.headers.append(("Strict-Transport-Security", "max-age=31536000"))
+        return resp
+
+    def _host_ok(self, host: str) -> bool:
+        host = (host or "").strip().lower()
+        if self.mode == "public":
+            return host == self.public_host
+        name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+        if host.startswith("[") and "]:" in host:
+            name = host.split("]:", 1)[0] + "]"
+        return name in LOCAL_HOSTS
+
+    def _origin_ok(self, req) -> bool:
+        origin = req.headers.get("origin")
+        if origin is None:
+            return True  # older browsers: the form token still has to match
+        expected = self.public_origin if self.mode == "public" else f"http://{req.headers.get('host', '')}"
+        return hmac.compare_digest(origin.lower(), expected.lower())
+
+    def _cookies(self, req) -> dict:
+        try:
+            c = SimpleCookie()
+            c.load(req.headers.get("cookie", ""))
+            return {k: m.value for k, m in c.items()}
+        except CookieError:
+            return {}
+
+    def _cookie(self, name, value, max_age):
+        attrs = f"{name}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}"
+        return ("Set-Cookie", attrs + ("; Secure" if self.mode == "public" else ""))
+
+    def _redirect(self, to, *headers):
+        return Response(303, b"", [("Location", to), *headers])
+
+    def _handle(self, req: Request) -> Response:
+        path = req.path
+        if path == "/static/portal.css" and req.method in ("GET", "HEAD"):
+            return Response(200, self.css, [("Content-Type", "text/css; charset=utf-8")])
+        if not self._host_ok(req.headers.get("host", "")):
+            return self._page(403, "Not available here", self._wrong_host(), shell=False)
+        if req.method not in ("GET", "HEAD", "POST"):
+            return Response(405, b"", [("Allow", "GET, HEAD, POST")])
+        cookies = self._cookies(req)
+        session = self.accounts.session(cookies.get(self.session_cookie))
+        form = {}
+        if req.method == "POST":
+            if not self._origin_ok(req):
+                return self._page(403, "Refused", "<p>This form came from another site, so it was not sent.</p>", session)
+            if req.headers.get("content-type", "").split(";")[0].strip() != "application/x-www-form-urlencoded":
+                return self._page(415, "Refused", "<p>Send the form from the portal page.</p>", session)
+            parsed = parse_qs(req.body.decode("utf-8", "replace"), keep_blank_values=True, max_num_fields=20)
+            form = {k: v[0] for k, v in parsed.items()}
+            anon = path in ("/sign-in", "/setup", "/set-password")
+            expected = cookies.get(self.form_cookie, "") if anon else (session.csrf if session else "")
+            if not expected or not hmac.compare_digest(form.get("csrf", ""), expected):
+                return self._page(403, "Refused", "<p>The form was out of date. Go back, reload the page and try again.</p>", session)
+
+        # ---- pages anyone may open
+        if path == "/setup":
+            return self._setup(req, form, cookies)
+        if path == "/sign-in":
+            return self._sign_in(req, form, cookies)
+        if path == "/set-password":
+            return self._set_password(req, form, cookies)
+        if path == "/sign-out" and req.method == "POST":
+            if session:
+                self.accounts.sign_out(cookies.get(self.session_cookie))
+            return self._redirect("/sign-in", self._cookie(self.session_cookie, "", 0))
+
+        # ---- signed in
+        if session is None:
+            if path in ("/", "/admin", "/admin/targets", "/admin/relay") or path.startswith(("/jobs/", "/admin/")):
+                return self._sign_in_page(401, cookies)
+            return self._page(404, "Not found", "<p>There is no page here.</p>")
+        if path == "/":
+            return self._jobs(req, session)
+        m = re.fullmatch(r"/jobs/([^/]+)/([^/]+)", path)
+        if m:
+            return self._job(req, session, m.group(1), m.group(2), form)
+        if path.startswith("/admin"):
+            if session.user.role != "admin":
+                return self._page(403, "For admins", "<p>Only an admin can open this page.</p>", session)
+            return self._admin(req, session, path, form)
+        return self._page(404, "Not found", "<p>There is no page here.</p>", session)
+
+    # ---- layout
+    def _page(self, status, title, body, session=None, shell=True, headers=(), section="jobs"):
+        nav = ""
+        if shell and session is not None:
+            here = lambda name: ' aria-current="page"' if name == section else ""
+            admin = f'<a href="/admin"{here("admin")}>Admin</a>' if session.user.role == "admin" else ""
+            nav = (f'<nav class="sd-nav" aria-label="Main"><a href="/"{here("jobs")}>Jobs</a>{admin}</nav>'
+                   f'<div class="sd-who"><span>{e(session.user.name)}</span>'
+                   f'<form method="post" action="/sign-out">{self._csrf(session.csrf)}'
+                   f'<button class="sd-button sd-button--quiet" type="submit">Sign out</button></form></div>')
+        doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+               f'<meta name="viewport" content="width=device-width, initial-scale=1">'
+               f'<title>{e(title)} · smpldoc</title><link rel="stylesheet" href="/static/portal.css"></head>'
+               f'<body><header class="sd-top"><a class="sd-brand" href="/">smpldoc</a>{nav}</header>'
+               f'<main class="sd-page"><h1>{e(title)}</h1>{body}</main></body></html>')
+        return Response(status, doc.encode(), [("Content-Type", "text/html; charset=utf-8"), *headers])
+
+    @staticmethod
+    def _csrf(token):
+        return f'<input type="hidden" name="csrf" value="{e(token)}">'
+
+    def _form_token(self, cookies):
+        token = cookies.get(self.form_cookie) or secrets.token_urlsafe(32)
+        return token, self._cookie(self.form_cookie, token, 3600)
+
+    @staticmethod
+    def _notice(text, kind="danger"):
+        return f'<p class="sd-notice sd-notice--{kind}" role="alert">{e(text)}</p>' if text else ""
+
+    @staticmethod
+    def _field(name, label, kind="text", value="", help_text="", auto=""):
+        auto = f' autocomplete="{auto}"' if auto else ""
+        help_html = f'<span class="sd-help" id="{name}-help">{e(help_text)}</span>' if help_text else ""
+        described = f' aria-describedby="{name}-help"' if help_text else ""
+        return (f'<label class="sd-field"><span class="sd-label">{e(label)}</span>'
+                f'<input class="sd-input" type="{kind}" name="{name}" value="{e(value)}" required{auto}{described}>'
+                f'{help_html}</label>')
+
+    def _wrong_host(self):
+        if self.mode == "public":
+            return "<p>This address is not the one the portal was set up for. Use the address you were given.</p>"
+        return ("<p>The smpldoc portal only answers on this machine, at <code>http://localhost</code>. It was "
+                "reached another way, so no sign-in is shown.</p><p>To use it from elsewhere, the operator sets "
+                "<code>SMPLDOC_PORTAL=public</code> with an https address. See the self-hosting guide.</p>")
+
+    # ---- anyone
+    def _sign_in_page(self, status, cookies, error="", email=""):
+        token, cookie = self._form_token(cookies)
+        body = (f'<div class="sd-panel sd-narrow">{self._notice(error)}'
+                f'<form method="post" action="/sign-in">{self._csrf(token)}'
+                f'{self._field("email", "Email", "email", email, auto="username")}'
+                f'{self._field("password", "Password", "password", auto="current-password")}'
+                f'<button class="sd-button" type="submit">Sign in</button></form>'
+                f'<p class="sd-help">Forgot your password? Ask an admin for a new code, then '
+                f'<a href="/set-password">set a new password</a>.</p></div>')
+        return self._page(status, "Sign in", body, headers=(cookie,))
+
+    def _sign_in(self, req, form, cookies):
+        if req.method != "POST":
+            return self._sign_in_page(200, cookies)
+        try:
+            token, user = self.accounts.sign_in(form.get("email", ""), form.get("password", ""))
+        except AccountError as err:
+            self.log({"event": "portal.sign_in", "ok": False})
+            return self._sign_in_page(400, cookies, str(err), form.get("email", ""))
+        self.log({"event": "portal.sign_in", "ok": True, "user": user.id})
+        return self._redirect("/", self._cookie(self.session_cookie, token, SESSION_SECONDS))
+
+    def _setup(self, req, form, cookies):
+        if self.accounts.has_admin() or not self.accounts.setup_pending():
+            return self._page(404, "Not found", "<p>There is no page here.</p>")
+        error = ""
+        if req.method == "POST":
+            if form.get("password") != form.get("confirm"):
+                error = "The two passwords are different."
+            else:
+                try:
+                    self.accounts.finish_setup(form.get("code", ""), form.get("email", ""), form.get("name", ""),
+                                               form.get("password", ""))
+                    token, user = self.accounts.sign_in(form.get("email", ""), form.get("password", ""))
+                    self.log({"event": "portal.setup", "user": user.id})
+                    return self._redirect("/admin", self._cookie(self.session_cookie, token, SESSION_SECONDS))
+                except AccountError as err:
+                    error = str(err)
+        token, cookie = self._form_token(cookies)
+        body = (f'<div class="sd-panel sd-narrow"><p>You are setting up the first admin. Use the code the '
+                f'<code>setup</code> command printed on the machine.</p>{self._notice(error)}'
+                f'<form method="post" action="/setup">{self._csrf(token)}'
+                f'{self._field("code", "Setup code", value=form.get("code", ""), help_text="Like ABCD-EFGH-... Works once, for 30 minutes.", auto="one-time-code")}'
+                f'{self._field("name", "Your name", value=form.get("name", ""), auto="name")}'
+                f'{self._field("email", "Email", "email", form.get("email", ""), auto="username")}'
+                f'{self._field("password", "Password", "password", help_text="At least 12 characters.", auto="new-password")}'
+                f'{self._field("confirm", "Password again", "password", auto="new-password")}'
+                f'<button class="sd-button" type="submit">Create admin</button></form></div>')
+        return self._page(400 if error else 200, "First-time setup", body, headers=(cookie,))
+
+    def _set_password(self, req, form, cookies):
+        error = ""
+        if req.method == "POST":
+            if form.get("password") != form.get("confirm"):
+                error = "The two passwords are different."
+            else:
+                try:
+                    self.accounts.set_password_with_code(form.get("code", ""), form.get("password", ""))
+                    return self._redirect("/sign-in")
+                except AccountError as err:
+                    error = str(err)
+        token, cookie = self._form_token(cookies)
+        body = (f'<div class="sd-panel sd-narrow"><p>Use the code an admin gave you.</p>{self._notice(error)}'
+                f'<form method="post" action="/set-password">{self._csrf(token)}'
+                f'{self._field("code", "Code", value=form.get("code", ""), auto="one-time-code")}'
+                f'{self._field("password", "New password", "password", help_text="At least 12 characters.", auto="new-password")}'
+                f'{self._field("confirm", "New password again", "password", auto="new-password")}'
+                f'<button class="sd-button" type="submit">Set password</button></form></div>')
+        return self._page(400 if error else 200, "Set your password", body, headers=(cookie,))
+
+    # ---- jobs
+    @staticmethod
+    def _badge(status):
+        return f'<span class="sd-badge sd-badge--{BADGE.get(status, "neutral")}">{e(status)}</span>'
+
+    def _jobs(self, req, session):
+        want = parse_qs(req.query).get("status", [""])[0]
+        want = want if want in STATUSES else ""
+        store = self.open_store(actor=f"portal:{session.user.id}")
+        try:
+            rows = []
+            for c in store.list_companies():
+                for j in store.list_jobs(c.id, status=want or None):
+                    rows.append((j.created_at, c, j))
+        finally:
+            store.close()
+        rows.sort(key=lambda r: r[0], reverse=True)
+        tabs = "".join(f'<a href="/{f"?status={s}" if s else ""}"{" aria-current=\"page\"" if s == want else ""}>'
+                       f'{e(s.capitalize() if s else "All")}</a>' for s in ("", "held", "ready", "failed", "done", "closed"))
+        if not rows:
+            table = ('<div class="sd-empty"><p>No jobs yet.</p><p class="sd-help">Email a document to your '
+                     'address. It shows here once the container has collected it.</p></div>')
+        else:
+            body = "".join(
+                f'<tr><td class="sd-mono" data-label="Received">{e(j.created_at[:16].replace("T", " "))}</td><td data-label="Mailbox">{e(c.slug)}</td>'
+                f'<td data-label="From">{e(j.sender)}</td><td data-label="Subject"><a href="/jobs/{e(c.slug)}/{e(j.id)}">{e(j.subject or "(no subject)")}</a>'
+                f'{" <span class=\"sd-help\">needs a person</span>" if j.rule_conflict else ""}</td>'
+                f'<td data-label="Status">{self._badge(j.status)}</td></tr>' for _, c, j in rows[:500])
+            table = ('<div class="sd-panel sd-flush"><table class="sd-table sd-stack"><thead><tr><th>Received</th><th>Mailbox</th>'
+                     f'<th>From</th><th>Subject</th><th>Status</th></tr></thead><tbody>{body}</tbody></table></div>')
+        return self._page(200, "Jobs", f'<nav class="sd-tabs" aria-label="Filter">{tabs}</nav>{table}', session)
+
+    def _job(self, req, session, slug, job_id, form):
+        if not SLUG.match(slug) or not JOB_ID.match(job_id):
+            return self._page(404, "Not found", "<p>There is no such job.</p>", session)
+        store = self.open_store(actor=f"portal:{session.user.id}")
+        try:
+            company = store.find_company_by_slug(slug)
+            job = store.get_job(company.id, job_id) if company else None
+            if job is None:
+                return self._page(404, "Not found", "<p>There is no such job.</p>", session)
+            error = ""
+            if req.method == "POST":
+                error = self._move(store, company, job, form.get("action", ""), form.get("target", ""))
+                if not error:
+                    self.log({"event": "portal.job_action", "user": session.user.id, "action": form.get("action")})
+                    return self._redirect(f"/jobs/{slug}/{job_id}")
+            docs = store.list_documents(company.id, job.id)
+            values = store.list_field_values(company.id, job.id)
+            events = store.list_events(company.id, job.id)
+            targets = store.list_targets(company.id)
+        finally:
+            store.close()
+        actions = allowed_actions(job.status)
+        buttons = "".join(f'<button class="sd-button sd-button--secondary" type="submit" name="action" value="{a}">'
+                          f'{ACTION_LABEL[a]}</button>' for a in actions if a != "forward")
+        forward = ""
+        if "forward" in actions and targets:
+            options = "".join(f'<option value="{e(t.name)}">{e(t.name)} ({e(t.address)})</option>' for t in targets)
+            forward = (f'<form method="post" class="sd-row">{self._csrf(session.csrf)}<input type="hidden" name="action" value="forward">'
+                       f'<label class="sd-field"><span class="sd-label">Forward to</span><select class="sd-input" name="target">{options}</select></label>'
+                       f'<button class="sd-button" type="submit">Forward</button></form>')
+        conflict = ('<p class="sd-notice sd-notice--warn">Rules disagreed about this job, so it waits for a person.</p>'
+                    if job.rule_conflict else "")
+        error_html = self._notice(job.error, "warn") if job.error else ""
+        vals = "".join(f'<div><dt>{e(v.name)}</dt><dd>{e(v.value)}</dd></div>' for v in values) or '<p class="sd-help">No values read.</p>'
+        doc_list = "".join(f'<li>{e(d.filename)} <span class="sd-help">{e(d.content_type)}, {d.size:,} bytes</span></li>' for d in docs) \
+            or '<li class="sd-help">No documents.</li>'
+        timeline = "".join(f'<li><span class="sd-mono">{e(ev.at[:19].replace("T", " "))}</span> {e(ev.step)} '
+                           f'<span class="sd-help">{e(ev.outcome)}{" · " + e(ev.detail) if ev.detail else ""}</span></li>'
+                           for ev in events) or '<li class="sd-help">No steps yet.</li>'
+        body = (f'<p class="sd-meta">{self._badge(job.status)} <span>from {e(job.sender)}</span> '
+                f'<span class="sd-mono">{e(job.created_at[:16].replace("T", " "))}</span> <span>mailbox {e(slug)}</span></p>'
+                f'{self._notice(error)}{conflict}{error_html}'
+                f'<div class="sd-grid"><section class="sd-panel"><h2>Values</h2><dl class="sd-values">{vals}</dl></section>'
+                f'<section class="sd-panel"><h2>Next step</h2>'
+                + (f'<form method="post" class="sd-row">{self._csrf(session.csrf)}{buttons}</form>' if buttons else "")
+                + forward + ("" if actions else '<p class="sd-help">Nothing to do: this job is finished.</p>')
+                + f'</section><section class="sd-panel"><h2>Documents</h2><ul class="sd-list">{doc_list}</ul></section>'
+                f'<section class="sd-panel"><h2>History</h2><ol class="sd-timeline">{timeline}</ol></section></div>')
+        return self._page(400 if error else 200, job.subject or "(no subject)", body, session)
+
+    @staticmethod
+    def _move(store, company, job, action, target):
+        if action not in ACTION_LABEL:
+            return "Choose one of the buttons."
+        try:
+            to = next_status(job.status, action)
+        except TransitionError as err:
+            return f"{err}. Reload the page to see what is possible now."
+        if action == "forward":
+            if store.get_target(company.id, target) is None:
+                return "Choose a forward target from the list."
+            ok = store.move_job(company.id, job.id, [job.status], to, forward_target=target)
+        else:
+            ok = store.move_job(company.id, job.id, [job.status], to)
+        return "" if ok else "Someone else changed this job just now. Reload the page."
+
+    # ---- admin
+    def _admin(self, req, session, path, form):
+        if path == "/admin":
+            return self._people(session)
+        if path.startswith("/admin/people") and req.method == "POST":
+            return self._people_post(session, path, form)
+        if path == "/admin/targets":
+            return self._targets(req, session, form)
+        if path == "/admin/targets/delete" and req.method == "POST":
+            return self._targets(req, session, form, delete=True)
+        if path == "/admin/relay":
+            return self._relay(session)
+        return self._page(404, "Not found", "<p>There is no page here.</p>", session)
+
+    def _admin_tabs(self, current):
+        links = (("/admin", "People"), ("/admin/targets", "Forward targets"), ("/admin/relay", "Mail and relay"))
+        return '<nav class="sd-tabs" aria-label="Admin">' + "".join(
+            f'<a href="{h}"{" aria-current=\"page\"" if h == current else ""}>{t}</a>' for h, t in links) + "</nav>"
+
+    def _people(self, session, notice="", status=200):
+        rows = []
+        for u in self.accounts.list_users():
+            state = "disabled" if u.disabled else ("active" if u.has_password else "invited")
+            toggle = "enable" if u.disabled else "disable"
+            other = "member" if u.role == "admin" else "admin"
+            rows.append(
+                f'<tr><td data-label="Name">{e(u.name)}</td><td data-label="Email">{e(u.email)}</td><td data-label="Role">{e(u.role)}</td><td data-label="State">{e(state)}</td><td><div class="sd-actions">'
+                f'<form method="post" action="/admin/people/{toggle}">{self._csrf(session.csrf)}<input type="hidden" name="email" value="{e(u.email)}">'
+                f'<button class="sd-button sd-button--quiet" type="submit">{toggle.capitalize()}</button></form>'
+                f'<form method="post" action="/admin/people/role">{self._csrf(session.csrf)}<input type="hidden" name="email" value="{e(u.email)}">'
+                f'<input type="hidden" name="role" value="{other}"><button class="sd-button sd-button--quiet" type="submit">Make {other}</button></form>'
+                f'<form method="post" action="/admin/people/code">{self._csrf(session.csrf)}<input type="hidden" name="email" value="{e(u.email)}">'
+                f'<button class="sd-button sd-button--quiet" type="submit">New password code</button></form></div></td></tr>')
+        roles = "".join(f'<option value="{r}">{r.capitalize()}</option>' for r in reversed(ROLES))
+        body = (self._admin_tabs("/admin") + notice +
+                '<div class="sd-panel sd-flush"><table class="sd-table sd-stack"><thead><tr><th>Name</th><th>Email</th><th>Role</th>'
+                f'<th>State</th><th><span class="sd-visually-hidden">Actions</span></th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+                f'<section class="sd-panel"><h2>Invite someone</h2><p class="sd-help">Members work with jobs. Admins also '
+                f'manage people, forward targets and the relay. You get a one-time code to give them.</p>'
+                f'<form method="post" action="/admin/people" class="sd-row">{self._csrf(session.csrf)}'
+                f'{self._field("name", "Name")}{self._field("email", "Email", "email")}'
+                f'<label class="sd-field"><span class="sd-label">Role</span><select class="sd-input" name="role">{roles}</select></label>'
+                f'<button class="sd-button" type="submit">Invite</button></form></section>')
+        return self._page(status, "Admin", body, session, section="admin")
+
+    def _code_notice(self, who, code):
+        return (f'<div class="sd-notice sd-notice--accent" role="status"><p>Give this code to {e(who)}. It works once, '
+                f'for 3 days, at <code>/set-password</code>. It is not shown again.</p>'
+                f'<p class="sd-code">{e(code)}</p></div>')
+
+    def _people_post(self, session, path, form):
+        email = form.get("email", "")
+        try:
+            if path == "/admin/people":
+                code = self.accounts.invite(email, form.get("name", ""), form.get("role", ""))
+                self.log({"event": "portal.invite", "by": session.user.id})
+                return self._people(session, self._code_notice(email, code))
+            if path == "/admin/people/code":
+                return self._people(session, self._code_notice(email, self.accounts.reset_code(email)))
+            if path == "/admin/people/disable":
+                self.accounts.set_disabled(email, True)
+            elif path == "/admin/people/enable":
+                self.accounts.set_disabled(email, False)
+            elif path == "/admin/people/role":
+                self.accounts.set_role(email, form.get("role", ""))
+            else:
+                return self._page(404, "Not found", "<p>There is no page here.</p>", session)
+        except AccountError as err:
+            return self._people(session, self._notice(str(err)), 400)
+        self.log({"event": "portal.people", "by": session.user.id, "change": path.rsplit("/", 1)[1]})
+        return self._redirect("/admin")
+
+    def _targets(self, req, session, form, delete=False):
+        store = self.open_store(actor=f"portal:{session.user.id}")
+        error = ""
+        try:
+            if req.method == "POST":
+                company = store.find_company_by_slug(form.get("company", ""))
+                if company is None:
+                    error = "Choose a mailbox."
+                elif delete:
+                    store.delete_target(company.id, form.get("name", ""))
+                    return self._redirect("/admin/targets")
+                else:
+                    try:
+                        store.add_target(company.id, form.get("name", "").strip(), form.get("address", "").strip())
+                        return self._redirect("/admin/targets")
+                    except ValueError as err:
+                        error = str(err)
+            companies = store.list_companies()
+            sections = []
+            for c in companies:
+                rows = "".join(
+                    f'<tr><td data-label="Name">{e(t.name)}</td><td data-label="Address">{e(t.address)}</td><td><div class="sd-actions"><form method="post" action="/admin/targets/delete">'
+                    f'{self._csrf(session.csrf)}<input type="hidden" name="company" value="{e(c.slug)}"><input type="hidden" name="name" value="{e(t.name)}">'
+                    f'<button class="sd-button sd-button--quiet" type="submit">Delete</button></form></div></td></tr>'
+                    for t in store.list_targets(c.id)) or '<tr><td colspan="3" class="sd-help">No targets yet.</td></tr>'
+                sections.append(f'<section class="sd-panel sd-flush"><h2 class="sd-pad">Mailbox {e(c.slug)}</h2><table class="sd-table sd-stack">'
+                                f'<thead><tr><th>Name</th><th>Address</th><th><span class="sd-visually-hidden">Actions</span></th></tr></thead>'
+                                f'<tbody>{rows}</tbody></table></section>')
+        finally:
+            store.close()
+        if companies:
+            options = "".join(f'<option value="{e(c.slug)}">{e(c.slug)}</option>' for c in companies)
+            add = (f'<section class="sd-panel"><h2>Add a target</h2><p class="sd-help">Jobs can be forwarded only to '
+                   f'addresses named here.</p><form method="post" action="/admin/targets" class="sd-row">{self._csrf(session.csrf)}'
+                   f'<label class="sd-field"><span class="sd-label">Mailbox</span><select class="sd-input" name="company">{options}</select></label>'
+                   f'{self._field("name", "Name", help_text="Like accounts or legal.")}{self._field("address", "Email", "email")}'
+                   f'<button class="sd-button" type="submit">Add</button></form></section>')
+        else:
+            add = '<div class="sd-empty"><p>No mailbox yet.</p><p class="sd-help">Link the container to a relay first.</p></div>'
+        body = self._admin_tabs("/admin/targets") + self._notice(error) + "".join(sections) + add
+        return self._page(400 if error else 200, "Forward targets", body, session, section="admin")
+
+    def _relay(self, session):
+        info = self.relay()
+        store = self.open_store(actor=f"portal:{session.user.id}")
+        try:
+            boxes = [c.slug for c in store.list_companies()]
+        finally:
+            store.close()
+        source = info.get("source")
+        if source == "relay":
+            state = (self._badge_word("Linked", "accent") if info.get("linked") else self._badge_word("Not linked", "warn"))
+            what = f'<p>{state} Mail comes from the relay at <code>{e(info.get("relay_host", ""))}</code>.</p>'
+        elif source == "s3":
+            what = '<p>Mail comes from your own bucket (Amazon SES). There is no relay to link.</p>'
+        else:
+            what = '<p>No mail source is set up yet.</p>'
+        boxes_html = "".join(f"<li><code>{e(b)}</code></li>" for b in boxes) or '<li class="sd-help">None yet.</li>'
+        body = (self._admin_tabs("/admin/relay") +
+                f'<section class="sd-panel"><h2>Mail source</h2>{what}'
+                f'<h3>Mailboxes</h3><ul class="sd-list">{boxes_html}</ul></section>'
+                f'<section class="sd-panel"><h2>Link or re-link</h2><p>Linking is done on the machine, so a browser can '
+                f'never take over where your mail goes. Run this, then type the code it shows on the relay\'s page:</p>'
+                f'<pre class="sd-code">docker compose run --rm smpldoc link</pre>'
+                f'<p class="sd-help">Linking again cuts off the old link. Restart the container afterwards.</p></section>')
+        return self._page(200, "Mail and relay", body, session, section="admin")
+
+    @staticmethod
+    def _badge_word(word, kind):
+        return f'<span class="sd-badge sd-badge--{kind}">{e(word)}</span>'

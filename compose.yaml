@@ -3,8 +3,10 @@
 #   2. docker compose build
 #   3. docker compose run --rm smpldoc link        # type the code it shows on the relay's page
 #   4. docker compose up -d
+#   5. docker compose run --rm smpldoc setup       # one-time code, then open http://localhost:8080/setup
 # `link` saves the token on the data volume, readable by the container's user only. Nobody copies it.
-# The port is published on 127.0.0.1 only. Change that only after sign-in exists.
+# The port is published on 127.0.0.1 only, and the portal answers only localhost unless
+# SMPLDOC_PORTAL=public with an https SMPLDOC_PUBLIC_URL behind your own proxy.
 services:
   smpldoc:
     build: .
