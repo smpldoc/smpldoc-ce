@@ -31,6 +31,11 @@ class SelfHostGuideTest(unittest.TestCase):
         self.assertNotRegex(compose, r"^\s+build:", "the example runs the signed image, not a local build")
         self.assertIn(image.split("@")[1], GUIDE, "the guide names the same digest")
 
+    def test_it_downloads_the_compose_file_that_names_the_digest(self):
+        # The tag's own copy predates the digest (it is written after the image exists), so fetch main's.
+        url = re.search(r"curl -fsSLO (\S+compose\.yaml)", GUIDE).group(1)
+        self.assertEqual(url, "https://raw.githubusercontent.com/smpldoc/smpldoc-ce/main/compose.yaml")
+
     def test_it_shows_how_to_check_the_signature_before_running(self):
         self.assertIn("cosign verify ghcr.io/smpldoc/smpldoc-ce@sha256:", GUIDE)
         self.assertLess(GUIDE.index("cosign verify"), GUIDE.index("docker compose up -d"))

@@ -24,7 +24,7 @@ for forwarding.
 
 ```bash
 mkdir smpldoc && cd smpldoc
-curl -fsSLO https://raw.githubusercontent.com/smpldoc/smpldoc-ce/v0.1.0/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/smpldoc/smpldoc-ce/main/compose.yaml
 printf 'SMPLDOC_RELAY_URL=%s\n' https://relay.smpldoc.com > .env
 ```
 
