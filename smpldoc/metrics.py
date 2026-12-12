@@ -1,0 +1,72 @@
+"""Monitoring for the operator: an opt-in /metrics page in the Prometheus text format (docs/MONITORING.md).
+
+Prometheus, Grafana Alloy or any agent that reads this format can collect it and alert when mail stops
+arriving. Only numbers and times are shown, never a sender, subject, mailbox name or anything else that
+came from mail. Counters start again at zero when the container restarts.
+"""
+import threading
+import time
+
+from smpldoc.http_server import Route
+
+OUTCOMES = ("completed", "failed", "held", "skipped", "rejected", "deferred", "delivered", "delivery_failed")
+CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
+
+
+class Metrics:
+    def __init__(self, clock=time.time, version="", waiting=lambda: None):
+        self._clock, self._version, self._waiting = clock, version, waiting
+        self._lock = threading.Lock()
+        self._attempt = self._success = self._next = 0.0
+        self._ok = False
+        self._errors = 0
+        self._jobs = dict.fromkeys(OUTCOMES, 0)
+
+    def collected(self, summary):
+        """A collection ran: mail was asked for (there may have been none) and handled."""
+        with self._lock:
+            self._attempt = self._success = self._clock()
+            self._ok = True
+            for k in OUTCOMES:
+                self._jobs[k] += int(getattr(summary, k, 0) or 0)
+
+    def failed(self):
+        with self._lock:
+            self._attempt = self._clock()
+            self._ok = False
+            self._errors += 1
+
+    def paced(self, seconds):
+        """The relay said when the next collection is due. Healthy: nothing to collect yet."""
+        with self._lock:
+            self._next = self._clock() + seconds
+
+    def render(self) -> str:
+        with self._lock:
+            waiting = self._waiting()
+            out = [
+                ("smpldoc_info", "gauge", "The running version.", [(f'{{version="{self._version}"}}', 1)]),
+                ("smpldoc_last_collect_success_timestamp_seconds", "gauge",
+                 "When mail was last collected without an error (0: not yet).", [("", self._success)]),
+                ("smpldoc_last_collect_attempt_timestamp_seconds", "gauge",
+                 "When a collection last ran or failed (0: not yet).", [("", self._attempt)]),
+                ("smpldoc_last_collect_ok", "gauge", "1 if the last collection worked.", [("", int(self._ok))]),
+                ("smpldoc_next_collect_timestamp_seconds", "gauge",
+                 "When the relay said the next collection is due (0: not told).", [("", self._next)]),
+                ("smpldoc_collect_errors_total", "counter", "Collections that failed since the start.", [("", self._errors)]),
+                ("smpldoc_jobs_total", "counter", "Jobs handled since the start, by outcome.",
+                 [(f'{{outcome="{k}"}}', v) for k, v in self._jobs.items()]),
+            ]
+            if isinstance(waiting, int) and waiting >= 0:
+                out.append(("smpldoc_relay_waiting_messages", "gauge",
+                            "Emails waiting at the relay after the last collection.", [("", waiting)]))
+        text = []
+        for name, kind, help_text, samples in out:
+            text += [f"# HELP {name} {help_text}", f"# TYPE {name} {kind}"]
+            text += [f"{name}{labels} {int(value) if float(value).is_integer() else value}" for labels, value in samples]
+        return "\n".join(text) + "\n"
+
+
+def metrics_route(metrics: Metrics) -> Route:
+    """Public like /healthz: numbers only. Off unless SMPLDOC_METRICS=on."""
+    return Route("/metrics", lambda _: (200, metrics.render()), public=True)

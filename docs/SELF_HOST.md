@@ -69,7 +69,9 @@ docker compose up -d
 docker compose logs -f smpldoc
 ```
 
-`check-config` says what is set and what is wrong without starting anything. The log shows a
+`check-config` says what is set and what is wrong without starting anything. At any time,
+`docker compose run --rm smpldoc status` prints what is set up and the next step as JSON; it never
+prints a secret. An AI assistant helping you can use it too ([AI_SETUP.md](AI_SETUP.md)). The log shows a
 `started` line, then a line each time it collects mail. On the hosted relay's free plan mail is
 collected every 10 minutes. To see a test email sooner, press **Collect now** on the portal's Jobs page
 (step 5): 5 to start, then one more each minute.
@@ -94,7 +96,8 @@ real domain, put an https proxy in front and set `SMPLDOC_PORTAL=public` and
 ## 6. Send a document and look at the job
 
 Email a PDF, a scan or an image to the address from step 3. Once it has been collected it shows on
-the portal's **Jobs** page, or from the command line:
+the portal's **Jobs** page. The search box there finds jobs by sender, subject, file name or a value
+read from the document. From the command line:
 
 ```bash
 docker compose run --rm smpldoc jobs <mailbox>
@@ -116,6 +119,9 @@ SMTP and forward targets ([ROUTING.md](ROUTING.md)).
   picks it up when it starts again. A job that was half done when the container stopped carries on
   ([DURABILITY.md](DURABILITY.md)).
 - **Health:** `curl http://127.0.0.1:8080/healthz` on the machine itself.
+- **Monitoring:** set `SMPLDOC_METRICS=on` and point Prometheus or Grafana Alloy at
+  `http://127.0.0.1:8080/metrics`. Alert when the last collection is older than 30 minutes
+  ([MONITORING.md](MONITORING.md)).
 - **Stop for good:** `docker compose down`. Add `-v` only if you also want to delete every job and
   document.
 

@@ -54,7 +54,7 @@ class FakeRelay:
                         m = relay.queue.pop(0)
                         relay.inflight[m["receipt"]] = m
                         out.append({k: m[k] for k in ("id", "receipt", "sender", "recipient", "verdict", "size")})
-                    answer = {"messages": out}
+                    answer = {"messages": out, "waiting": len(relay.queue)}
                     if parse_qs(u.query).get("collect") == ["now"]:
                         answer["collect_now"] = {"remaining": relay.collect_now_remaining}
                     return self._send(200, json.dumps(answer).encode())

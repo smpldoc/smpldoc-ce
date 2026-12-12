@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -30,9 +30,17 @@ _clean = clean
 COUNTS = ("completed", "failed", "held", "skipped", "rejected", "deferred", "delivered", "delivery_failed")
 
 
-def run_loop(runner, beat, poll_seconds, wait, log, collect=None):
+class _NoMetrics:
+    def collected(self, summary): pass
+    def failed(self): pass
+    def paced(self, seconds): pass
+
+
+def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None):
     """Run cycles until `wait(seconds)` says stop. A crash (BaseException) is never swallowed.
-    `collect` (smpldoc.collect.Collector) carries "collect now" asks from the portal."""
+    `collect` (smpldoc.collect.Collector) carries "collect now" asks from the portal; `metrics`
+    (smpldoc.metrics.Metrics) records each collection for the /metrics page."""
+    metrics = metrics or _NoMetrics()
     errors = 0
     while True:
         now = collect.take() if collect else False
@@ -46,6 +54,7 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None):
                 errors = 0
                 collect.record(ok=False, retry_after=busy.retry_after)
                 log({"event": "collect_now_used_up", "seconds": busy.retry_after})
+                metrics.paced(busy.retry_after)
                 if wait(poll_seconds):
                     return
                 continue
@@ -54,6 +63,7 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None):
             errors = 0
             seconds = min(max(busy.retry_after, 1), 3900)
             log({"event": "relay_waiting", "seconds": seconds})
+            metrics.paced(seconds)
             if wait(seconds):
                 return
             continue
@@ -61,13 +71,16 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None):
             errors += 1
             if now:
                 collect.record(ok=False)
+            metrics.failed()
             log({"event": "relay_error", "error": type(exc).__name__})
         except Exception as exc:  # the message may hold document text: log the class only
             errors += 1
+            metrics.failed()
             log({"event": "cycle_error", "error": type(exc).__name__})
         else:
             errors = 0
             beat.beat()
+            metrics.collected(summary)
             log({"event": "cycle", **{k: getattr(summary, k, 0) for k in COUNTS}})
         if wait(poll_seconds * min(2 ** errors, 8) if errors else poll_seconds):
             return
@@ -180,6 +193,52 @@ def _replay(args, config, env, out, err) -> int:
     return 0
 
 
+def _status(config, env, out) -> int:
+    """One JSON answer for a person or an AI assistant (docs/AI_SETUP.md): what is set up and the next
+    step. Never prints a secret: only whether the relay token exists."""
+    import shutil
+    from smpldoc import __version__
+    info = _relay_info(config)
+    data_ok = os.path.isdir(config.data_dir)
+    admin = False
+    if data_ok and os.path.exists(os.path.join(config.data_dir, "accounts.db")):
+        accounts = open_accounts(config.data_dir)
+        try:
+            admin = accounts.has_admin()
+        finally:
+            accounts.close()
+    mailboxes, jobs = [], {}
+    if data_ok and os.path.exists(os.path.join(config.data_dir, "smpldoc.db")):
+        db = SqliteStore(os.path.join(config.data_dir, "smpldoc.db"))  # read only: no journal needed
+        try:
+            for c in db.list_companies():
+                mailboxes.append(c.slug)
+                for j in db.list_jobs(c.id):
+                    jobs[j.status] = jobs.get(j.status, 0) + 1
+        finally:
+            db.close()
+    reader = "off" if config.reader == "off" else (
+        "ready" if shutil.which("pdftotext") and shutil.which("tesseract") else "programs missing: PDFs and images are skipped")
+    steps = []
+    if config.mail_source is None:
+        steps.append("set SMPLDOC_RELAY_URL (or the S3 mail settings), then run `link`")
+    elif config.mail_source == "relay" and not info["linked"]:
+        steps.append("run `link` and approve the code it shows at the relay's sign-up page")
+    if config.portal != "off" and not admin:
+        steps.append("run `setup` for a one-time code, then open the portal and make the first admin")
+    running = _container_running(config.data_dir)
+    if not running:
+        steps.append("start the container (`docker compose up -d`)")
+    json.dump({"version": __version__,
+               "mail": {"source": config.mail_source, "relay_host": info["relay_host"], "linked": info["linked"]},
+               "portal": {"mode": config.portal, "admin_exists": admin, "port": config.port},
+               "metrics": config.metrics, "reader": reader, "storage": config.storage,
+               "running": running, "mailboxes": mailboxes, "jobs": jobs,
+               "next_steps": steps}, out, indent=2)
+    out.write("\n")
+    return 0
+
+
 def _bundle_validate(args, out, err) -> int:
     if len(args) != 1:
         print("usage: bundle-validate FOLDER", file=err)
@@ -288,12 +347,14 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
                 return 0
             finally:
                 store.close()
+        if command == "status":
+            return _status(load(env, need_relay=False), env, out)
         if command == "check-config":
             c = load(env)
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
@@ -302,6 +363,12 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
 
     beat = Heartbeat()
     routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + list(extra_routes)
+    mail_in, metrics = build_mail_in(config, env), None
+    if config.metrics:  # opt-in: numbers and times only (smpldoc/metrics.py)
+        from smpldoc import __version__
+        from smpldoc.metrics import Metrics, metrics_route
+        metrics = Metrics(version=__version__, waiting=lambda: getattr(mail_in, "waiting", None))
+        routes.append(metrics_route(metrics))
     # The portal's own pages, probed like protected routes: signed out, they must refuse.
     probes = [Route("/", None, public=False), Route("/admin", None, public=False)] if config.portal != "off" else []
     try:
@@ -326,7 +393,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         from smpldoc.adapters.local_reader import LocalReader
         reader = LocalReader(os.path.join(config.data_dir, "scratch"), languages=config.reader_languages,
                              max_pages=config.reader_max_pages)
-    runner = Runner(build_mail_in(config, env), store, blob,
+    runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
                     mail_out=build_mail_out(config), evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes)
@@ -353,7 +420,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
              "reader": "off" if reader is None else reader.versions() or "missing"})
         if accounts is not None and not accounts.has_admin():
             log({"event": "portal.setup_needed", "how": "run `setup` on this machine for a one-time code"})
-        run_loop(runner, beat, config.poll_seconds, collect.wait if collect else stop.wait, log, collect=collect)
+        run_loop(runner, beat, config.poll_seconds, collect.wait if collect else stop.wait, log, collect=collect, metrics=metrics)
         log({"event": "stopped"})
         return 0
     finally:

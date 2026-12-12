@@ -23,6 +23,13 @@ class RelayPullContractTest(MailInContract, unittest.TestCase):
         self.assertTrue(self.relay.seen)
         self.assertEqual({h for _, _, h in self.relay.seen}, {"Bearer tok"})
 
+    def test_it_keeps_how_many_emails_still_wait_at_the_relay(self):
+        self.assertIsNone(self.mail.waiting)
+        for _ in range(3):
+            self.deliver()
+        self.mail.poll(2)
+        self.assertEqual(self.mail.waiting, 1)
+
     def test_it_names_itself_on_every_call(self):
         # Cloudflare's browser check refuses Python's default "Python-urllib" agent with a 403.
         from smpldoc import __version__

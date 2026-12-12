@@ -40,6 +40,11 @@ CREATE TABLE IF NOT EXISTS forward_target (
 CREATE TABLE IF NOT EXISTS journal_state (id INTEGER PRIMARY KEY CHECK (id = 1), applied INTEGER NOT NULL);
 INSERT OR IGNORE INTO journal_state VALUES (1, 0);
 """
+# Where a light search looks (list_jobs text=...).
+MATCH = "LIKE ? ESCAPE '\\'"
+SEARCHED = (f"lower(sender) {MATCH}", f"lower(subject) {MATCH}", f"lower(recipient) {MATCH}",
+            f"EXISTS (SELECT 1 FROM document d WHERE d.job_id = job.id AND lower(d.filename) {MATCH})",
+            f"EXISTS (SELECT 1 FROM field_value v WHERE v.job_id = job.id AND lower(v.value) {MATCH})")
 # Columns added after the first release of the schema: an older database file gains them on open.
 ADDED = {"job": [("recipient", "TEXT NOT NULL DEFAULT ''"), ("rule_conflict", "TEXT NOT NULL DEFAULT ''"),
                  ("forward_target", "TEXT NOT NULL DEFAULT ''")],
@@ -186,10 +191,16 @@ class SqliteStore:
         row = self.db.execute(f"SELECT {JOB} FROM job WHERE company_id = ? AND id = ?", (company_id, job_id)).fetchone()
         return _job(row) if row else None
 
-    def list_jobs(self, company_id, status=None):
+    def list_jobs(self, company_id, status=None, text=None):
         sql, args = f"SELECT {JOB} FROM job WHERE company_id = ?", [company_id]
         if status:
             sql, args = sql + " AND status = ?", args + [status]
+        # A light search: every word must appear, in any case, in the sender, subject, recipient, a file
+        # name or a value read from the job. Wildcards in the words are plain text.
+        for word in (text or "").split()[:8]:
+            like = "%" + word.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            sql += " AND (" + " OR ".join(SEARCHED) + ")"
+            args += [like] * len(SEARCHED)
         return [_job(r) for r in self.db.execute(sql + " ORDER BY id", args)]
 
     def list_pending(self):
