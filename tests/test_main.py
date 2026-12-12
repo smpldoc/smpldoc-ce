@@ -238,9 +238,12 @@ class BundleEndToEndTest(unittest.TestCase):
             try:
                 folder = os.path.join(data, "bundles", "acme")
                 deadline = time.time() + 20
-                while time.time() < deadline and not (os.path.isdir(folder) and os.listdir(folder)):
+                def finished():
+                    # A bundle is written under a hidden name, then renamed: wait for the renamed one.
+                    return [n for n in os.listdir(folder) if not n.startswith(".")] if os.path.isdir(folder) else []
+                while time.time() < deadline and not finished():
                     time.sleep(0.1)
-                (bundle_id,) = [n for n in os.listdir(folder) if not n.startswith(".")]
+                (bundle_id,) = finished()
                 out, err = io.StringIO(), io.StringIO()
                 self.assertEqual(main(["bundle-validate", os.path.join(folder, bundle_id)], {}, out=out, err=err), 0, err.getvalue())
             finally:
