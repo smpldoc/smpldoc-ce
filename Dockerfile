@@ -20,9 +20,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-ins
 WORKDIR /app
 COPY smpldoc/ /app/smpldoc/
 
-# Inside a container the app must listen on all interfaces so the host can reach it. That is safe
-# because only health checks are served, and the app refuses to start on a public bind if any
-# route needs sign-in that is not configured. Publish the port on 127.0.0.1 unless you mean otherwise.
+# Inside a container the app must listen on all interfaces so the host can reach it. The portal still
+# answers only requests addressed to localhost unless SMPLDOC_PORTAL=public with an https address
+# (docs/decisions/0003-portal-access.md). Publish the port on 127.0.0.1 unless you mean otherwise.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app \
     SMPLDOC_DATA_DIR=/data SMPLDOC_BIND=0.0.0.0 SMPLDOC_PORT=8080
 

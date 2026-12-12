@@ -40,6 +40,9 @@ class StoreContract:
         with self.assertRaises(ValueError):
             self.store.add_company("acme", "Again")
 
+    def test_list_companies_by_slug(self):
+        self.assertEqual(self.store.list_companies(), [self.a, self.b])
+
     def test_get_company_by_id(self):
         self.assertEqual(self.store.get_company(self.a.id), self.a)
         self.assertIsNone(self.store.get_company("nope"))

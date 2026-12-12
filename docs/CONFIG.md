@@ -34,14 +34,23 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_READER_MAX_PAGES` | `100` | Files with more pages (1 to 2000) are not read; the job goes on and the bundle step says `too-many-pages` |
 | `SMPLDOC_POLL_SECONDS` | `30` | Seconds between pulls (1 to 3600). Errors back off up to 8 times longer |
 | `SMPLDOC_BATCH` | `10` | Messages per pull (1 to 100) |
-| `SMPLDOC_BIND` | `127.0.0.1` | Listen address. The image sets `0.0.0.0` because only health checks are served |
+| `SMPLDOC_BIND` | `127.0.0.1` | Listen address. The image sets `0.0.0.0`; the portal's own mode decides who it answers |
 | `SMPLDOC_PORT` | `8080` | Listen port |
+| `SMPLDOC_PORTAL` | `local` | `local`: the portal answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`. `public`: only requests for `SMPLDOC_PUBLIC_URL`, with secure cookies and HSTS. `off`: health checks only ([decision 0003](decisions/0003-portal-access.md)) |
+| `SMPLDOC_PUBLIC_URL` | none, required for `public` | The https address your proxy serves the portal on, like `https://docs.example.com`. No path |
 
 ## Commands
 
 ```bash
 python -m smpldoc run                      # the default: pull, process, serve /healthz and /readyz
 python -m smpldoc check-config             # validate settings, print nothing secret
+python -m smpldoc setup                    # a one-time code (30 minutes) to create the first portal admin
+python -m smpldoc users                    # everyone who can sign in to the portal
+python -m smpldoc user-add EMAIL NAME ROLE # invite someone (admin or member); prints their one-time code
+python -m smpldoc user-reset EMAIL         # a new one-time code to set a password; ends their sessions
+python -m smpldoc user-disable EMAIL       # stop someone signing in (user-enable undoes it)
+python -m smpldoc user-role EMAIL ROLE     # make someone admin or member
+python -m smpldoc sessions-revoke          # sign everyone out
 python -m smpldoc link                     # pair with the relay by a short code; saves <data>/relay_token
 python -m smpldoc jobs acme                # list a company's jobs
 python -m smpldoc job acme JOB_ID          # one job: documents, values, step history

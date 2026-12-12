@@ -16,7 +16,8 @@ KNOWN = {"SMPLDOC_DATA_DIR", "SMPLDOC_RELAY_URL", "SMPLDOC_RELAY_TOKEN", "SMPLDO
          "SMPLDOC_SMTP_HOST", "SMPLDOC_SMTP_PORT", "SMPLDOC_SMTP_SECURITY", "SMPLDOC_SMTP_USER", "SMPLDOC_SMTP_PASSWORD",
          "SMPLDOC_SMTP_PASSWORD_FILE", "SMPLDOC_MAIL_FROM", "SMPLDOC_MAX_FORWARD_BYTES",
          "SMPLDOC_STORAGE", "SMPLDOC_STORAGE_BUCKET", "SMPLDOC_STORAGE_REGION", "SMPLDOC_STORAGE_PREFIX", "SMPLDOC_STORAGE_ENDPOINT",
-         "SMPLDOC_READER", "SMPLDOC_READER_LANGUAGES", "SMPLDOC_READER_MAX_PAGES"}
+         "SMPLDOC_READER", "SMPLDOC_READER_LANGUAGES", "SMPLDOC_READER_MAX_PAGES",
+         "SMPLDOC_PORTAL", "SMPLDOC_PUBLIC_URL"}
 SMTP_HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
@@ -24,6 +25,7 @@ REGION = re.compile(r"^[a-z]{2}(?:-[a-z]+)+-\d$")
 PREFIX = re.compile(r"^(?:[A-Za-z0-9._-]+/)+$")
 DOMAIN = re.compile(r"^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")
 AUTHSERV = re.compile(r"^[A-Za-z0-9.-]+$")
+PUBLIC_URL = re.compile(r"^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$")
 LANGUAGES = re.compile(r"^[a-z]{3}(?:_[a-z]+)?(?:\+[a-z]{3}(?:_[a-z]+)?){0,7}$")  # Tesseract names: eng, deu, chi_sim
 
 
@@ -65,6 +67,9 @@ class Config:
     reader: str = "local"
     reader_languages: str = "eng"
     reader_max_pages: int = 100
+    # The portal (docs/decisions/0003-portal-access.md): local (default), public (needs public_url) or off.
+    portal: str = "local"
+    public_url: Optional[str] = None
 
 
 def _number(env, name, default, low, high, kind):
@@ -188,6 +193,14 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
             raise ConfigError("SMPLDOC_STORAGE_ENDPOINT must be https (plain http only on loopback)") from None
     if storage == "s3" and not (st_bucket and st_region):
         raise ConfigError("SMPLDOC_STORAGE=s3 needs SMPLDOC_STORAGE_BUCKET and SMPLDOC_STORAGE_REGION")
+    portal = env.get("SMPLDOC_PORTAL", "local")
+    if portal not in ("local", "public", "off"):
+        raise ConfigError("SMPLDOC_PORTAL must be local, public or off")
+    public_url = (env.get("SMPLDOC_PUBLIC_URL") or "").rstrip("/") or None
+    if public_url and not PUBLIC_URL.match(public_url):
+        raise ConfigError("SMPLDOC_PUBLIC_URL must look like https://docs.example.com (https, a host, no path)")
+    if portal == "public" and not public_url:
+        raise ConfigError("SMPLDOC_PORTAL=public needs SMPLDOC_PUBLIC_URL, an https address your proxy serves")
     reader = env.get("SMPLDOC_READER", "local")
     if reader not in ("local", "off"):
         raise ConfigError("SMPLDOC_READER must be local or off")
@@ -198,6 +211,7 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
         data_dir=env.get("SMPLDOC_DATA_DIR", "/data"), relay_url=url, relay_token=token,
         poll_seconds=_number(env, "SMPLDOC_POLL_SECONDS", 30.0, 1, 3600, float),
         batch=_number(env, "SMPLDOC_BATCH", 10, 1, 100, int),
+        portal=portal, public_url=public_url,
         bind=bind, port=_number(env, "SMPLDOC_PORT", 8080, 1, 65535, int),
         mail_source=source, s3_bucket=bucket, s3_region=region, s3_prefix=prefix, s3_endpoint=endpoint,
         s3_authserv_id=_checked(env, "SMPLDOC_S3_AUTHSERV_ID", "amazonses.com", AUTHSERV, "mail server name"),

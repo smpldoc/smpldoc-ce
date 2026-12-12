@@ -67,9 +67,27 @@ docker compose logs -f smpldoc
 `started` line, then a line each time it collects mail. On the hosted relay's free plan mail is
 collected about once an hour, so a test email can take up to an hour to show up.
 
-## 5. Send a document and look at the job
+## 5. Open the portal
 
-Email a PDF, a scan or an image to the address from step 3. Once it has been collected:
+```bash
+docker compose run --rm smpldoc setup
+```
+
+This prints a one-time code, good for 30 minutes. On the same machine, open
+`http://localhost:8080/setup`, enter the code, and choose your email and a password (12 characters or
+more). You are the first admin. Invite others from **People**, or with
+`docker compose run --rm smpldoc user-add EMAIL NAME member`; each invite prints a code you pass on.
+
+The portal answers only `localhost` by default, so nobody on the network can reach a sign-in page.
+From another computer, use an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 your-server`). To serve it on a
+real domain, put an https proxy in front and set `SMPLDOC_PORTAL=public` and
+`SMPLDOC_PUBLIC_URL=https://docs.example.com` ([CONFIG.md](CONFIG.md)). Locked out? Run
+`user-reset EMAIL` on the machine; it always works.
+
+## 6. Send a document and look at the job
+
+Email a PDF, a scan or an image to the address from step 3. Once it has been collected it shows on
+the portal's **Jobs** page, or from the command line:
 
 ```bash
 docker compose run --rm smpldoc jobs <mailbox>

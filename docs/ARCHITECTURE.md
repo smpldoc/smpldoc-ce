@@ -26,7 +26,7 @@ flowchart LR
 |---|---|---|
 | Bucket | Holds incoming raw mail under `inbox/`, original documents, and database backups | You |
 | Disk | Holds the SQLite database file | You |
-| Container | Reads the inbox, runs each job through the pipeline, serves the portal | This project's signed image |
+| Container | Reads the inbox, runs each job through the pipeline, serves the portal (`smpldoc/portal/`) | This project's signed image |
 | AI service | Reads documents. Optional | You |
 | Mail out | Forwards a finished job. Optional | You |
 

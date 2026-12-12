@@ -1,0 +1,316 @@
+"""The portal's pages, with a fake browser: first run, sign-in, roles, jobs and the safety rules in
+docs/decisions/0003-portal-access.md."""
+import re
+import tempfile
+import unittest
+from http.cookies import SimpleCookie
+from urllib.parse import urlencode
+
+from smpldoc.config import load
+from smpldoc.main import _open
+from smpldoc.portal.accounts import Accounts
+from smpldoc.portal.web import Portal, Request
+
+PASSWORD = "correct horse battery"
+
+
+class Browser:
+    def __init__(self, portal, host="localhost:8080", origin=None):
+        self.portal, self.host, self.cookies = portal, host, {}
+        self.origin = origin if origin is not None else f"http://{host}"
+
+    def _send(self, method, path, body=b"", headers=None):
+        path, _, query = path.partition("?")
+        h = {"host": self.host}
+        if self.cookies:
+            h["cookie"] = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
+        h.update(headers or {})
+        resp = self.portal.handle(Request(method, path, query, h, body))
+        for name, value in resp.headers:
+            if name.lower() == "set-cookie":
+                c = SimpleCookie()
+                c.load(value)
+                for k, m in c.items():
+                    if m["max-age"] == "0":
+                        self.cookies.pop(k, None)
+                    else:
+                        self.cookies[k] = m.value
+        resp.text = resp.body.decode()
+        return resp
+
+    def get(self, path):
+        return self._send("GET", path)
+
+    def post(self, path, fields, csrf=True, origin=True):
+        fields = dict(fields)
+        if csrf and "csrf" not in fields:
+            fields["csrf"] = self.last_csrf
+        headers = {"content-type": "application/x-www-form-urlencoded"}
+        if origin:
+            headers["origin"] = self.origin
+        return self._send("POST", path, urlencode(fields).encode(), headers)
+
+    def form(self, path):
+        resp = self.get(path)
+        m = re.search(r'name="csrf" value="([^"]+)"', resp.text)
+        self.last_csrf = m.group(1) if m else ""
+        return resp
+
+
+def header(resp, name):
+    return [v for k, v in resp.headers if k.lower() == name.lower()]
+
+
+class PortalTest(unittest.TestCase):
+    def setUp(self):
+        self.data = tempfile.mkdtemp()
+        self.config = load({"SMPLDOC_DATA_DIR": self.data}, need_relay=False)
+        self.accounts = Accounts(f"{self.data}/accounts.db", cost=2**10)
+        self.addCleanup(self.accounts.close)
+        self.portal = self.make()
+        store = _open(self.config)
+        self.acme = store.add_company("acme", "Acme")
+        self.job, _ = store.create_job(self.acme.id, "s1", "sender@example.com", "<script>alert(1)</script> Invoice 42",
+                                       "raw/1", "held", [])
+        store.add_target(self.acme.id, "accounts", "ap@example.com")
+        store.close()
+
+    def make(self, mode="local", public_url=None):
+        return Portal(self.accounts, lambda actor="portal": _open(self.config, actor=actor), mode=mode, public_url=public_url,
+                      relay=lambda: {"source": "relay", "linked": True, "relay_host": "relay.example.com"})
+
+    def admin(self, host="localhost:8080"):
+        code = self.accounts.new_setup_code()
+        b = Browser(self.portal, host)
+        b.form("/setup")
+        r = b.post("/setup", {"code": code, "email": "ada@example.com", "name": "Ada", "password": PASSWORD, "confirm": PASSWORD})
+        self.assertEqual(r.status, 303, r.text)
+        return b
+
+    def member(self):
+        code = self.accounts.invite("bo@example.com", "Bo", "member")
+        self.accounts.set_password_with_code(code, PASSWORD)
+        b = Browser(self.portal)
+        b.form("/sign-in")
+        self.assertEqual(b.post("/sign-in", {"email": "bo@example.com", "password": PASSWORD}).status, 303)
+        return b
+
+    # ---- the default is local only
+    def test_local_mode_shows_no_form_to_a_browser_that_came_by_ip_or_domain(self):
+        for host in ("203.0.113.7:8080", "smpldoc.example.com", "localhost.evil.test"):
+            for path in ("/", "/sign-in", "/setup", "/admin"):
+                r = Browser(self.portal, host).get(path)
+                self.assertEqual(r.status, 403, (host, path))
+                self.assertNotIn("<form", r.text)
+                self.assertIn("only answers on this machine", r.text)
+
+    def test_local_mode_answers_localhost_and_loopback_addresses(self):
+        for host in ("localhost:8080", "127.0.0.1:8080", "[::1]:8080", "localhost"):
+            self.assertEqual(Browser(self.portal, host).get("/sign-in").status, 200, host)
+
+    # ---- first run
+    def test_setup_page_is_hidden_until_a_code_waits_and_after_it_is_used(self):
+        b = Browser(self.portal)
+        self.assertEqual(b.get("/setup").status, 404)
+        self.accounts.new_setup_code()
+        self.assertEqual(b.get("/setup").status, 200)
+        self.accounts.close()
+        self.accounts = Accounts(f"{self.data}/accounts.db", cost=2**10)
+        self.portal = self.make()
+        b = self.admin()
+        self.assertEqual(b.get("/setup").status, 404)
+
+    def test_setup_with_a_wrong_code_explains_and_creates_nothing(self):
+        self.accounts.new_setup_code()
+        b = Browser(self.portal)
+        b.form("/setup")
+        r = b.post("/setup", {"code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", "email": "e@example.com", "name": "E",
+                              "password": PASSWORD, "confirm": PASSWORD})
+        self.assertEqual(r.status, 400)
+        self.assertIn("setup code is not right", r.text)
+        self.assertFalse(self.accounts.has_admin())
+
+    def test_setup_signs_the_admin_in(self):
+        b = self.admin()
+        r = b.get("/admin")
+        self.assertEqual(r.status, 200)
+        self.assertIn("ada@example.com", r.text)
+
+    # ---- sign-in
+    def test_signed_out_pages_answer_401_with_the_sign_in_form(self):
+        self.admin()
+        for path in ("/", f"/jobs/acme/{self.job.id}", "/admin", "/admin/targets"):
+            r = Browser(self.portal).get(path)
+            self.assertEqual(r.status, 401, path)
+            self.assertIn('action="/sign-in"', r.text)
+            self.assertNotIn("Invoice 42", r.text)
+
+    def test_a_wrong_password_says_the_same_as_an_unknown_email(self):
+        self.admin()
+        b = Browser(self.portal)
+        b.form("/sign-in")
+        r1 = b.post("/sign-in", {"email": "ada@example.com", "password": "wrong password here"})
+        b.form("/sign-in")
+        r2 = b.post("/sign-in", {"email": "who@example.com", "password": "wrong password here"})
+        self.assertEqual((r1.status, r2.status), (400, 400))
+        strip = lambda t: re.sub(r'value="[^"]*"', "", t)
+        self.assertEqual(strip(r1.text), strip(r2.text))
+
+    def test_sign_out_ends_the_session(self):
+        b = self.admin()
+        b.form("/")
+        self.assertEqual(b.post("/sign-out", {}).status, 303)
+        self.assertEqual(b.get("/").status, 401)
+
+    def test_session_cookie_is_http_only_and_same_site_strict(self):
+        self.accounts.new_setup_code()
+        b = Browser(self.portal)
+        b.form("/setup")
+        code = self.accounts.new_setup_code()
+        r = b.post("/setup", {"code": code, "email": "ada@example.com", "name": "Ada", "password": PASSWORD, "confirm": PASSWORD})
+        cookie = [c for c in header(r, "set-cookie") if c.startswith("smpldoc=")][0]
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Strict", cookie)
+        self.assertIn("Path=/", cookie)
+
+    # ---- forms are protected
+    def test_a_post_without_the_form_token_or_from_another_origin_is_refused(self):
+        b = self.admin()
+        b.form(f"/jobs/acme/{self.job.id}")
+        self.assertEqual(b.post(f"/jobs/acme/{self.job.id}", {"action": "review"}, csrf=False).status, 403)
+        b.origin = "https://evil.example"
+        self.assertEqual(b.post(f"/jobs/acme/{self.job.id}", {"action": "review"}).status, 403)
+        self.assertEqual(_open(self.config).get_job(self.acme.id, self.job.id).status, "held")
+
+    # ---- roles
+    def test_members_work_with_jobs_but_cannot_open_admin_pages(self):
+        b = self.member()
+        self.assertEqual(b.get("/").status, 200)
+        for path in ("/admin", "/admin/targets", "/admin/relay"):
+            self.assertEqual(b.get(path).status, 403, path)
+        b.form("/")
+        self.assertEqual(b.post("/admin/people", {"email": "x@example.com", "name": "X", "role": "admin"}).status, 403)
+        self.assertIsNone(self.accounts.get_user("x@example.com"))
+
+    def test_the_menu_shows_admin_only_to_admins(self):
+        self.assertNotIn('href="/admin"', self.member().get("/").text)
+        self.assertIn('href="/admin"', self.admin().get("/").text)
+
+    def test_an_admin_invites_a_person_who_sets_their_own_password(self):
+        b = self.admin()
+        b.form("/admin")
+        r = b.post("/admin/people", {"email": "cy@example.com", "name": "Cy", "role": "member"})
+        self.assertEqual(r.status, 200)
+        code = re.search(r"[A-Z2-7]{4}(?:-[A-Z2-7]{4}){5}", r.text).group(0)
+        cy = Browser(self.portal)
+        cy.form("/set-password")
+        self.assertEqual(cy.post("/set-password", {"code": code, "password": PASSWORD, "confirm": PASSWORD}).status, 303)
+        cy.form("/sign-in")
+        self.assertEqual(cy.post("/sign-in", {"email": "cy@example.com", "password": PASSWORD}).status, 303)
+
+    def test_an_admin_disables_a_person(self):
+        member = self.member()
+        b = self.admin()
+        b.form("/admin")
+        b.post("/admin/people/disable", {"email": "bo@example.com"})
+        self.assertEqual(member.get("/").status, 401)
+
+    def test_an_admin_adds_and_deletes_forward_targets(self):
+        b = self.admin()
+        b.form("/admin/targets")
+        self.assertEqual(b.post("/admin/targets", {"company": "acme", "name": "legal", "address": "legal@example.com"}).status, 303)
+        self.assertIn("legal@example.com", b.get("/admin/targets").text)
+        b.form("/admin/targets")
+        b.post("/admin/targets/delete", {"company": "acme", "name": "legal"})
+        self.assertNotIn("legal@example.com", b.get("/admin/targets").text)
+
+    def test_the_relay_page_shows_the_link_state(self):
+        r = self.admin().get("/admin/relay")
+        self.assertEqual(r.status, 200)
+        self.assertIn("relay.example.com", r.text)
+        self.assertIn("Linked", r.text)
+
+    # ---- jobs
+    def test_jobs_list_escapes_mail_text(self):
+        r = self.member().get("/")
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt; Invoice 42", r.text)
+        self.assertNotIn("<script>", r.text)
+
+    def test_a_member_moves_a_job_with_the_allowed_actions(self):
+        b = self.member()
+        r = b.form(f"/jobs/acme/{self.job.id}")
+        self.assertIn('value="review"', r.text)
+        self.assertNotIn('value="reopen"', r.text)  # not allowed for a held job
+        self.assertEqual(b.post(f"/jobs/acme/{self.job.id}", {"action": "review"}).status, 303)
+        self.assertEqual(_open(self.config).get_job(self.acme.id, self.job.id).status, "ready")
+        b.form(f"/jobs/acme/{self.job.id}")
+        r = b.post(f"/jobs/acme/{self.job.id}", {"action": "reopen"})
+        self.assertEqual(r.status, 400)
+        self.assertIn("cannot reopen", r.text)
+
+    def test_forward_needs_a_known_target(self):
+        b = self.member()
+        b.form(f"/jobs/acme/{self.job.id}")
+        b.post(f"/jobs/acme/{self.job.id}", {"action": "review"})
+        b.form(f"/jobs/acme/{self.job.id}")
+        self.assertEqual(b.post(f"/jobs/acme/{self.job.id}", {"action": "forward", "target": "nobody"}).status, 400)
+        b.form(f"/jobs/acme/{self.job.id}")
+        self.assertEqual(b.post(f"/jobs/acme/{self.job.id}", {"action": "forward", "target": "accounts"}).status, 303)
+        self.assertEqual(_open(self.config).get_job(self.acme.id, self.job.id).forward_target, "accounts")
+
+    def test_unknown_jobs_and_companies_are_404(self):
+        b = self.member()
+        self.assertEqual(b.get("/jobs/acme/nope").status, 404)
+        self.assertEqual(b.get(f"/jobs/globex/{self.job.id}").status, 404)
+
+    # ---- every response is locked down
+    def test_security_headers_on_every_page(self):
+        b = self.admin()
+        for path in ("/", "/sign-in", "/admin", "/nope", "/static/portal.css"):
+            r = b.get(path)
+            csp = header(r, "content-security-policy")[0]
+            self.assertIn("default-src 'none'", csp)
+            self.assertIn("frame-ancestors 'none'", csp)
+            self.assertIn("form-action 'self'", csp)
+            self.assertEqual(header(r, "x-frame-options"), ["DENY"])
+            self.assertEqual(header(r, "x-content-type-options"), ["nosniff"])
+            self.assertEqual(header(r, "cache-control"), ["no-store"])
+            # no-referrer makes Chrome send "Origin: null" on form posts, which the origin check refuses.
+            self.assertEqual(header(r, "referrer-policy"), ["same-origin"])
+
+    def test_an_origin_of_null_is_refused(self):
+        b = self.admin()
+        b.form(f"/jobs/acme/{self.job.id}")
+        b.origin = "null"
+        self.assertEqual(b.post(f"/jobs/acme/{self.job.id}", {"action": "review"}).status, 403)
+
+    def test_pages_load_nothing_from_anywhere_else(self):
+        b = self.admin()
+        css = b.get("/static/portal.css")
+        self.assertEqual(header(css, "content-type"), ["text/css; charset=utf-8"])
+        for r in (css, b.get("/"), b.get("/admin")):
+            self.assertNotRegex(r.text, r"(?i)(src|href)=\"https?://|@import|url\(\s*['\"]?https?:")
+            self.assertNotIn("<script", r.text)
+
+    # ---- public mode
+    def test_public_mode_needs_an_https_address(self):
+        with self.assertRaises(ValueError):
+            self.make(mode="public", public_url="http://docs.example.com")
+        with self.assertRaises(ValueError):
+            self.make(mode="public", public_url=None)
+
+    def test_public_mode_answers_only_its_own_host_with_secure_cookies(self):
+        self.portal = self.make(mode="public", public_url="https://docs.example.com")
+        self.assertEqual(Browser(self.portal, "203.0.113.7").get("/sign-in").status, 403)
+        code = self.accounts.new_setup_code()
+        b = Browser(self.portal, "docs.example.com", origin="https://docs.example.com")
+        r = b.form("/setup")
+        self.assertIn("max-age=", header(r, "strict-transport-security")[0])
+        r = b.post("/setup", {"code": code, "email": "ada@example.com", "name": "Ada", "password": PASSWORD, "confirm": PASSWORD})
+        cookie = [c for c in header(r, "set-cookie") if c.startswith("__Host-smpldoc=")][0]
+        self.assertIn("Secure", cookie)
+        self.assertEqual(b.get("/admin").status, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()
