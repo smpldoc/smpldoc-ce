@@ -187,15 +187,15 @@ class Accounts:
         email, name = _email(email), _name(name)
         with self.lock:
             user = self._insert(email, name, role, None)
-            return self._password_code(user.id)
+            return self._issue_code(user.id)
 
     def reset_code(self, email) -> str:
         user = self.get_user(email)
         if user is None:
             raise AccountError("No one with that email.")
-        return self._password_code(user.id)
+        return self._issue_code(user.id)
 
-    def _password_code(self, user_id) -> str:
+    def _issue_code(self, user_id) -> str:
         code = _new_code()
         with self.lock:
             self._sql.execute("DELETE FROM code WHERE purpose = 'password' AND user_id = ?", (user_id,))
