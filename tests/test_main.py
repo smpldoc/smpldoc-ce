@@ -201,9 +201,18 @@ class EndToEndTest(unittest.TestCase):
                 while time.time() < deadline and not [j for j in store.list_jobs(company.id) if j.status == "ready"]:
                     time.sleep(0.1)
                 self.assertEqual([j.status for j in store.list_jobs(company.id)], ["ready"])
+                import urllib.error
                 import urllib.request
                 self.assertEqual(urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=5).status, 200)
-                self.assertEqual(urllib.request.urlopen(f"http://127.0.0.1:{port}/readyz", timeout=5).status, 200)
+                # The job turns ready inside a cycle; the heartbeat is recorded when the cycle returns.
+                status = None
+                while time.time() < deadline and status != 200:
+                    try:
+                        status = urllib.request.urlopen(f"http://127.0.0.1:{port}/readyz", timeout=5).status
+                    except urllib.error.HTTPError as exc:
+                        status = exc.code
+                        time.sleep(0.1)
+                self.assertEqual(status, 200)
                 store.close()
             finally:
                 stop.set()
