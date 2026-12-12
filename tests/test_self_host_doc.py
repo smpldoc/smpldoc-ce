@@ -25,9 +25,11 @@ class SelfHostGuideTest(unittest.TestCase):
 
     def test_the_example_runs_the_released_image_by_digest(self):
         compose = (ROOT / "compose.yaml").read_text()
-        version = re.search(r'__version__ = "([^"]+)"', (ROOT / "smpldoc" / "__init__.py").read_text()).group(1)
         image = re.search(r"^\s+image: (\S+)$", compose, re.M).group(1)
-        self.assertRegex(image, rf"^ghcr\.io/smpldoc/smpldoc-ce:{re.escape(version)}@sha256:[0-9a-f]{{64}}$")
+        m = re.fullmatch(r"ghcr\.io/smpldoc/smpldoc-ce:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}", image)
+        self.assertIsNotNone(m, image)
+        # A released version: the image exists only after the release, so this lags __version__ by one PR.
+        self.assertRegex((ROOT / "CHANGELOG.md").read_text(), rf"## \[{re.escape(m.group(1))}\] - \d{{4}}-\d{{2}}-\d{{2}}")
         self.assertNotRegex(compose, r"^\s+build:", "the example runs the signed image, not a local build")
         self.assertIn(image.split("@")[1], GUIDE, "the guide names the same digest")
 
