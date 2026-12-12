@@ -17,7 +17,7 @@ KNOWN = {"SMPLDOC_DATA_DIR", "SMPLDOC_RELAY_URL", "SMPLDOC_RELAY_TOKEN", "SMPLDO
          "SMPLDOC_SMTP_PASSWORD_FILE", "SMPLDOC_MAIL_FROM", "SMPLDOC_MAX_FORWARD_BYTES",
          "SMPLDOC_STORAGE", "SMPLDOC_STORAGE_BUCKET", "SMPLDOC_STORAGE_REGION", "SMPLDOC_STORAGE_PREFIX", "SMPLDOC_STORAGE_ENDPOINT",
          "SMPLDOC_READER", "SMPLDOC_READER_LANGUAGES", "SMPLDOC_READER_MAX_PAGES",
-         "SMPLDOC_PORTAL", "SMPLDOC_PUBLIC_URL"}
+         "SMPLDOC_PORTAL", "SMPLDOC_PUBLIC_URL", "SMPLDOC_METRICS"}
 SMTP_HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
@@ -70,6 +70,8 @@ class Config:
     # The portal (docs/decisions/0003-portal-access.md): local (default), public (needs public_url) or off.
     portal: str = "local"
     public_url: Optional[str] = None
+    # /metrics in the Prometheus text format (docs/MONITORING.md): off unless SMPLDOC_METRICS=on.
+    metrics: bool = False
 
 
 def _number(env, name, default, low, high, kind):
@@ -201,6 +203,9 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
         raise ConfigError("SMPLDOC_PUBLIC_URL must look like https://docs.example.com (https, a host, no path)")
     if portal == "public" and not public_url:
         raise ConfigError("SMPLDOC_PORTAL=public needs SMPLDOC_PUBLIC_URL, an https address your proxy serves")
+    metrics = env.get("SMPLDOC_METRICS", "off")
+    if metrics not in ("on", "off"):
+        raise ConfigError("SMPLDOC_METRICS must be on or off")
     reader = env.get("SMPLDOC_READER", "local")
     if reader not in ("local", "off"):
         raise ConfigError("SMPLDOC_READER must be local or off")
@@ -211,7 +216,7 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
         data_dir=env.get("SMPLDOC_DATA_DIR", "/data"), relay_url=url, relay_token=token,
         poll_seconds=_number(env, "SMPLDOC_POLL_SECONDS", 30.0, 1, 3600, float),
         batch=_number(env, "SMPLDOC_BATCH", 10, 1, 100, int),
-        portal=portal, public_url=public_url,
+        portal=portal, public_url=public_url, metrics=metrics == "on",
         bind=bind, port=_number(env, "SMPLDOC_PORT", 8080, 1, 65535, int),
         mail_source=source, s3_bucket=bucket, s3_region=region, s3_prefix=prefix, s3_endpoint=endpoint,
         s3_authserv_id=_checked(env, "SMPLDOC_S3_AUTHSERV_ID", "amazonses.com", AUTHSERV, "mail server name"),

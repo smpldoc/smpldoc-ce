@@ -12,7 +12,7 @@ from typing import Callable, Optional
 @dataclass(frozen=True)
 class Route:
     path: str
-    handler: Callable  # (headers) -> (status, json-able dict)
+    handler: Callable  # (headers) -> (status, json-able dict, or text)
     public: bool = False
 
 
@@ -45,9 +45,11 @@ def build_server(bind, port, routes, authenticator: Optional[Callable] = None, t
             pass  # request lines can hold identifiers; log nothing here
 
         def _reply(self, status, payload, head_only=False, extra=()):
-            body = json.dumps(payload).encode()
+            # A route answers a dict (sent as JSON) or text (the /metrics page).
+            text = isinstance(payload, str)
+            body = payload.encode() if text else json.dumps(payload).encode()
             self.send_response(status)
-            for k, v in (("Content-Type", "application/json"), ("Cache-Control", "no-store"),
+            for k, v in (("Content-Type", "text/plain; version=0.0.4; charset=utf-8" if text else "application/json"), ("Cache-Control", "no-store"),
                          ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
                          ("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"),
                          ("Content-Length", str(len(body))), ("Connection", "close"), *extra):

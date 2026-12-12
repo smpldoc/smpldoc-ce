@@ -22,7 +22,7 @@ is exposed to the internet by mistake still has no mail endpoint to attack.
 
 | Call | Meaning | Answer |
 |---|---|---|
-| `GET /v1/messages?limit=N&lease=S` | Hand out up to N (1 to 100) messages and hide them for S seconds | `200 {"messages":[{"id","receipt","sender","recipient","verdict","size"}]}` |
+| `GET /v1/messages?limit=N&lease=S` | Hand out up to N (1 to 100) messages and hide them for S seconds | `200 {"messages":[{"id","receipt","sender","recipient","verdict","size"}],"waiting":W}`. `waiting` (optional) is how many emails are still at the relay; the container shows it on `/metrics` |
 | `GET /v1/messages?limit=N&lease=S&collect=now` | The same, sooner than the pace allows, when a person asks | `200` as above plus `"collect_now":{"remaining":R}`, or `429` with `Retry-After` when used up |
 | `GET /v1/messages/{receipt}/raw` | The exact raw message | `200 message/rfc822` bytes |
 | `POST /v1/messages/{receipt}/ack` | Done with it. The relay deletes it | `204` |

@@ -90,6 +90,31 @@ class StoreContract:
         got = self.store.list_field_values(self.a.id, job.id)
         self.assertEqual([(v.name, v.value) for v in got], [("invoice", "42"), ("total", "9.50")])
 
+    def test_search_finds_jobs_by_subject_sender_file_name_and_read_value(self):
+        inv, _ = self.store.create_job(self.a.id, "s1", "billing@acme.test", "Invoice November", "r1", "received",
+                                       [NewDocument("inv-1042.pdf", "application/pdf", "k1", 3)])
+        doc = self.store.list_documents(self.a.id, inv.id)[0]
+        self.store.complete_job(self.a.id, inv.id, [NewValue(doc.id, "total", "1,250.00")])
+        note, _ = self.store.create_job(self.a.id, "s2", "dock@warehouse.test", "Delivery note", "r2", "held", [])
+        other, _ = self.store.create_job(self.b.id, "s3", "billing@acme.test", "Invoice November", "r3", "received", [])
+        ids = lambda jobs: sorted(j.id for j in jobs)
+        self.assertEqual(ids(self.store.list_jobs(self.a.id, text="invoice")), [inv.id])  # any case
+        self.assertEqual(ids(self.store.list_jobs(self.a.id, text="WAREHOUSE")), [note.id])  # sender
+        self.assertEqual(ids(self.store.list_jobs(self.a.id, text="inv-1042")), [inv.id])  # file name
+        self.assertEqual(ids(self.store.list_jobs(self.a.id, text="1,250")), [inv.id])  # a value read from it
+        self.assertEqual(ids(self.store.list_jobs(self.a.id, text="invoice 1,250")), [inv.id])  # every word must match
+        self.assertEqual(ids(self.store.list_jobs(self.a.id, text="invoice delivery")), [])
+        self.assertEqual(ids(self.store.list_jobs(self.a.id, text="note", status="held")), [note.id])
+        self.assertEqual(ids(self.store.list_jobs(self.a.id, text="note", status="ready")), [])
+        self.assertEqual(ids(self.store.list_jobs(self.b.id, text="invoice")), [other.id])  # one mailbox at a time
+        self.assertEqual(ids(self.store.list_jobs(self.a.id, text="   ")), ids([inv, note]))  # blank: no filter
+
+    def test_search_treats_wildcards_as_plain_text(self):
+        self.store.create_job(self.a.id, "s1", "x@y.test", "100% done", "r1", "received", [])
+        self.store.create_job(self.a.id, "s2", "x@y.test", "1000 done", "r2", "received", [])
+        self.assertEqual([j.subject for j in self.store.list_jobs(self.a.id, text="100%")], ["100% done"])
+        self.assertEqual(self.store.list_jobs(self.a.id, text="_"), [])
+
     def test_completing_again_after_a_reprocess_replaces_the_values(self):
         job, _ = self.job(self.a, docs=[NewDocument("a.txt", "text/plain", "k1", 3)])
         doc = self.store.list_documents(self.a.id, job.id)[0]

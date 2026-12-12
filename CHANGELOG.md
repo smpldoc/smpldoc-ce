@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Search on the Jobs page.** Type words to find jobs by sender, subject, file name or a value read
+  from the document. Every word must match; it works with the status tabs.
+- **Monitoring.** With `SMPLDOC_METRICS=on`, `/metrics` serves the Prometheus text format: when mail
+  was last collected, whether it worked, when the next collection is due, jobs handled and how many
+  emails still wait at the relay. Numbers and times only. Guide: `docs/MONITORING.md`.
+- **`status` command.** One JSON answer that says what is set up (relay link, portal admin, reader,
+  mailboxes, jobs) and the next step. Made for a person or an AI assistant helping with setup
+  (`docs/AI_SETUP.md`). It never prints a secret.
+
 ### Changed
 
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.1 image by its digest.

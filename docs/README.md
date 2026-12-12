@@ -11,6 +11,8 @@ finished that part is.
 | [DEPLOY_AWS.md](DEPLOY_AWS.md) | Deploy on AWS: SES, a private bucket, one machine, no stored keys |
 | [CONFIG.md](CONFIG.md) | Every setting, its default and what it means |
 | [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and the commands that manage them |
+| [MONITORING.md](MONITORING.md) | Watch it from Prometheus or Grafana: when mail was last collected, and alerts when it stops |
+| [AI_SETUP.md](AI_SETUP.md) | For an AI assistant helping someone set it up: the steps, the commands and the safety rules |
 
 ## Build on it
 

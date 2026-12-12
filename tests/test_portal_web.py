@@ -236,6 +236,28 @@ class PortalTest(unittest.TestCase):
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt; Invoice 42", r.text)
         self.assertNotIn("<script>", r.text)
 
+    def test_search_finds_jobs_and_keeps_the_words_in_the_box(self):
+        b = self.member()
+        r = b.get("/?q=invoice+42")
+        self.assertIn(f"/jobs/acme/{self.job.id}", r.text)
+        self.assertRegex(r.text, r'<input id="q" class="sd-input" name="q" type="search" value="invoice 42"')
+        self.assertIn("1 job matches", r.text)
+        r = b.get("/?q=nothing-like-this")
+        self.assertNotIn(f"/jobs/acme/{self.job.id}", r.text)
+        self.assertIn("No jobs match", r.text)
+
+    def test_search_words_are_escaped_and_kept_by_the_status_tabs(self):
+        r = self.member().get("/?q=%22%3E%3Cb%3Ex&status=held")
+        self.assertIn('value="&quot;&gt;&lt;b&gt;x"', r.text)
+        self.assertNotIn("<b>x", r.text)
+        self.assertIn('href="/?status=ready&amp;q=%22%3E%3Cb%3Ex"', r.text)
+        self.assertIn('href="/?q=%22%3E%3Cb%3Ex"', r.text)  # "All" keeps the words too
+
+    def test_search_and_status_combine(self):
+        b = self.member()
+        self.assertIn(f"/jobs/acme/{self.job.id}", b.get("/?q=invoice&status=held").text)
+        self.assertNotIn(f"/jobs/acme/{self.job.id}", b.get("/?q=invoice&status=ready").text)
+
     def test_a_member_moves_a_job_with_the_allowed_actions(self):
         b = self.member()
         r = b.form(f"/jobs/acme/{self.job.id}")

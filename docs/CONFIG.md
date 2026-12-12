@@ -38,6 +38,7 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_PORT` | `8080` | Listen port |
 | `SMPLDOC_PORTAL` | `local` | `local`: the portal answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`. `public`: only requests for `SMPLDOC_PUBLIC_URL`, with secure cookies and HSTS. `off`: health checks only ([decision 0003](decisions/0003-portal-access.md)) |
 | `SMPLDOC_PUBLIC_URL` | none, required for `public` | The https address your proxy serves the portal on, like `https://docs.example.com`. No path |
+| `SMPLDOC_METRICS` | `off` | `on` serves `/metrics` in the Prometheus text format on the same port: when mail was last collected, whether it worked, jobs handled and the relay's queue. Numbers and times only, never anything from mail ([MONITORING.md](MONITORING.md)) |
 
 ## Commands
 

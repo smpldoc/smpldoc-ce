@@ -17,7 +17,7 @@ import secrets
 import time
 from dataclasses import dataclass, field
 from http.cookies import CookieError, SimpleCookie
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
 from smpldoc.portal.accounts import ROLES, SESSION_SECONDS, AccountError
@@ -297,20 +297,37 @@ class Portal:
         return f'<span class="sd-badge sd-badge--{BADGE.get(status, "neutral")}">{e(status)}</span>'
 
     def _jobs(self, req, session):
-        want = parse_qs(req.query).get("status", [""])[0]
+        query = parse_qs(req.query)
+        want = query.get("status", [""])[0]
         want = want if want in STATUSES else ""
+        words = " ".join(query.get("q", [""])[0].split())[:200]
         store = self.open_store(actor=f"portal:{session.user.id}")
         try:
             rows = []
             for c in store.list_companies():
-                for j in store.list_jobs(c.id, status=want or None):
+                for j in store.list_jobs(c.id, status=want or None, text=words or None):
                     rows.append((j.created_at, c, j))
         finally:
             store.close()
         rows.sort(key=lambda r: r[0], reverse=True)
-        tabs = "".join(f'<a href="/{f"?status={s}" if s else ""}"{" aria-current=\"page\"" if s == want else ""}>'
-                       f'{e(s.capitalize() if s else "All")}</a>' for s in ("", "held", "ready", "failed", "done", "closed"))
-        if not rows:
+        def href(status):
+            params = {k: v for k, v in (("status", status), ("q", words)) if v}
+            return e("/" + ("?" + urlencode(params, quote_via=quote) if params else ""))
+        tabs = "".join(f'<a href="{href(s)}"{" aria-current=\"page\"" if s == want else ""}>{e(s.capitalize() if s else "All")}</a>'
+                       for s in ("", "held", "ready", "failed", "done", "closed"))
+        search = (f'<form method="get" action="/" class="sd-search" role="search">'
+                  f'{f"<input type=\"hidden\" name=\"status\" value=\"{e(want)}\">" if want else ""}'
+                  f'<label class="sr-only" for="q">Search jobs</label>'
+                  f'<input id="q" class="sd-input" name="q" type="search" value="{e(words)}" maxlength="200" '
+                  f'placeholder="Search sender, subject, file name or a value read from it">'
+                  f'<button class="sd-button sd-button--quiet" type="submit">Search</button></form>')
+        n = len(rows)
+        found = (f'<p class="sd-help" role="status">{n} {"job matches" if n == 1 else "jobs match"} “{e(words)}”.</p>'
+                 if words and rows else "")
+        if not rows and words:
+            table = (f'<div class="sd-empty"><p>No jobs match “{e(words)}”.</p><p class="sd-help">Search looks at the sender, '
+                     'subject, file names and the values read from each document. Try fewer words.</p></div>')
+        elif not rows:
             table = ('<div class="sd-empty"><p>No jobs yet.</p><p class="sd-help">Email a document to your '
                      'address. It shows here once the container has collected it.</p></div>')
         else:
@@ -321,7 +338,7 @@ class Portal:
                 f'<td data-label="Status">{self._badge(j.status)}</td></tr>' for _, c, j in rows[:500])
             table = ('<div class="sd-panel sd-flush"><table class="sd-table sd-stack"><thead><tr><th>Received</th><th>Mailbox</th>'
                      f'<th>From</th><th>Subject</th><th>Status</th></tr></thead><tbody>{body}</tbody></table></div>')
-        return self._page(200, "Jobs", f'{self._collect_bar(session)}<nav class="sd-tabs" aria-label="Filter">{tabs}</nav>{table}', session)
+        return self._page(200, "Jobs", f'{self._collect_bar(session)}{search}<nav class="sd-tabs" aria-label="Filter">{tabs}</nav>{found}{table}', session)
 
     def _collect_bar(self, session):
         if self.collect is None:

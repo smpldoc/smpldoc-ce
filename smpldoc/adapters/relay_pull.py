@@ -49,6 +49,7 @@ class RelayPull:
         self.timeout, self.max_bytes, self.lease = timeout, max_bytes, lease_seconds
         self._opener = urllib.request.build_opener(_NoRedirect)
         self.collect_now_remaining = None  # what the relay said after the last collect-now
+        self.waiting = None  # emails still at the relay after the last collection, when it said
 
     def _call(self, method, path, limit=None):
         req = urllib.request.Request(self.base + path, method=method,
@@ -75,6 +76,8 @@ class RelayPull:
         try:
             parsed = json.loads(body)
             items = parsed["messages"]
+            waiting = parsed.get("waiting")  # emails still at the relay after this collection, for /metrics
+            self.waiting = waiting if isinstance(waiting, int) and not isinstance(waiting, bool) and waiting >= 0 else None
             if collect_now:
                 left = (parsed.get("collect_now") or {}).get("remaining")
                 self.collect_now_remaining = left if isinstance(left, int) and 0 <= left <= 100 else None

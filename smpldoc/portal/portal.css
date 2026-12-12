@@ -124,3 +124,7 @@ p { margin: 0 0 12px; }
 /* Collect now: one button and what happened last, above the jobs */
 .sd-collect { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 16px; }
 .sd-collect .sd-help { margin: 0; }
+/* Search on the Jobs page: one box and a button, on one line where it fits. */
+.sd-search { display: flex; gap: 8px; margin: 0 0 16px; max-width: 640px; }
+.sd-search input { flex: 1; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
