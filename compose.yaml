@@ -1,6 +1,6 @@
 # Example: run smpldoc-ce on one machine with the container locked down. Full guide: docs/SELF_HOST.md
 #   1. printf 'SMPLDOC_RELAY_URL=%s\n' https://your-relay.example.com > .env
-#   2. docker compose build
+#   2. check the image's signature (docs/SELF_HOST.md step 2), then: docker compose pull
 #   3. docker compose run --rm smpldoc link        # type the code it shows on the relay's page
 #   4. docker compose up -d
 #   5. docker compose run --rm smpldoc setup       # one-time code, then open http://localhost:8080/setup
@@ -9,8 +9,9 @@
 # SMPLDOC_PORTAL=public with an https SMPLDOC_PUBLIC_URL behind your own proxy.
 services:
   smpldoc:
-    build: .
-    image: smpldoc-ce:local
+    # The signed 0.1.0 release, by digest so it can never change under you. To build from source
+    # instead: docker build -t smpldoc-ce:local . and put image: smpldoc-ce:local here.
+    image: ghcr.io/smpldoc/smpldoc-ce:0.1.0@sha256:3150074cd7eb75804eaa9ee859d54ff4374d39a6a1820bf4b96fee23d749f397
     user: "10001:10001"
     read_only: true
     cap_drop:

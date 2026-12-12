@@ -2,7 +2,7 @@
 
 How a smpldoc release is made, what it contains, and how to check one before you run it.
 
-**Status:** the release workflow is in place. There is no release yet. The first one is `v0.1.0`.
+**Status:** the latest release is [`v0.1.0`](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.0), image digest `sha256:3150074cd7eb75804eaa9ee859d54ff4374d39a6a1820bf4b96fee23d749f397`.
 
 ## What a release is
 

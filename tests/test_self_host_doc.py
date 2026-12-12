@@ -23,6 +23,18 @@ class SelfHostGuideTest(unittest.TestCase):
         for command in commands:
             self.assertRegex(USAGE, rf"[\[|] {re.escape(command)}\b", command)
 
+    def test_the_example_runs_the_released_image_by_digest(self):
+        compose = (ROOT / "compose.yaml").read_text()
+        version = re.search(r'__version__ = "([^"]+)"', (ROOT / "smpldoc" / "__init__.py").read_text()).group(1)
+        image = re.search(r"^\s+image: (\S+)$", compose, re.M).group(1)
+        self.assertRegex(image, rf"^ghcr\.io/smpldoc/smpldoc-ce:{re.escape(version)}@sha256:[0-9a-f]{{64}}$")
+        self.assertNotRegex(compose, r"^\s+build:", "the example runs the signed image, not a local build")
+        self.assertIn(image.split("@")[1], GUIDE, "the guide names the same digest")
+
+    def test_it_shows_how_to_check_the_signature_before_running(self):
+        self.assertIn("cosign verify ghcr.io/smpldoc/smpldoc-ce@sha256:", GUIDE)
+        self.assertLess(GUIDE.index("cosign verify"), GUIDE.index("docker compose up -d"))
+
     def test_it_never_asks_anyone_to_paste_a_token(self):
         self.assertNotRegex(GUIDE, r"smpl_[A-Za-z0-9_-]{8,}")
         self.assertNotIn("SMPLDOC_RELAY_TOKEN=", GUIDE)
