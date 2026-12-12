@@ -11,6 +11,7 @@ class FakeRelay:
         # Linking (step 7): pending polls before approval, or "expired"; and a collection pace.
         self.link_pending, self.link_outcome, self.linked_address = 1, "approve", "3f9a1c7e5b2d8a40@relay.test"
         self.retry_after = None
+        self.collect_now_remaining = 5
         self.queue, self.inflight, self.seen, self.agents = [], {}, [], []
         self._n = 0
         relay = self
@@ -53,7 +54,10 @@ class FakeRelay:
                         m = relay.queue.pop(0)
                         relay.inflight[m["receipt"]] = m
                         out.append({k: m[k] for k in ("id", "receipt", "sender", "recipient", "verdict", "size")})
-                    return self._send(200, json.dumps({"messages": out}).encode())
+                    answer = {"messages": out}
+                    if parse_qs(u.query).get("collect") == ["now"]:
+                        answer["collect_now"] = {"remaining": relay.collect_now_remaining}
+                    return self._send(200, json.dumps(answer).encode())
                 if u.path.startswith("/v1/messages/") and u.path.endswith("/raw"):
                     receipt = unquote(u.path[len("/v1/messages/"):-len("/raw")])
                     m = relay.inflight.get(receipt)

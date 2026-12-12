@@ -21,6 +21,7 @@ from smpldoc.domain import bundle
 from smpldoc.domain.runner import Runner
 from smpldoc.exposure import ExposureError, check_exposure, probe_host, self_check
 from smpldoc.http_server import Heartbeat, Route, build_server, default_routes
+from smpldoc.collect import Collector
 from smpldoc.mail_source import build_mail_in, build_mail_out
 from smpldoc.portal.cli import COMMANDS as PEOPLE_COMMANDS, open_accounts, run_people
 
@@ -29,13 +30,26 @@ _clean = clean
 COUNTS = ("completed", "failed", "held", "skipped", "rejected", "deferred", "delivered", "delivery_failed")
 
 
-def run_loop(runner, beat, poll_seconds, wait, log):
-    """Run cycles until `wait(seconds)` says stop. A crash (BaseException) is never swallowed."""
+def run_loop(runner, beat, poll_seconds, wait, log, collect=None):
+    """Run cycles until `wait(seconds)` says stop. A crash (BaseException) is never swallowed.
+    `collect` (smpldoc.collect.Collector) carries "collect now" asks from the portal."""
     errors = 0
     while True:
+        now = collect.take() if collect else False
         try:
-            summary = runner.run_once()
-        except RelayBusy as busy:  # paced by the relay: healthy, just wait as told (capped)
+            summary = runner.run_once(collect_now=True) if now else runner.run_once()
+            if now:
+                collect.record(ok=True, remaining=getattr(getattr(runner, "mail", None), "collect_now_remaining", None))
+        except RelayBusy as busy:
+            if now:  # collect now is used up for the moment: say so, then carry on at the usual pace
+                beat.beat()
+                errors = 0
+                collect.record(ok=False, retry_after=busy.retry_after)
+                log({"event": "collect_now_used_up", "seconds": busy.retry_after})
+                if wait(poll_seconds):
+                    return
+                continue
+            # paced by the relay: healthy, just wait as told (capped)
             beat.beat()
             errors = 0
             seconds = min(max(busy.retry_after, 1), 3900)
@@ -45,6 +59,8 @@ def run_loop(runner, beat, poll_seconds, wait, log):
             continue
         except RelayError as exc:
             errors += 1
+            if now:
+                collect.record(ok=False)
             log({"event": "relay_error", "error": type(exc).__name__})
         except Exception as exc:  # the message may hold document text: log the class only
             errors += 1
@@ -315,11 +331,12 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
                     bundles=bundles, reader=reader,
                     mail_out=build_mail_out(config), evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes)
     accounts = portal = None
+    collect = Collector(stop) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":
         from smpldoc.portal.web import Portal
         accounts = open_accounts(config.data_dir)
         portal = Portal(accounts, lambda actor="portal": _open(config, actor=actor, env=env), mode=config.portal,
-                        public_url=config.public_url, relay=lambda: _relay_info(config), log=log)
+                        public_url=config.public_url, relay=lambda: _relay_info(config), log=log, collect=collect)
     server = build_server(config.bind, config.port, routes, portal=portal)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -336,7 +353,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
              "reader": "off" if reader is None else reader.versions() or "missing"})
         if accounts is not None and not accounts.has_admin():
             log({"event": "portal.setup_needed", "how": "run `setup` on this machine for a one-time code"})
-        run_loop(runner, beat, config.poll_seconds, stop.wait, log)
+        run_loop(runner, beat, config.poll_seconds, collect.wait if collect else stop.wait, log, collect=collect)
         log({"event": "stopped"})
         return 0
     finally:

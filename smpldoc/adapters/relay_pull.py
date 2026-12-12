@@ -21,7 +21,8 @@ class RelayAuthError(RelayError):
 
 
 class RelayBusy(RelayError):
-    """The relay paces collection (free tier: once an hour) and said when to come back."""
+    """The relay paces collection (free tier: every 10 minutes; collect now: 5, then one a minute) and said
+    when to come back."""
 
     def __init__(self, retry_after):
         super().__init__(f"the relay asks to wait {retry_after} seconds")
@@ -47,6 +48,7 @@ class RelayPull:
         self.base, self.token = base_url.rstrip("/"), token
         self.timeout, self.max_bytes, self.lease = timeout, max_bytes, lease_seconds
         self._opener = urllib.request.build_opener(_NoRedirect)
+        self.collect_now_remaining = None  # what the relay said after the last collect-now
 
     def _call(self, method, path, limit=None):
         req = urllib.request.Request(self.base + path, method=method,
@@ -67,11 +69,15 @@ class RelayPull:
             raise RelayError("relay response is larger than the allowed size")
         return body
 
-    def poll(self, limit):
+    def poll(self, limit, collect_now=False):
         limit = max(1, min(int(limit), 100))
-        body = self._call("GET", f"/v1/messages?limit={limit}&lease={self.lease}")
+        body = self._call("GET", f"/v1/messages?limit={limit}&lease={self.lease}" + ("&collect=now" if collect_now else ""))
         try:
-            items = json.loads(body)["messages"]
+            parsed = json.loads(body)
+            items = parsed["messages"]
+            if collect_now:
+                left = (parsed.get("collect_now") or {}).get("remaining")
+                self.collect_now_remaining = left if isinstance(left, int) and 0 <= left <= 100 else None
             return [Inbound(str(i["id"]), str(i["receipt"]), str(i["sender"]), str(i["recipient"]),
                             i["verdict"] if i["verdict"] in VERDICTS else "unknown", int(i["size"]))
                     for i in items]

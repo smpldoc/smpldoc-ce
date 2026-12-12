@@ -14,6 +14,7 @@ import html
 import os
 import re
 import secrets
+import time
 from dataclasses import dataclass, field
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, urlsplit
@@ -55,12 +56,13 @@ def e(value) -> str:
 
 
 class Portal:
-    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None):
+    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None):
         if mode not in ("local", "public"):
             raise ValueError("portal mode is local or public")
         self.accounts, self.open_store, self.mode = accounts, open_store, mode
         self.relay = relay or (lambda: {"source": None, "linked": False, "relay_host": ""})
         self.log = log or (lambda fields: None)
+        self.collect = collect  # smpldoc.collect.Collector when mail comes from a relay, else None
         if mode == "public":
             parts = urlsplit(public_url or "")
             if parts.scheme != "https" or not parts.hostname or parts.path not in ("", "/") or parts.query:
@@ -155,11 +157,15 @@ class Portal:
 
         # ---- signed in
         if session is None:
-            if path in ("/", "/admin", "/admin/targets", "/admin/relay") or path.startswith(("/jobs/", "/admin/")):
+            if path in ("/", "/collect", "/admin", "/admin/targets", "/admin/relay") or path.startswith(("/jobs/", "/admin/")):
                 return self._sign_in_page(401, cookies)
             return self._page(404, "Not found", "<p>There is no page here.</p>")
         if path == "/":
             return self._jobs(req, session)
+        if path == "/collect" and req.method == "POST" and self.collect is not None:
+            self.collect.ask()
+            self.log({"event": "portal.collect_now", "user": session.user.id})
+            return self._redirect("/")
         m = re.fullmatch(r"/jobs/([^/]+)/([^/]+)", path)
         if m:
             return self._job(req, session, m.group(1), m.group(2), form)
@@ -315,7 +321,26 @@ class Portal:
                 f'<td data-label="Status">{self._badge(j.status)}</td></tr>' for _, c, j in rows[:500])
             table = ('<div class="sd-panel sd-flush"><table class="sd-table sd-stack"><thead><tr><th>Received</th><th>Mailbox</th>'
                      f'<th>From</th><th>Subject</th><th>Status</th></tr></thead><tbody>{body}</tbody></table></div>')
-        return self._page(200, "Jobs", f'<nav class="sd-tabs" aria-label="Filter">{tabs}</nav>{table}', session)
+        return self._page(200, "Jobs", f'{self._collect_bar(session)}<nav class="sd-tabs" aria-label="Filter">{tabs}</nav>{table}', session)
+
+    def _collect_bar(self, session):
+        if self.collect is None:
+            return ""
+        last = self.collect.last()
+        if self.collect.pending():
+            said = "Collecting now. Reload in a few seconds to see new jobs."
+        elif last is None:
+            said = "Mail is collected every 10 minutes. Collect now gets it sooner: 5 to start, then one more each minute."
+        elif last["ok"]:
+            at = time.strftime("%H:%M:%S", time.localtime(last["at"]))
+            left = "" if last["remaining"] is None else f' {last["remaining"]} collect-now left.'
+            said = f"Collected at {at}.{left}"
+        elif last["retry_after"] is not None:
+            said = f'Collect now is used up for the moment. The next one is ready in {last["retry_after"]} seconds.'
+        else:
+            said = "The relay could not be reached. The container keeps trying on its own."
+        return (f'<form method="post" action="/collect" class="sd-collect"><input type="hidden" name="csrf" value="{e(session.csrf)}">'
+                f'<button class="sd-button" type="submit">Collect now</button><span class="sd-help" role="status">{e(said)}</span></form>')
 
     def _job(self, req, session, slug, job_id, form):
         if not SLUG.match(slug) or not JOB_ID.match(job_id):
