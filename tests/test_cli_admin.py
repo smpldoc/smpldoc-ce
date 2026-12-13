@@ -4,7 +4,6 @@ import tempfile
 import unittest
 
 from tests.contracts import journaled
-from smpldoc.domain.models import NewValue
 from smpldoc.main import main
 
 

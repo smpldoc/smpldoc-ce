@@ -8,3 +8,6 @@ __pycache__/
 artifacts/
 dist/
 secrets/
+.coverage
+htmlcov/
+.ruff_cache/

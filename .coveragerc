@@ -1,0 +1,17 @@
+# Coverage for CI (`coverage run -m unittest ...` then `coverage report`). The floor fails the build if
+# test coverage of smpldoc/ drops below it. Measured 2026-12-13: 92% of lines and branches together,
+# without Tesseract (the PDF and image reader is tested inside the image by the container job).
+# Raise the floor as tests are added; never lower it to get a change through.
+[run]
+branch = True
+source = smpldoc
+omit = smpldoc/__main__.py
+
+[report]
+fail_under = 90
+precision = 1
+show_missing = True
+skip_covered = True
+exclude_also =
+    \.\.\.$
+    if TYPE_CHECKING:

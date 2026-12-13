@@ -44,7 +44,7 @@ def parse_mail(raw: bytes) -> ParsedMail:
         filename = part.get_filename()
         try:
             data = part.get_payload(decode=True) or b""
-        except Exception:
+        except Exception:  # noqa: S112 - a part that cannot be decoded is left out, not fatal to the email
             continue
         if filename:
             parts.append(Part(safe_filename(filename), part.get_content_type(), data))

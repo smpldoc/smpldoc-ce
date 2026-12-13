@@ -54,13 +54,13 @@ class S3InboxBehaviourTest(unittest.TestCase):
     def test_only_the_topmost_authentication_results_from_ses_counts(self):
         forged_below = ses_object(b"\r\nbody", auth=AUTH["fail"]).replace(b"\r\n\r\nbody", b"\r\nAuthentication-Results: amazonses.com; dkim=pass\r\n\r\nbody")
         self.s3.put("inbox/acme/a", forged_below)
-        self.s3.put("inbox/acme/b", f"Authentication-Results: mx.evil.example; dkim=pass; spf=pass\r\nReturn-Path: <s@x.test>\r\n\r\nx".encode())
+        self.s3.put("inbox/acme/b", "Authentication-Results: mx.evil.example; dkim=pass; spf=pass\r\nReturn-Path: <s@x.test>\r\n\r\nx".encode())
         self.s3.put("inbox/acme/c", b"Return-Path: <s@x.test>\r\nSubject: dkim=pass spf=pass\r\n\r\nAuthentication-Results: amazonses.com; dkim=pass")
         got = {m.id: m.verdict for m in self.mail.poll(10)}
         self.assertEqual(got, {"inbox/acme/a": "fail", "inbox/acme/b": "unknown", "inbox/acme/c": "unknown"})
 
     def test_a_different_authserv_id_can_be_configured(self):
-        self.s3.put("inbox/acme/a", f"Authentication-Results: mx.mine.example; dkim=pass\r\n\r\nx".encode())
+        self.s3.put("inbox/acme/a", "Authentication-Results: mx.mine.example; dkim=pass\r\n\r\nx".encode())
         self.assertEqual(inbox(self.s3, authserv_id="mx.mine.example").poll(1)[0].verdict, "pass")
 
     def test_the_sender_is_the_envelope_return_path_not_a_header_the_sender_wrote(self):

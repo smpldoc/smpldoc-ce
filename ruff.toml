@@ -1,0 +1,31 @@
+# Lint rules for CI (`ruff check`). Kept to rules that find real bugs or real risks; style is left alone.
+# Ruff is a CI tool only (requirements-ci.txt), never a runtime dependency.
+target-version = "py312"
+line-length = 160
+
+[lint]
+select = [
+  "F",    # pyflakes: unused imports and names, undefined names
+  "E4", "E9",  # import placement, syntax errors
+  "B",    # bugbear: likely bugs (loop closures, mutable defaults, ...)
+  "S",    # bandit: security risks
+  "PLE",  # pylint errors
+]
+ignore = [
+  # Every SQL string is built from constants in the code; values are always bound parameters.
+  "S608",
+  # Every URL is validated before it is opened (https or an operator-set endpoint; see relay_pull.validate_url).
+  "S310",
+  # The XML read is Poppler's own output and S3's answers. Python's expat does not resolve external
+  # entities and refuses entity expansion attacks, so defusedxml would add a dependency for nothing.
+  "S314",
+  # Programs are run with a fixed argument list, never through a shell (rules_guard, local_reader).
+  "S603", "S607",
+  # Binding to all interfaces is the container's job; the operator chooses the published port.
+  "S104",
+]
+
+[lint.per-file-ignores]
+# Tests may assert, use fake passwords and temporary paths, and catch broadly to check a failure.
+"tests/**" = ["S101", "S105", "S106", "S107", "S108", "S110", "S311", "B017"]
+"scripts/**" = ["S101"]

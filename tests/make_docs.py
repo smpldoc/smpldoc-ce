@@ -34,7 +34,7 @@ def _pdf(contents, resources, shared, width, height):
     objs = {1: b"<< /Type /Catalog /Pages 2 0 R >>",
             2: b"<< /Type /Pages /Kids [" + b" ".join(b"%d 0 R" % (4 + 2 * i) for i in range(n)) + b"] /Count %d >>" % n,
             3: shared[0]}
-    for i, (content, res) in enumerate(zip(contents, resources)):
+    for i, (content, res) in enumerate(zip(contents, resources, strict=True)):
         objs[4 + 2 * i] = (b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources " % (width, height) + res +
                            b" /Contents %d 0 R >>" % (5 + 2 * i))
         objs[5 + 2 * i] = b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream"

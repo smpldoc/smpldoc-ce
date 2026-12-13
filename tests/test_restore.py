@@ -7,8 +7,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from smpldoc.adapters.fs_journal import FileJournal
-from smpldoc.adapters.memory import MemoryJournal
 from smpldoc.adapters.sqlite_store import SqliteStore
 from smpldoc.domain.journal import verify
 from smpldoc.domain.journaled_store import JournaledStore, replay_into

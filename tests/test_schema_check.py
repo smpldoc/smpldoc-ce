@@ -66,7 +66,7 @@ class SchemaCheckTest(unittest.TestCase):
             schema = json.loads(path.read_text(encoding="utf-8"))
             check({}, schema, lenient=True)  # raises SchemaError on anything unsupported
 
-            def walk(node):
+            def walk(node, path=path):
                 if isinstance(node, dict):
                     for key, value in node.items():
                         if key in ("properties", "$defs"):
