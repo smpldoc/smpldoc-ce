@@ -111,6 +111,29 @@ class DockerfileTests(unittest.TestCase):
         self.assertEqual(cr.check_dockerfile("FROM scratch\n", "Dockerfile"), [])
 
 
+class RequirementsTests(unittest.TestCase):
+    HASH = "--hash=sha256:" + "a" * 64
+
+    def test_exact_version_with_hash_passes(self):
+        text = f"# CI tools\ncoverage==7.10.7 \\\n    {self.HASH} \\\n    {self.HASH}\n"
+        self.assertEqual(cr.check_requirements(text, "requirements-ci.txt"), [])
+
+    def test_missing_hash_fails(self):
+        errors = cr.check_requirements("coverage==7.10.7\n", "requirements-ci.txt")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("coverage", errors[0])
+
+    def test_loose_version_fails(self):
+        self.assertEqual(len(cr.check_requirements(f"coverage>=7 {self.HASH}\n", "r.txt")), 1)
+        self.assertEqual(len(cr.check_requirements(f"coverage {self.HASH}\n", "r.txt")), 1)
+
+    def test_pip_install_in_a_workflow_needs_require_hashes(self):
+        bad = workflow("      - run: pip install coverage\n")
+        good = workflow("      - run: python -m pip install --require-hashes --no-deps -r requirements-ci.txt\n")
+        self.assertEqual(len(cr.check_pip_installs(bad, "w.yml")), 1)
+        self.assertEqual(cr.check_pip_installs(good, "w.yml"), [])
+
+
 class RequiredFileTests(unittest.TestCase):
     def test_missing_files_are_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -118,6 +141,29 @@ class RequiredFileTests(unittest.TestCase):
             self.assertTrue(any("LICENSE" in e for e in errors))
             self.assertTrue(any("SECURITY.md" in e for e in errors))
             self.assertTrue(any("CODEOWNERS" in e for e in errors))
+
+
+class QualityGateTests(unittest.TestCase):
+    """CI keeps its lint and coverage gates (2026-12-13)."""
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def test_ci_lints_and_enforces_coverage(self):
+        deploy = (self.ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        self.assertIn("--require-hashes --no-deps -r requirements-ci.txt", deploy)
+        self.assertIn("ruff check", deploy)
+        self.assertIn("coverage run -m unittest discover -s tests", deploy)
+        self.assertRegex(deploy, r"\n\s+python -m coverage report\n")
+
+    def test_coverage_floor_is_set(self):
+        import re
+        rc = (self.ROOT / ".coveragerc").read_text(encoding="utf-8")
+        floor = re.search(r"^fail_under = (\d+)", rc, re.MULTILINE)
+        self.assertIsNotNone(floor)
+        self.assertGreaterEqual(int(floor.group(1)), 90)
+
+    def test_ci_tools_stay_out_of_the_image(self):
+        dockerfile = (self.ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertNotIn("requirements-ci", dockerfile)
 
 
 class RepositoryTests(unittest.TestCase):

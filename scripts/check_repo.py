@@ -37,7 +37,10 @@ NOTES = {
     "private chat or session link": re.compile(r"claude\.ai/(?:code/session|chat)|chatgpt\.com/(?:c|share)/"),
     "tool session trailer": re.compile(r"^Claude-Session:", re.MULTILINE),
 }
-SKIP_DIRS = {".git", "node_modules", "__pycache__", "dist", ".data"}
+SKIP_DIRS = {".git", "node_modules", "__pycache__", "dist", ".data", "htmlcov"}
+# CI tools are installed from a requirements file with exact versions and hashes, never by name alone.
+EXACT_REQUIREMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9.+!-]+$")
+PIP_INSTALL = re.compile(r"\bpip3?\s+install\b[^\n]*")
 
 
 def check_pins(text: str, filename: str) -> list[str]:
@@ -87,6 +90,25 @@ def check_notes(text: str, filename: str) -> list[str]:
     return [f"{filename}: has a {label}" for label, shape in NOTES.items() if shape.search(text)]
 
 
+def check_requirements(text: str, filename: str) -> list[str]:
+    errors = []
+    for line in text.replace("\\\n", " ").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line or line.startswith("-"):
+            continue
+        name, *options = line.split()
+        if not EXACT_REQUIREMENT.match(name):
+            errors.append(f"{filename}: {name} is not pinned to an exact version (name==version)")
+        if not any(o.startswith("--hash=sha256:") for o in options):
+            errors.append(f"{filename}: {name} has no --hash; install with --require-hashes")
+    return errors
+
+
+def check_pip_installs(text: str, filename: str) -> list[str]:
+    return [f"{filename}: `{m.group(0).strip()}` installs without --require-hashes"
+            for m in PIP_INSTALL.finditer(text) if "--require-hashes" not in m.group(0)]
+
+
 def check_dockerfile(text: str, filename: str) -> list[str]:
     errors, stages = [], set()
     for image, stage in FROM.findall(text):
@@ -116,8 +138,10 @@ def run(root: Path) -> list[str]:
             continue  # binary files cannot hold the text shapes we look for
         errors += check_leaks(text, name) + check_emails(text, name) + check_notes(text, name)
         if path.parent == root / ".github" / "workflows" and path.suffix in {".yml", ".yaml"}:
-            for check in (check_pins, check_permissions, check_triggers, check_pipe_to_shell):
+            for check in (check_pins, check_permissions, check_triggers, check_pipe_to_shell, check_pip_installs):
                 errors += check(text, name)
+        if path.name.startswith("requirements") and path.suffix == ".txt":
+            errors += check_requirements(text, name)
         if path.name == "Dockerfile" or path.name.startswith("Dockerfile."):
             errors += check_dockerfile(text, name)
     return errors

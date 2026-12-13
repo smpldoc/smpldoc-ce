@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from smpldoc.config import Config, ConfigError, load
+from smpldoc.config import ConfigError, load
 
 BASE = {"SMPLDOC_RELAY_URL": "https://relay.example.com", "SMPLDOC_RELAY_TOKEN": "s3cret-token"}
 

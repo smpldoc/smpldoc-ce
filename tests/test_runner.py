@@ -7,7 +7,7 @@ from smpldoc.adapters.memory import MemoryBlob, MemoryBundleStore, MemoryMailIn,
 from smpldoc.adapters.plain_text import PlainTextExtractor
 from tests.contracts import journaled
 from smpldoc.domain import bundle
-from smpldoc.domain.errors import ExtractError, SendError
+from smpldoc.domain.errors import ExtractError
 from smpldoc.domain.models import Condition
 from smpldoc.domain.intake import safe_filename, slug_from_recipient
 from smpldoc.domain.runner import Runner

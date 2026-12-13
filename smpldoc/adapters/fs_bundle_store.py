@@ -8,7 +8,6 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Mapping
 
 from smpldoc.adapters.fs_bundle import BundleReadError, read_bundle_dir
 from smpldoc.domain.bundle import COMPANY, BUNDLE_ID, check_store_names

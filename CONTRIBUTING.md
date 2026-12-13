@@ -25,6 +25,18 @@ python -B -m unittest discover -s tests -t .
 python scripts/check_repo.py
 ```
 
+CI also lints and measures coverage, with tools pinned by hash in `requirements-ci.txt` (never a
+runtime dependency). To run the same locally:
+
+```bash
+python -m pip install --require-hashes --no-deps -r requirements-ci.txt
+ruff check .
+python -B -m coverage run -m unittest discover -s tests -t . && python -m coverage report
+```
+
+`ruff.toml` lists the lint rules and why each ignored one is safe here. `.coveragerc` holds the coverage
+floor: raise it as tests are added, never lower it to get a change through.
+
 ## Rules this project holds itself to
 
 - Tests first. Add a failing test, then the change.

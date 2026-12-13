@@ -77,5 +77,5 @@ class SmtpMailOut:
             if server is not None:
                 try:
                     server.quit()
-                except Exception:
+                except Exception:  # noqa: S110 - closing is best effort; the send already succeeded or failed
                     pass

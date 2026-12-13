@@ -289,7 +289,7 @@ class SqliteStore:
             if self.db.execute("SELECT COUNT(*) FROM rule WHERE company_id = ?", (company_id,)).fetchone()[0] >= MAX_RULES:
                 raise ValueError(f"a company can have at most {MAX_RULES} rules")
             r = Rule(self._new_id(), company_id, name, action, target, enabled, tuple(Condition(c.field, c.pattern) for c in conditions), self._stamp())
-            self.db.execute(f"INSERT INTO rule (id, company_id, name, action, target, enabled, conditions, created_at) VALUES (?,?,?,?,?,?,?,?)",
+            self.db.execute("INSERT INTO rule (id, company_id, name, action, target, enabled, conditions, created_at) VALUES (?,?,?,?,?,?,?,?)",
                             (r.id, company_id, name, action, target, int(enabled), json.dumps([[c.field, c.pattern] for c in r.conditions]), r.created_at))
             return r
 

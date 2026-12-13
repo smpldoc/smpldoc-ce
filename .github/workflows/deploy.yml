@@ -29,10 +29,19 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      # Lint and coverage tools for CI only, exact versions with hashes (requirements-ci.txt).
+      - name: Install the CI tools
+        run: python -m pip install --require-hashes --no-deps -r requirements-ci.txt
       - name: Check tests
         run: python -B -m unittest discover -s scripts
-      - name: Core tests
-        run: python -B -m unittest discover -s tests -t .
+      - name: Lint (likely bugs and security risks, ruff.toml)
+        run: ruff check --output-format=github .
+      # Fails if coverage of smpldoc/ drops below the floor in .coveragerc.
+      - name: Core tests with a coverage floor
+        run: |
+          python -B -m coverage run -m unittest discover -s tests -t .
+          python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
+          python -m coverage report
       - name: Repository rules (pins, permissions, secrets)
         run: python scripts/check_repo.py
 

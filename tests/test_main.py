@@ -122,7 +122,6 @@ class CliTest(unittest.TestCase):
 
     def test_public_bind_with_a_protected_route_refuses_to_start(self):
         env = {**self.env, "SMPLDOC_RELAY_URL": "http://127.0.0.1:9", "SMPLDOC_RELAY_TOKEN": "t", "SMPLDOC_BIND": "0.0.0.0"}
-        from smpldoc.exposure import ExposureError
         from smpldoc.http_server import Route
         out, err = io.StringIO(), io.StringIO()
         code = main(["run"], env, out=out, err=err, extra_routes=[Route("/jobs", lambda r: (200, {}), public=False)])

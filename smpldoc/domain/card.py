@@ -222,7 +222,7 @@ def parse_date(value: str) -> Optional[str]:
     for rx, order in ((_ISO, "ymd"), (_DOTTED, "dmy")):
         m = rx.match(v)
         if m:
-            parts = dict(zip(order, (int(x) for x in m.groups())))
+            parts = dict(zip(order, (int(x) for x in m.groups()), strict=True))
             return _iso(parts["y"], parts["m"], parts["d"])
     m = _NUMERIC.match(v)
     if m:

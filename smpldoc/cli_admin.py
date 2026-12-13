@@ -2,9 +2,7 @@
 that came from mail or from a rule is cleaned of terminal control characters."""
 import re
 
-from smpldoc.domain.deliver import valid_address, valid_name
 from smpldoc.domain.errors import RuleError
-from smpldoc.domain.models import Condition
 from smpldoc.domain.rules import ACTIONS, validate_rule
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
 

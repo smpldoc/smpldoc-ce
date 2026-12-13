@@ -5,9 +5,8 @@ import hashlib
 import re
 import threading
 from datetime import datetime, timezone
-from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import unquote, urlparse
 from xml.sax.saxutils import escape
 
 from smpldoc.adapters.sigv4 import sign
