@@ -167,6 +167,35 @@ class Retries(RunnerCase):
         for e in self.store.list_events(self.acme.id, job.id):
             self.assertNotIn("secret", e.detail)
 
+    def test_retries_and_failures_are_logged_with_a_code_and_the_job_as_trace(self):
+        self.deliver()
+        logs = []
+        self.runner(Flaky(99), log=logs.append).run_once()
+        job = self.only_job()
+        problems = [l for l in logs if l.get("level") in ("warn", "error")]
+        self.assertEqual([(l["event"], l["level"], l["code"]) for l in problems],
+                         [("step.retry", "warn", "SD-READ-101"), ("step.retry", "warn", "SD-READ-101"),
+                          ("step.failed", "error", "SD-READ-102")])
+        for l in problems:
+            self.assertEqual((l["lane"], l["component"], l["trace"], l["company"], l["step"]),
+                             ("engine", "engine.extract", job.id, self.acme.id, "extract"))
+            self.assertEqual(l["error"], "ExtractError")
+        self.assertEqual([l["span"] for l in problems], ["extract#1", "extract#2", "extract#3"])
+        self.assertNotIn("secret", repr(logs))
+
+    def test_a_step_that_works_is_logged_at_debug_with_its_duration(self):
+        self.deliver()
+        logs = []
+        self.runner(log=logs.append).run_once()
+        ok = [l for l in logs if l["event"] == "step.ok"]
+        self.assertEqual([l["step"] for l in ok], ["extract", "finish"])  # no rules: nothing to evaluate
+        self.assertTrue(all(l["level"] == "debug" and isinstance(l["ms"], int) and l["trace"] for l in ok))
+
+    def test_without_a_log_the_runner_still_runs(self):
+        self.deliver()
+        self.runner(Flaky(2)).run_once()
+        self.assertEqual(self.only_job().status, "ready")
+
     def test_a_failing_fetch_is_nacked_for_redelivery(self):
         self.deliver()
         real, calls = self.mail.fetch, []

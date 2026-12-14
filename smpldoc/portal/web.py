@@ -79,7 +79,8 @@ class Portal:
         try:
             resp = self._handle(req)
         except Exception as exc:  # never show a traceback to a browser
-            self.log({"event": "portal.error", "error": type(exc).__name__})
+            self.log({"lane": "ui", "component": "ui.portal", "event": "portal.error", "level": "error", "code": "SD-UI-201",
+                      "error": type(exc).__name__})
             resp = self._page(500, "Something went wrong", '<p>The portal hit an error. The log has its name. Try again.</p>')
         resp.headers += [("Content-Security-Policy", CSP), ("X-Frame-Options", "DENY"),
                          ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"),
@@ -164,7 +165,7 @@ class Portal:
             return self._jobs(req, session)
         if path == "/collect" and req.method == "POST" and self.collect is not None:
             self.collect.ask()
-            self.log({"event": "portal.collect_now", "user": session.user.id})
+            self.log({"lane": "ui", "component": "ui.jobs", "event": "portal.collect_now", "user": session.user.id})
             return self._redirect("/")
         m = re.fullmatch(r"/jobs/([^/]+)/([^/]+)", path)
         if m:
@@ -238,9 +239,9 @@ class Portal:
         try:
             token, user = self.accounts.sign_in(form.get("email", ""), form.get("password", ""))
         except AccountError as err:
-            self.log({"event": "portal.sign_in", "ok": False})
+            self.log({"lane": "ui", "component": "ui.auth", "event": "portal.sign_in", "ok": False, "level": "warn", "code": "SD-UI-101"})
             return self._sign_in_page(400, cookies, str(err), form.get("email", ""))
-        self.log({"event": "portal.sign_in", "ok": True, "user": user.id})
+        self.log({"lane": "ui", "component": "ui.auth", "event": "portal.sign_in", "ok": True, "user": user.id})
         return self._redirect("/", self._cookie(self.session_cookie, token, SESSION_SECONDS))
 
     def _setup(self, req, form, cookies):
@@ -255,7 +256,7 @@ class Portal:
                     self.accounts.finish_setup(form.get("code", ""), form.get("email", ""), form.get("name", ""),
                                                form.get("password", ""))
                     token, user = self.accounts.sign_in(form.get("email", ""), form.get("password", ""))
-                    self.log({"event": "portal.setup", "user": user.id})
+                    self.log({"lane": "ui", "component": "ui.auth", "event": "portal.setup", "user": user.id})
                     return self._redirect("/admin", self._cookie(self.session_cookie, token, SESSION_SECONDS))
                 except AccountError as err:
                     error = str(err)
@@ -372,7 +373,8 @@ class Portal:
             if req.method == "POST":
                 error = self._move(store, company, job, form.get("action", ""), form.get("target", ""))
                 if not error:
-                    self.log({"event": "portal.job_action", "user": session.user.id, "action": form.get("action")})
+                    self.log({"lane": "ui", "component": "ui.jobs", "event": "portal.job_action", "user": session.user.id,
+                              "action": form.get("action"), "trace": job.id, "company": company.id})
                     return self._redirect(f"/jobs/{slug}/{job_id}")
             docs = store.list_documents(company.id, job.id)
             values = store.list_field_values(company.id, job.id)
@@ -480,7 +482,7 @@ class Portal:
         try:
             if path == "/admin/people":
                 code = self.accounts.invite(email, form.get("name", ""), form.get("role", ""))
-                self.log({"event": "portal.invite", "by": session.user.id})
+                self.log({"lane": "ui", "component": "ui.people", "event": "portal.invite", "by": session.user.id})
                 return self._people(session, self._code_notice(email, code))
             if path == "/admin/people/code":
                 return self._people(session, self._code_notice(email, self.accounts.reset_code(email)))
@@ -494,7 +496,8 @@ class Portal:
                 return self._page(404, "Not found", "<p>There is no page here.</p>", session)
         except AccountError as err:
             return self._people(session, self._notice(str(err)), 400)
-        self.log({"event": "portal.people", "by": session.user.id, "change": path.rsplit("/", 1)[1]})
+        self.log({"lane": "ui", "component": "ui.people", "event": "portal.people", "by": session.user.id,
+                  "change": path.rsplit("/", 1)[1]})
         return self._redirect("/admin")
 
     def _targets(self, req, session, form, delete=False):

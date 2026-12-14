@@ -17,8 +17,17 @@ All notable changes to this project are documented here. The format follows
   mailboxes, jobs) and the next step. Made for a person or an AI assistant helping with setup
   (`docs/AI_SETUP.md`). It never prints a secret.
 
+- **Log lanes and error codes.** Every log line names its lane (`engine`, `ui` or `lifecycle`) and the
+  part that wrote it, so an engine fault and a portal fault never look alike. Every warning and error
+  carries a code such as `SD-SEND-102`, explained in `docs/ERRORS.md`. Lines about a job carry its id
+  as `trace`, and each step's retries and failures are logged with their attempt and duration.
+  `SMPLDOC_LOG=debug` adds a line per step that worked. Lines never hold mail content, and a test
+  reads every log call in the source to keep it that way. Guide: `docs/LOGGING.md`.
+
 ### Changed
 
+- Log lines carry `lane`, `component` and `version`, and their time is to the millisecond. Event names
+  are unchanged.
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.1 image by its digest.
 - The example compose files give the container 60 seconds to stop (`stop_grace_period`), so an upgrade
   lets a long reading step finish before the new version starts.

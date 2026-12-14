@@ -64,6 +64,8 @@ class LoopTest(unittest.TestCase):
         beat, logs, waited = self.loop(R(), waits_before_stop=5)
         self.assertEqual(waited, [60, 120, 240, 240, 240])
         self.assertTrue(all(l["event"] == "relay_error" for l in logs))
+        self.assertTrue(all((l["lane"], l["component"], l["level"], l["code"]) == ("engine", "engine.mail_in", "warn", "SD-MAIL-101")
+                            for l in logs))
         self.assertNotIn("secret", json.dumps(logs))
 
     def test_unexpected_errors_are_logged_by_class_only_and_do_not_stop_the_loop(self):
@@ -72,7 +74,16 @@ class LoopTest(unittest.TestCase):
                 raise ValueError("document text")
         _, logs, waited = self.loop(R())
         self.assertEqual(len(waited), 3)
-        self.assertEqual(logs[0], {"event": "cycle_error", "error": "ValueError"})
+        self.assertEqual(logs[0], {"lane": "engine", "component": "engine.runner", "event": "cycle_error", "level": "error",
+                                   "code": "SD-RUN-101", "error": "ValueError"})
+
+    def test_a_revoked_relay_key_has_its_own_code(self):
+        from smpldoc.adapters.relay_pull import RelayAuthError
+        class R:
+            def run_once(self):
+                raise RelayAuthError("401")
+        _, logs, _ = self.loop(R())
+        self.assertEqual((logs[0]["code"], logs[0]["level"]), ("SD-MAIL-102", "error"))
 
     def test_a_crash_is_not_swallowed(self):
         class Crash(BaseException):

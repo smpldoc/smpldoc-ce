@@ -78,6 +78,7 @@ Run `check-config` first: it says what is wrong without starting anything.
 |---|---|
 | `status` says not linked | Run `link` again; the person approves the new code. Linking again replaces the old container |
 | No jobs appear | `docker compose logs smpldoc`: look for `relay_waiting` (paced, normal), `relay_error` or `cycle_error` |
+| A log line has a `code` like `SD-SEND-102` | Look it up in [ERRORS.md](ERRORS.md): it says what happened and what to do. Lines hold no mail content, so the person can paste them into a bug report |
 | PDFs are skipped | `status` shows `reader`; the released image includes the programs, so this means a custom build |
 | Locked out of the portal | `user-reset EMAIL` on the machine prints a new code |
 | Mail waits at the relay | The free plan collects every 10 minutes; **Collect now** gets it sooner: 5 to start, then one a minute |

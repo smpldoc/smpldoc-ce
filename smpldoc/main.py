@@ -8,19 +8,21 @@ import sys
 import threading
 from datetime import datetime, timezone
 
+from smpldoc import __version__
 from smpldoc.adapters.fs_blob import FileBlob
 from smpldoc.adapters.fs_bundle_store import FileBundleStore
 from smpldoc.adapters.fs_bundle import BundleReadError, read_bundle_dir
 from smpldoc.adapters.plain_text import PlainTextExtractor
 from smpldoc.adapters.rules_guard import GuardedEvaluator
 from smpldoc.cli_admin import COMMANDS as ADMIN_COMMANDS, clean, run_admin
-from smpldoc.adapters.relay_pull import RelayBusy, RelayError
+from smpldoc.adapters.relay_pull import RelayAuthError, RelayBusy, RelayError
 from smpldoc.adapters.sqlite_store import SqliteStore
 from smpldoc.config import ConfigError, load
 from smpldoc.domain import bundle
 from smpldoc.domain.runner import Runner
 from smpldoc.exposure import ExposureError, check_exposure, probe_host, self_check
 from smpldoc.http_server import Heartbeat, Route, build_server, default_routes
+from smpldoc.logs import Log
 from smpldoc.collect import Collector
 from smpldoc.mail_source import build_mail_in, build_mail_out
 from smpldoc.portal.cli import COMMANDS as PEOPLE_COMMANDS, open_accounts, run_people
@@ -53,7 +55,7 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None):
                 beat.beat()
                 errors = 0
                 collect.record(ok=False, retry_after=busy.retry_after)
-                log({"event": "collect_now_used_up", "seconds": busy.retry_after})
+                log({"lane": "engine", "component": "engine.mail_in", "event": "collect_now_used_up", "seconds": busy.retry_after})
                 metrics.paced(busy.retry_after)
                 if wait(poll_seconds):
                     return
@@ -62,7 +64,7 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None):
             beat.beat()
             errors = 0
             seconds = min(max(busy.retry_after, 1), 3900)
-            log({"event": "relay_waiting", "seconds": seconds})
+            log({"lane": "engine", "component": "engine.mail_in", "event": "relay_waiting", "seconds": seconds})
             metrics.paced(seconds)
             if wait(seconds):
                 return
@@ -72,16 +74,22 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None):
             if now:
                 collect.record(ok=False)
             metrics.failed()
-            log({"event": "relay_error", "error": type(exc).__name__})
+            if isinstance(exc, RelayAuthError):
+                log({"lane": "engine", "component": "engine.mail_in", "event": "relay_error", "level": "error",
+                     "code": "SD-MAIL-102", "error": type(exc).__name__})
+            else:
+                log({"lane": "engine", "component": "engine.mail_in", "event": "relay_error", "level": "warn",
+                     "code": "SD-MAIL-101", "error": type(exc).__name__})
         except Exception as exc:  # the message may hold document text: log the class only
             errors += 1
             metrics.failed()
-            log({"event": "cycle_error", "error": type(exc).__name__})
+            log({"lane": "engine", "component": "engine.runner", "event": "cycle_error", "level": "error",
+                 "code": "SD-RUN-101", "error": type(exc).__name__})
         else:
             errors = 0
             beat.beat()
             metrics.collected(summary)
-            log({"event": "cycle", **{k: getattr(summary, k, 0) for k in COUNTS}})
+            log({"lane": "engine", "component": "engine.runner", "event": "cycle", **{k: getattr(summary, k, 0) for k in COUNTS}})
         if wait(poll_seconds * min(2 ** errors, 8) if errors else poll_seconds):
             return
 
@@ -264,9 +272,10 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
     stop = stop or threading.Event()
     command, args = (argv[0], argv[1:]) if argv else ("run", [])
 
-    def log(fields):
-        err.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), **fields}) + "\n")
+    def write(line):
+        err.write(line)
         err.flush()
+    log = Log(write, version=__version__)  # docs/LOGGING.md; the level follows SMPLDOC_LOG once settings are read
 
     if command == "bundle-validate":
         return _bundle_validate(args, out, err)
@@ -361,11 +370,11 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         print(f"config error: {e}", file=err)
         return 2
 
+    log = Log(write, version=__version__, level=config.log_level)
     beat = Heartbeat()
     routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + list(extra_routes)
     mail_in, metrics = build_mail_in(config, env), None
     if config.metrics:  # opt-in: numbers and times only (smpldoc/metrics.py)
-        from smpldoc import __version__
         from smpldoc.metrics import Metrics, metrics_route
         metrics = Metrics(version=__version__, waiting=lambda: getattr(mail_in, "waiting", None))
         routes.append(metrics_route(metrics))
@@ -396,7 +405,8 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
     runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
-                    mail_out=build_mail_out(config), evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes)
+                    mail_out=build_mail_out(config), evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
+                    log=log)
     accounts = portal = None
     collect = Collector(stop) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":
@@ -416,12 +426,13 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             for sig in (signal.SIGTERM, signal.SIGINT):
                 signal.signal(sig, lambda *_: stop.set())
         # Which programs read PDFs and images: their versions, "missing" (files are then skipped), or "off".
-        log({"event": "started", "bind": config.bind, "port": config.port, "portal": config.portal,
+        log({"lane": "lifecycle", "component": "lifecycle.container", "event": "started", "bind": config.bind, "port": config.port, "portal": config.portal,
              "reader": "off" if reader is None else reader.versions() or "missing"})
         if accounts is not None and not accounts.has_admin():
-            log({"event": "portal.setup_needed", "how": "run `setup` on this machine for a one-time code"})
+            log({"lane": "lifecycle", "component": "lifecycle.portal", "event": "portal.setup_needed",
+                 "how": "run `setup` on this machine for a one-time code"})
         run_loop(runner, beat, config.poll_seconds, collect.wait if collect else stop.wait, log, collect=collect, metrics=metrics)
-        log({"event": "stopped"})
+        log({"lane": "lifecycle", "component": "lifecycle.container", "event": "stopped"})
         return 0
     finally:
         server.shutdown()

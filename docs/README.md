@@ -12,6 +12,8 @@ finished that part is.
 | [CONFIG.md](CONFIG.md) | Every setting, its default and what it means |
 | [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and the commands that manage them |
 | [UPGRADES.md](UPGRADES.md) | Move to a new release and back: check it, switch, roll back, and what is being built to make it safer |
+| [LOGGING.md](LOGGING.md) | The log: engine, ui and lifecycle lanes, one trace per job, and what a line never holds |
+| [ERRORS.md](ERRORS.md) | Every error code in the log: what happened and what to do |
 | [MONITORING.md](MONITORING.md) | Watch it from Prometheus or Grafana: when mail was last collected, and alerts when it stops |
 | [AI_SETUP.md](AI_SETUP.md) | For an AI assistant helping someone set it up: the steps, the commands and the safety rules |
 

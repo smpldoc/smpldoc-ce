@@ -32,16 +32,24 @@ class RunSummary:
     delivery_failed: int = 0
 
 
+# Each step's codes (domain/codes.py): (retried, failed on every attempt). docs/ERRORS.md explains them.
+STEP_CODES = {"extract": ("SD-READ-101", "SD-READ-102"), "bundle": ("SD-STORE-101", "SD-STORE-102"),
+              "finish": ("SD-STORE-103", "SD-STORE-104"), "rules": ("SD-RULE-101", "SD-RULE-102"),
+              "deliver": ("SD-SEND-101", "SD-SEND-102")}
+
+
 class Runner:
     def __init__(self, mail_in, store, blob, extractor, *, bundles=None, reader=None, mail_out=None, evaluate=None,
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
-                 max_forward_files=32):
+                 max_forward_files=32, log=None, clock=time.monotonic):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
         self.mail_out, self.evaluate = mail_out, evaluate or rules_mod.evaluate
         self.sleep, self.max_attempts, self.base_delay, self.batch = sleep, max_attempts, base_delay, batch
         self.max_forward_bytes, self.max_forward_files = max_forward_bytes, max_forward_files
+        # log: takes one dict per line (smpldoc/logs.py, docs/LOGGING.md). The job id is the trace.
+        self.log, self.clock = log or (lambda fields: None), clock
 
     def run_once(self, collect_now: bool = False) -> RunSummary:
         summary = RunSummary()
@@ -176,6 +184,9 @@ class Runner:
     # ---- deliver --------------------------------------------------------------------------
     def _deliver(self, job, summary: RunSummary) -> None:
         def fail(name):
+            self.log({"lane": "engine", "component": "engine.deliver", "event": "step.failed", "level": "error",
+                      "code": "SD-SEND-103", "trace": job.id, "company": job.company_id, "step": "deliver",
+                      "span": "deliver#1", "error": name})
             self.store.add_event(job.company_id, job.id, "deliver", "failed", 1, name)
             self.store.settle_delivery(job.company_id, job.id, False, name)
             summary.delivery_failed += 1
@@ -212,16 +223,26 @@ class Runner:
 
     # ---- retries --------------------------------------------------------------------------
     def _retry(self, job, step, action, detail=lambda result: ""):
+        retry_code, failed_code = STEP_CODES[step]
+        where = {"trace": job.id, "company": job.company_id, "step": step}
         for attempt in range(1, self.max_attempts + 1):
+            started = self.clock()
             try:
                 result = action()
             except Exception as exc:  # a crash (BaseException) is deliberately not caught
                 name = type(exc).__name__  # the message may hold document text: never store it
+                ms = int((self.clock() - started) * 1000)
                 if attempt == self.max_attempts or getattr(exc, "permanent", False):
+                    self.log({"lane": "engine", "component": f"engine.{step}", **where, "event": "step.failed", "level": "error", "code": failed_code,
+                              "span": f"{step}#{attempt}", "attempt": attempt, "ms": ms, "error": name})
                     self.store.add_event(job.company_id, job.id, step, "failed", attempt, name)
                     raise StepFailed(name) from None
+                self.log({"lane": "engine", "component": f"engine.{step}", **where, "event": "step.retry", "level": "warn", "code": retry_code,
+                          "span": f"{step}#{attempt}", "attempt": attempt, "ms": ms, "error": name})
                 self.store.add_event(job.company_id, job.id, step, "retry", attempt, name)
                 self.sleep(self.base_delay * 2 ** (attempt - 1))
             else:
+                self.log({"lane": "engine", "component": f"engine.{step}", **where, "event": "step.ok", "level": "debug", "span": f"{step}#{attempt}", "attempt": attempt,
+                          "ms": int((self.clock() - started) * 1000)})
                 self.store.add_event(job.company_id, job.id, step, "ok", attempt, detail(result))
                 return result

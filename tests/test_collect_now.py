@@ -107,7 +107,7 @@ class LoopTest(unittest.TestCase):
         c.ask()
         run_loop(Runner(), Heartbeat(), 30, lambda s: True, logs.append, collect=c)
         self.assertEqual(c.last(), {"ok": False, "remaining": None, "retry_after": 55, "at": c.last()["at"]})
-        self.assertEqual(logs[0], {"event": "collect_now_used_up", "seconds": 55})
+        self.assertEqual(logs[0], {"lane": "engine", "component": "engine.mail_in", "event": "collect_now_used_up", "seconds": 55})
 
 
 class RunnerTest(unittest.TestCase):

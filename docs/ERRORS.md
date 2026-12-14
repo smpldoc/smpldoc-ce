@@ -1,0 +1,128 @@
+# Error codes
+
+Every warning and error in the container's log carries a code like `SD-MAIL-101`. Look it up here:
+each says what happened and what to do. The list in the code is `smpldoc/domain/codes.py`, and a test
+keeps this page and that list the same. How log lines are written: [LOGGING.md](LOGGING.md).
+
+- A code names a kind of problem, not one occurrence. Find every occurrence with the code, and every
+  line about one job with its `trace` (the job id).
+- A code is never reused. One that is no longer raised stays here, marked retired.
+- `warn` means it will be tried again, or it is expected now and then. `error` means it gave up, and
+  says what it did instead: nothing is ever silently dropped.
+- Reporting a problem: copy the log lines with the code, the `version` and the `error` name. They hold
+  no mail content, so they are safe to paste into an issue.
+
+```bash
+docker compose logs smpldoc | grep '"level": "error"'
+docker compose logs smpldoc | grep 'SD-SEND-102'
+```
+
+## Collecting mail (`MAIL`)
+
+### SD-MAIL-101
+
+**warn.** Collecting mail failed: the relay or the inbox bucket could not be reached, or answered with an error.
+
+Nothing is lost: mail waits at its source and the container tries again more slowly. If it repeats, check outbound HTTPS and SMPLDOC_RELAY_URL (or the bucket settings), then run status.
+
+### SD-MAIL-102
+
+**error.** The relay refused this container's key.
+
+The link was replaced or removed. Run link again and type the new code on the relay's page.
+
+## The collection cycle (`RUN`)
+
+### SD-RUN-101
+
+**error.** A collection cycle stopped on an unexpected error.
+
+The container carries on, more slowly. Run journal-verify and status. If it repeats, report it with the error name and the version.
+
+## Reading documents (`READ`)
+
+### SD-READ-101
+
+**warn.** Reading a document failed. It will be tried again.
+
+Nothing to do unless SD-READ-102 follows for the same trace.
+
+### SD-READ-102
+
+**error.** Reading a document failed on every attempt. The job is marked failed.
+
+Open the job. A damaged or password-protected file cannot be read. Otherwise reprocess it (job-action COMPANY JOB reprocess).
+
+## Bundles and saved results (`STORE`)
+
+### SD-STORE-101
+
+**warn.** Writing a document's bundle failed. It will be tried again.
+
+Nothing to do unless SD-STORE-102 follows for the same trace.
+
+### SD-STORE-102
+
+**error.** Writing a document's bundle failed on every attempt. The job is marked failed.
+
+Check the storage: free disk space, or the bucket's permissions. Then reprocess the job.
+
+### SD-STORE-103
+
+**warn.** Saving a job's result failed. It will be tried again.
+
+Nothing to do unless SD-STORE-104 follows for the same trace.
+
+### SD-STORE-104
+
+**error.** Saving a job's result failed on every attempt. The job is marked failed.
+
+Check free disk space and the storage, run journal-verify, then reprocess the job.
+
+## Routing rules (`RULE`)
+
+### SD-RULE-101
+
+**warn.** Applying the routing rules to a job failed. It will be tried again.
+
+Nothing to do unless SD-RULE-102 follows for the same trace.
+
+### SD-RULE-102
+
+**error.** The routing rules could not be applied. The job waits for a person instead.
+
+Look at the company's rules (rules COMPANY): a pattern that takes too long is stopped after 2 seconds.
+
+## Forwarding (`SEND`)
+
+### SD-SEND-101
+
+**warn.** Forwarding a job failed. It will be tried again.
+
+Nothing to do unless SD-SEND-102 follows for the same trace.
+
+### SD-SEND-102
+
+**error.** Forwarding a job failed on every attempt, or the mail server refused it for good.
+
+Check the SMTP settings and password (check-config), then forward the job again from the portal.
+
+### SD-SEND-103
+
+**error.** A job could not be forwarded: no mail server is set up, the forward target is gone, or the job is too big to email.
+
+Set up SMTP (CONFIG.md) or pick another target, then forward the job again from the portal.
+
+## The portal (`UI`)
+
+### SD-UI-101
+
+**warn.** A portal sign-in failed.
+
+Expected now and then. Many in a row mean someone is guessing: the account locks itself. Check who can reach the portal.
+
+### SD-UI-201
+
+**error.** A portal page failed. The person saw a short error page.
+
+Report it with the error name, the version and what was clicked. The engine is not affected.

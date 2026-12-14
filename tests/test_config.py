@@ -55,6 +55,12 @@ class ConfigTest(unittest.TestCase):
         except ConfigError as e:
             self.assertNotIn("s3cret-token", str(e))
 
+    def test_the_log_level_is_info_unless_set_to_debug(self):
+        self.assertEqual(load({"SMPLDOC_RELAY_URL": "https://relay.example.com"}, need_relay=False).log_level, "info")
+        self.assertEqual(load({"SMPLDOC_LOG": "debug"}, need_relay=False).log_level, "debug")
+        with self.assertRaises(ConfigError):
+            load({"SMPLDOC_LOG": "trace"}, need_relay=False)
+
     def test_relay_url_is_validated_early(self):
         with self.assertRaises(ConfigError):
             load({**BASE, "SMPLDOC_RELAY_URL": "http://relay.example.com"})

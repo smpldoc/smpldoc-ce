@@ -42,7 +42,7 @@ New features start as a row here, then an issue, then a failing test.
 | card | Classify each document and write its quick-read card: kind, category, parties, dates, totals, language, summary | built | `tests/test_card.py`, `tests/test_bundle_writer.py` | Offline rules in `domain/card.py`; unclear parts are left out, never guessed. `BUNDLE_FORMAT.md` |
 | index | Search cards; `reindex` rebuilds the index from storage | planned | | |
 | upgrade-guide | Upgrade and roll back with the commands that exist today; 60-second stop in the example compose files | built | `tests/test_upgrades_doc.py`, `tests/test_container.py` | `UPGRADES.md`, decision 0004 |
-| log-lanes | Log lines name their lane, part and a stable error code | planned | | `UPGRADES.md` |
+| log-lanes | Log lines name their lane (engine, ui, lifecycle), part and, on a warning or error, a listed code; the job id is the trace; `SMPLDOC_LOG=debug` adds step timings | built | `tests/test_logs.py`, `tests/test_error_codes.py`, `tests/test_runner.py`, `tests/test_main.py` | `LOGGING.md`, `ERRORS.md`. A test reads every log call in the source |
 | component-health | `/health` per part, breakers, a restart of a dead portal thread | planned | | `UPGRADES.md` |
 | feature-level | Versioned journal events and an operator-raised feature level, so rollback stays safe | planned | | `UPGRADES.md` |
 | preflight | Read-only upgrade check on the operator's data | planned | | `UPGRADES.md` |

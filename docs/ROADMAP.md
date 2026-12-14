@@ -81,8 +81,8 @@ accounts with a one-time setup code, admin and member roles, and localhost-only 
 ([decision 0004](decisions/0004-upgrades-by-safe-restart.md), [UPGRADES.md](UPGRADES.md)). Every
 upgrade is a short, checked restart of the signed image. One pull request each, tests first:
 
-1. **Log lanes and error codes:** every log line names its lane (`engine`, `ui`, `lifecycle`), its
-   part and, on a warning or error, a stable code listed in `docs/ERRORS.md`. Never mail content.
+1. **Log lanes and error codes** (built): every log line names its lane (`engine`, `ui`, `lifecycle`),
+   its part and, on a warning or error, a stable code listed in `docs/ERRORS.md`. Never mail content.
 2. **Health per part:** `/health`, `smpldoc_component_up`, a breaker on each outside service, a
    restart of a dead portal thread, and a status line for admins.
 3. **Event versions and a feature level:** a version on each journal event; new kinds are written

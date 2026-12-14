@@ -86,7 +86,9 @@ Run these from the folder that holds `compose.yaml`.
 
    `status` shows the new version and `"running": true`. `/readyz` answers `200` once a collection has
    worked. In the logs, `relay_waiting` is normal; `relay_error` or `cycle_error` that keep repeating
-   are not. Send yourself a test document and watch it arrive.
+   are not. From the release after 0.1.1, every warning and error carries a code: look it up in
+   [ERRORS.md](ERRORS.md), and filter by lane to see whether the engine or the portal is at fault
+   ([LOGGING.md](LOGGING.md)). Send yourself a test document and watch it arrive.
 
 ## Upgrade: AWS, one machine built from the repository
 
@@ -126,7 +128,7 @@ this order ([ROADMAP.md](ROADMAP.md)).
 
 | Part | What it does | Status |
 |---|---|---|
-| Log lanes and error codes | Every log line says `engine`, `ui` or `lifecycle`, which part, and a stable error code with a page saying what to do | Planned |
+| Log lanes and error codes | Every log line says `engine`, `ui` or `lifecycle`, which part, and a stable error code with a page saying what to do ([LOGGING.md](LOGGING.md), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
 | Health per part, `/health` | Reports each part (mail in, reading, rules, sending, storage, portal) as ok, degraded or down, with breakers so one broken part does not stop the rest | Planned |
 | Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then | Planned |
 | `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules | Planned |
