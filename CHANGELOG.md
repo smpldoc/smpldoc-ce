@@ -32,6 +32,11 @@ All notable changes to this project are documented here. The format follows
 - **Forwarding pauses itself** after 3 failures in a row, for 5 minutes (`SD-SEND-104`): forwards made
   meanwhile wait in the queue instead of failing.
 - **The portal is started again** if its web server stops on an error (`SD-UI-202`).
+- **Feature level.** Every journal event records the version of its shape, and every data folder has
+  a feature level that only the operator raises (`feature-level`, `feature-level raise`). A new
+  version keeps writing what the version before it reads until then, so rolling back stays safe. A
+  version that meets data a newer one wrote stops at start with `SD-STORE-105` instead of misreading
+  it. Every version reads level 1 today; `status` shows the level. Guide: `docs/UPGRADES.md`.
 
 ### Changed
 

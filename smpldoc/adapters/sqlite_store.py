@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS forward_target (
   company_id TEXT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, PRIMARY KEY (company_id, name));
 CREATE TABLE IF NOT EXISTS journal_state (id INTEGER PRIMARY KEY CHECK (id = 1), applied INTEGER NOT NULL);
 INSERT OR IGNORE INTO journal_state VALUES (1, 0);
+-- Its own table, not a column of journal_state: 0.1.1 inserts exactly two values there (docs/UPGRADES.md).
+CREATE TABLE IF NOT EXISTS feature_state (id INTEGER PRIMARY KEY CHECK (id = 1), level INTEGER NOT NULL);
+INSERT OR IGNORE INTO feature_state VALUES (1, 1);
 """
 # Where a light search looks (list_jobs text=...).
 MATCH = "LIKE ? ESCAPE '\\'"
@@ -131,6 +134,15 @@ class SqliteStore:
 
     def applied(self):
         return self.db.execute("SELECT applied FROM journal_state WHERE id = 1").fetchone()[0]
+
+    def feature_level(self):
+        """docs/UPGRADES.md: 1 until the operator raises it."""
+        return self.db.execute("SELECT level FROM feature_state WHERE id = 1").fetchone()[0]
+
+    @_journaled
+    def set_feature_level(self, level):
+        return self.db.execute("UPDATE feature_state SET level = ? WHERE id = 1 AND level < ?",
+                               (level, level)).rowcount > 0
 
     def has_data(self):
         return any(self.db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("company", "job", "rule", "forward_target"))

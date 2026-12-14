@@ -85,8 +85,8 @@ upgrade is a short, checked restart of the signed image. One pull request each, 
    its part and, on a warning or error, a stable code listed in `docs/ERRORS.md`. Never mail content.
 2. **Health per part** (built): `/health`, `smpldoc_component_up`, a breaker on each outside service, a
    restart of a dead portal thread, and a status line for admins.
-3. **Event versions and a feature level:** a version on each journal event; new kinds are written
-   only after the operator raises the feature level, so rollback is safe until then.
+3. **Event versions and a feature level** (built): a version on each journal event; new kinds are
+   written only after the operator raises the feature level, so rollback is safe until then.
 4. **`preflight`:** one read-only check of the operator's data with the new image, as JSON.
 5. **Upgrade test in `_auto:deploy`:** data written by each of the last three releases is upgraded,
    checked, rolled back and checked again on every pull request.

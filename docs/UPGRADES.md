@@ -115,11 +115,35 @@ Go back as soon as the new version misbehaves.
 3. Run `status` and check `/readyz` as in step 6.
 
 Rolling back keeps every job and event: the journal is append-only, and the older version rebuilds
-its own view from it. **Today's limit:** an older version stops at start if the newer one wrote an
-event it does not know. The release notes say when a release adds one. In that case, restore the
-backup you took before upgrading. Mail collected since then is not lost: it is in the journal, and
-the relay hands out again anything that was never confirmed. Removing this limit is the first job of
-the feature level below.
+its own view from it. Until you raise the feature level (below), a new version writes only what the
+version before it reads, so going back is always safe.
+
+If you have raised it, an older version stops at start with `SD-STORE-105` instead of misreading
+your data. Restore the backup you took before raising, or start the newer version again. Mail
+collected since then is not lost: it is in the journal, and the relay hands out again anything that
+was never confirmed.
+
+## Feature level
+
+Every journal event records the version of its shape, and every data folder has a **feature level**.
+A release that changes what it writes adds the new shape at a higher level, and keeps writing the
+old shape until you raise the level yourself. So you choose the moment after which you can no longer
+go back.
+
+```bash
+docker compose run --rm smpldoc feature-level
+docker compose run --rm smpldoc feature-level raise
+```
+
+The first shows the data folder's level and the highest this version reads. `status` shows both as
+`feature_level`. The second raises the level to the highest this version reads, as one event in the
+journal. It is never lowered.
+
+When to raise it: only when the release notes say a release needs a higher level for something you
+want, after the new version has run well for a while, and after a fresh backup. Until then, leave it.
+
+Today every version reads level 1, and every data folder is at level 1. Versions 0.1.1 and older do
+not know about feature levels, so once a later release raises yours, do not roll back to them.
 
 ## What is being built
 
@@ -130,7 +154,7 @@ this order ([ROADMAP.md](ROADMAP.md)).
 |---|---|---|
 | Log lanes and error codes | Every log line says `engine`, `ui` or `lifecycle`, which part, and a stable error code with a page saying what to do ([LOGGING.md](LOGGING.md), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
 | Health per part, `/health` | Reports each part (mail in, reading, rules, sending, storage, portal) as ok, degraded or down, pauses forwarding after repeated failures, and starts the portal again if it stops ([MONITORING.md](MONITORING.md)) | Built, in the release after 0.1.1 |
-| Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then | Planned |
+| Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then (see [Feature level](UPGRADES.md#feature-level), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
 | `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules | Planned |
 | Upgrade test on every pull request | Upgrades data written by the last three releases, then rolls each back, and blocks the merge if anything changed | Planned |
 | `report` and a canary | A redacted support file for a bug report, and a check on the first jobs after a switch that recommends a rollback | Planned |

@@ -79,6 +79,14 @@ Nothing to do unless SD-STORE-104 follows for the same trace.
 
 Check free disk space and the storage, run journal-verify, then reprocess the job.
 
+### SD-STORE-105
+
+**error.** The journal holds an event or a feature level that a newer version wrote. This version
+does not start, so it never misreads that data.
+
+Start the newer version again, or restore the backup taken before the feature level was raised
+([UPGRADES.md](UPGRADES.md#feature-level)).
+
 ## Routing rules (`RULE`)
 
 ### SD-RULE-101

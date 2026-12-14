@@ -33,14 +33,20 @@ class UpgradeGuideTest(unittest.TestCase):
             self.assertIn(command, USAGE, f"{command} is not a command of this version")
 
     def test_planned_parts_are_marked_planned(self):
-        for planned in ("preflight", "feature level"):
+        for planned in ("preflight",):
             for line in GUIDE.splitlines():
                 if planned in line and line.startswith("|"):
                     self.assertIn("planned", line.lower(), f"{planned} is described as built: {line}")
 
+    def test_the_feature_level_section_shows_the_command_and_its_limit(self):
+        self.assertIn("## Feature level", GUIDE)
+        self.assertIn("run --rm smpldoc feature-level raise", GUIDE)
+        self.assertIn("never lowered", GUIDE)
+        self.assertIn("SD-STORE-105", GUIDE)
+
     def test_parts_marked_built_link_a_guide_that_exists(self):
         built = [line for line in GUIDE.splitlines() if line.startswith("|") and "| Built" in line]
-        self.assertGreaterEqual(len(built), 2)
+        self.assertGreaterEqual(len(built), 3)
         for line in built:
             guides = re.findall(r"\]\(([A-Z_]+\.md)\)", line)
             self.assertTrue(guides, f"a built part names no guide: {line}")

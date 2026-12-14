@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -18,7 +18,8 @@ from smpldoc.cli_admin import COMMANDS as ADMIN_COMMANDS, clean, run_admin
 from smpldoc.adapters.relay_pull import RelayAuthError, RelayBusy, RelayError
 from smpldoc.adapters.sqlite_store import SqliteStore
 from smpldoc.config import ConfigError, load
-from smpldoc.domain import bundle
+from smpldoc.domain import bundle, levels
+from smpldoc.domain.levels import JournalTooNew
 from smpldoc.domain.runner import Runner
 from smpldoc.exposure import ExposureError, check_exposure, probe_host, self_check
 from smpldoc.health import Health, health_route
@@ -202,6 +203,27 @@ def _replay(args, config, env, out, err) -> int:
     return 0
 
 
+def _feature_level(args, config, env, out, err) -> int:
+    """docs/UPGRADES.md: show the data folder's feature level, or raise it to the highest this version reads."""
+    if args not in ([], ["raise"]):
+        print("usage: feature-level [raise]", file=err)
+        return 2
+    store = _open(config, env=env)
+    try:
+        now, top = store.feature_level(), levels.MAX_LEVEL
+        if not args:
+            print(f"this data folder is at feature level {now}; this version reads up to {top}", file=out)
+        elif now >= top:
+            print(f"already at feature level {now}, the highest this version reads: nothing to raise", file=out)
+        else:
+            store.raise_feature_level(top)
+            print(f"raised to {top}. Older versions, which read up to {now}, now stop at start on this data folder; "
+                  "to go back to one, restore the backup you took before raising.", file=out)
+        return 0
+    finally:
+        store.close()
+
+
 def _status(config, env, out) -> int:
     """One JSON answer for a person or an AI assistant (docs/AI_SETUP.md): what is set up and the next
     step. Never prints a secret: only whether the relay token exists."""
@@ -216,10 +238,11 @@ def _status(config, env, out) -> int:
             admin = accounts.has_admin()
         finally:
             accounts.close()
-    mailboxes, jobs = [], {}
+    mailboxes, jobs, level = [], {}, 1
     if data_ok and os.path.exists(os.path.join(config.data_dir, "smpldoc.db")):
         db = SqliteStore(os.path.join(config.data_dir, "smpldoc.db"))  # read only: no journal needed
         try:
+            level = db.feature_level()
             for c in db.list_companies():
                 mailboxes.append(c.slug)
                 for j in db.list_jobs(c.id):
@@ -243,6 +266,7 @@ def _status(config, env, out) -> int:
                "portal": {"mode": config.portal, "admin_exists": admin, "port": config.port},
                "metrics": config.metrics, "reader": reader, "storage": config.storage,
                "running": running, "mailboxes": mailboxes, "jobs": jobs,
+               "feature_level": {"data": level, "image": levels.MAX_LEVEL},
                "next_steps": steps}, out, indent=2)
     out.write("\n")
     return 0
@@ -297,6 +321,8 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             return _restore(load(env, need_relay=False), env, out, err)
         if command == "replay":
             return _replay(args, load(env, need_relay=False), env, out, err)
+        if command == "feature-level":
+            return _feature_level(args, load(env, need_relay=False), env, out, err)
         if command == "journal-verify":
             from smpldoc.domain.journal import verify
             ok, good, bad, why = verify(_events(load(env, need_relay=False), env))
@@ -364,12 +390,15 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
         print(f"config error: {e}", file=err)
         return 2
+    except JournalTooNew as e:  # a newer version wrote this data folder (docs/UPGRADES.md)
+        print(str(e), file=err)
+        return 3
 
     mail_out = build_mail_out(config)
     # Health per part (docs/MONITORING.md): fed by every log line, served at /health.
@@ -400,7 +429,13 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
     except BlockingIOError:
         print("another container is already running on this data folder", file=err)
         return 3
-    store = _open(config, actor="runner", env=env)
+    try:
+        store = _open(config, actor="runner", env=env)
+    except JournalTooNew as e:  # never guess at data a newer version wrote (docs/UPGRADES.md)
+        log({"lane": "lifecycle", "component": "lifecycle.container", "event": "refused", "level": "error",
+             "code": "SD-STORE-105", "event_seq": e.seq, "image_reads_up_to": levels.MAX_LEVEL})
+        print(f"Refusing to start: {e}", file=err)
+        return 3
     blob, bundles = _files(config, env)
     reader = None
     if config.reader == "local":
@@ -434,7 +469,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
                 signal.signal(sig, lambda *_: stop.set())
         # Which programs read PDFs and images: their versions, "missing" (files are then skipped), or "off".
         log({"lane": "lifecycle", "component": "lifecycle.container", "event": "started", "bind": config.bind, "port": config.port, "portal": config.portal,
-             "reader": "off" if reader is None else reader.versions() or "missing"})
+             "reader": "off" if reader is None else reader.versions() or "missing", "feature_level": store.feature_level()})
         if accounts is not None and not accounts.has_admin():
             log({"lane": "lifecycle", "component": "lifecycle.portal", "event": "portal.setup_needed",
                  "how": "run `setup` on this machine for a one-time code"})

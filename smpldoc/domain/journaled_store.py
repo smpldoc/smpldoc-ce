@@ -13,6 +13,7 @@ gives exactly the same database, because every id and time comes from the event.
 import threading
 from dataclasses import asdict
 
+from . import levels
 from .models import Condition, NewDocument, NewValue
 
 # Store method -> event type. Anything not listed here is a read and goes straight to the view.
@@ -30,6 +31,7 @@ WRITES = {
     "delete_rule": "rule.deleted",
     "add_target": "target.added",
     "delete_target": "target.deleted",
+    "set_feature_level": "system.feature_level_set",
 }
 
 
@@ -54,13 +56,15 @@ def _decode(method, args):
 
 def replay_into(view, events, to=None):
     """Apply events to a view in order, with their own ids and times, up to and including seq `to`.
-    Used to catch up, to rebuild (restore), and to look at an earlier state (replay --to)."""
+    Used to catch up, to rebuild (restore), and to look at an earlier state (replay --to). Stops with
+    JournalTooNew (SD-STORE-105) at an event this version cannot read; the events before it stay applied."""
     for e in events:
         if to is not None and e["seq"] > to:
             break
         d = e["data"]
+        args = levels.for_read(e["seq"], d.get("method"), d.get("v", 1), d.get("args", {}), e["type"])
         with view.applying(d["ids"], d["at"]):
-            getattr(view, d["method"])(**_decode(d["method"], d["args"]))
+            getattr(view, d["method"])(**_decode(d["method"], args))
             view.commit(e["seq"])
 
 
@@ -79,8 +83,9 @@ class JournaledStore:
         self._lock = threading.RLock()
         with self._lock, journal.writing():
             if view.applied() == 0 and journal.last() is None and view.has_data():
-                raise NotJournaled("this database was written before the journal existed: start from an empty "
-                                   "data folder (there is no release yet, so nothing needs migrating)")
+                raise NotJournaled("this database was written before the journal existed, by a build older than "
+                                   "0.1.0: start from an empty data folder")
+            levels.check_view(view.feature_level())  # a newer version already applied a raise here
             self._catch_up()
 
     def __getattr__(self, name):
@@ -120,16 +125,30 @@ class JournaledStore:
     def _write(self, method, company, args):
         with self._lock, self.journal.writing():
             self._catch_up()
+            # The newest shape the data folder's feature level allows, applied exactly as a replay would.
+            version, args = levels.for_write(method, self.view.feature_level(), args)
             with self.view.applying() as tx:
-                result = getattr(self.view, method)(**_decode(method, args))
+                result = getattr(self.view, method)(**_decode(method, levels.for_read(None, method, version, args)))
                 if not _changed(result):
                     return result  # leaving without commit rolls the transaction back
                 if company is None:
                     company = result.id  # add_company: the event belongs to the company it creates
                 event = self.journal.append(WRITES[method], company, self.actor,
-                                            {"method": method, "args": args, "ids": tx.ids, "at": tx.at})
+                                            {"method": method, "v": version, "args": args, "ids": tx.ids, "at": tx.at})
                 self.view.commit(event["seq"])
             return result
+
+    def raise_feature_level(self, level):
+        """Let this data folder hold what versions up to `level` write (docs/UPGRADES.md). Versions that
+        read only a lower level stop at start from then on. Never lowered: going back means restoring
+        the backup taken before. False if it is already at `level`."""
+        if not isinstance(level, int) or level > levels.MAX_LEVEL:
+            raise ValueError(f"this version reads up to feature level {levels.MAX_LEVEL}")
+        if level < self.view.feature_level():
+            raise ValueError("the feature level is never lowered: restore the backup taken before it was raised")
+        return self._write("set_feature_level", "", {"level": level})
+
+    set_feature_level = raise_feature_level  # the Store write behind it, checked
 
     # ---- writes: same signatures as the Store port --------------------------------------------
     def add_company(self, slug, name):

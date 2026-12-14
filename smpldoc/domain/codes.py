@@ -28,6 +28,10 @@ CODES = {
                      "Nothing to do unless SD-STORE-104 follows for the same trace."),
     "SD-STORE-104": ("error", "Saving a job's result failed on every attempt. The job is marked failed.",
                      "Check free disk space and the storage, run journal-verify, then reprocess the job."),
+    "SD-STORE-105": ("error", "The journal holds an event or a feature level that a newer version wrote. "
+                              "This version does not start, so it never misreads that data.",
+                     "Start the newer version again, or restore the backup taken before the feature level was raised "
+                     "(UPGRADES.md)."),
     "SD-RULE-101": ("warn", "Applying the routing rules to a job failed. It will be tried again.",
                     "Nothing to do unless SD-RULE-102 follows for the same trace."),
     "SD-RULE-102": ("error", "The routing rules could not be applied. The job waits for a person instead.",
