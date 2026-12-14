@@ -33,10 +33,19 @@ class UpgradeGuideTest(unittest.TestCase):
             self.assertIn(command, USAGE, f"{command} is not a command of this version")
 
     def test_planned_parts_are_marked_planned(self):
-        for planned in ("preflight", "feature level", "/health"):
+        for planned in ("preflight", "feature level"):
             for line in GUIDE.splitlines():
                 if planned in line and line.startswith("|"):
                     self.assertIn("planned", line.lower(), f"{planned} is described as built: {line}")
+
+    def test_parts_marked_built_link_a_guide_that_exists(self):
+        built = [line for line in GUIDE.splitlines() if line.startswith("|") and "| Built" in line]
+        self.assertGreaterEqual(len(built), 2)
+        for line in built:
+            guides = re.findall(r"\]\(([A-Z_]+\.md)\)", line)
+            self.assertTrue(guides, f"a built part names no guide: {line}")
+            for guide in guides:
+                self.assertTrue((ROOT / "docs" / guide).exists(), guide)
 
     def test_it_never_suggests_a_tool_that_updates_on_its_own(self):
         self.assertNotRegex(GUIDE, r"(?i)watchtower")

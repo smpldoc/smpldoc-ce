@@ -27,8 +27,9 @@ def _now():
 
 
 class Log:
-    def __init__(self, write, version, level="info", clock=_now, strict=False):
-        self.write, self.version, self.clock, self.strict = write, version, clock, strict
+    def __init__(self, write, version, level="info", clock=_now, strict=False, observe=None):
+        """observe: also called with every line, written or not (smpldoc/health.py reads them)."""
+        self.write, self.version, self.clock, self.strict, self.observe = write, version, clock, strict, observe
         self.threshold = LEVELS[level]
 
     def __call__(self, fields):
@@ -38,6 +39,12 @@ class Log:
             problem = "mail content or a secret in a field"
         if problem and self.strict:
             raise LogProblem(f"{problem}: {sorted(fields)}")
+        if self.observe is not None:
+            try:
+                self.observe(fields)
+            except Exception:  # a health bug must never stop a log line, or the container
+                if self.strict:
+                    raise
         if LEVELS.get(level, LEVELS["error"]) < self.threshold:
             return
         line = {"ts": self.clock(), "level": level if level in LEVELS else "error",

@@ -41,7 +41,7 @@ STEP_CODES = {"extract": ("SD-READ-101", "SD-READ-102"), "bundle": ("SD-STORE-10
 class Runner:
     def __init__(self, mail_in, store, blob, extractor, *, bundles=None, reader=None, mail_out=None, evaluate=None,
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
-                 max_forward_files=32, log=None, clock=time.monotonic):
+                 max_forward_files=32, log=None, clock=time.monotonic, pause_after=3, pause_seconds=300):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
@@ -50,6 +50,10 @@ class Runner:
         self.max_forward_bytes, self.max_forward_files = max_forward_bytes, max_forward_files
         # log: takes one dict per line (smpldoc/logs.py, docs/LOGGING.md). The job id is the trace.
         self.log, self.clock = log or (lambda fields: None), clock
+        # The sending breaker: after `pause_after` forwards fail in a row, forwarding pauses for `pause_seconds`.
+        # Forwards made meanwhile stay queued instead of failing; then one try decides whether to resume.
+        self.pause_after, self.pause_seconds = pause_after, pause_seconds
+        self._send_failures, self._paused_until = 0, None
 
     def run_once(self, collect_now: bool = False) -> RunSummary:
         summary = RunSummary()
@@ -193,6 +197,8 @@ class Runner:
 
         if self.mail_out is None:
             return fail("NotConfigured")
+        if self._paused_until is not None and self.clock() < self._paused_until:
+            return  # forwarding is paused (SD-SEND-104): the forward waits in the queue
         target = self.store.get_target(job.company_id, job.forward_target)
         try:
             if target is None:
@@ -205,9 +211,17 @@ class Runner:
         except StepFailed as failure:
             self.store.settle_delivery(job.company_id, job.id, False, str(failure))
             summary.delivery_failed += 1
+            self._send_failures += 1
+            if self._paused_until is not None or self._send_failures >= self.pause_after:
+                self._paused_until = self.clock() + self.pause_seconds
+                self.log({"lane": "engine", "component": "engine.deliver", "event": "breaker.open", "level": "warn",
+                          "code": "SD-SEND-104", "failures": self._send_failures, "seconds": self.pause_seconds})
             return
         self.store.settle_delivery(job.company_id, job.id, True)
         summary.delivered += 1
+        if self._paused_until is not None:
+            self.log({"lane": "engine", "component": "engine.deliver", "event": "breaker.closed", "failures": self._send_failures})
+        self._send_failures, self._paused_until = 0, None
 
     def _compose(self, job, target):
         docs = self.store.list_documents(job.company_id, job.id)

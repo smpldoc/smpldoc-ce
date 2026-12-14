@@ -21,7 +21,8 @@ from smpldoc.config import ConfigError, load
 from smpldoc.domain import bundle
 from smpldoc.domain.runner import Runner
 from smpldoc.exposure import ExposureError, check_exposure, probe_host, self_check
-from smpldoc.http_server import Heartbeat, Route, build_server, default_routes
+from smpldoc.health import Health, health_route
+from smpldoc.http_server import Heartbeat, Route, build_server, default_routes, supervise
 from smpldoc.logs import Log
 from smpldoc.collect import Collector
 from smpldoc.mail_source import build_mail_in, build_mail_out
@@ -370,13 +371,17 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         print(f"config error: {e}", file=err)
         return 2
 
-    log = Log(write, version=__version__, level=config.log_level)
+    mail_out = build_mail_out(config)
+    # Health per part (docs/MONITORING.md): fed by every log line, served at /health.
+    health = Health(version=__version__, off=[part for part, off in (("engine.deliver", mail_out is None),
+                                                                      ("ui.portal", config.portal == "off")) if off])
+    log = Log(write, version=__version__, level=config.log_level, observe=health.observe)
     beat = Heartbeat()
-    routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + list(extra_routes)
+    routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + [health_route(health)] + list(extra_routes)
     mail_in, metrics = build_mail_in(config, env), None
     if config.metrics:  # opt-in: numbers and times only (smpldoc/metrics.py)
         from smpldoc.metrics import Metrics, metrics_route
-        metrics = Metrics(version=__version__, waiting=lambda: getattr(mail_in, "waiting", None))
+        metrics = Metrics(version=__version__, waiting=lambda: getattr(mail_in, "waiting", None), health=health)
         routes.append(metrics_route(metrics))
     # The portal's own pages, probed like protected routes: signed out, they must refuse.
     probes = [Route("/", None, public=False), Route("/admin", None, public=False)] if config.portal != "off" else []
@@ -405,7 +410,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
     runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
-                    mail_out=build_mail_out(config), evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
+                    mail_out=mail_out, evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
                     log=log)
     accounts = portal = None
     collect = Collector(stop) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
@@ -413,9 +418,11 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         from smpldoc.portal.web import Portal
         accounts = open_accounts(config.data_dir)
         portal = Portal(accounts, lambda actor="portal": _open(config, actor=actor, env=env), mode=config.portal,
-                        public_url=config.public_url, relay=lambda: _relay_info(config), log=log, collect=collect)
+                        public_url=config.public_url, relay=lambda: _relay_info(config), log=log, collect=collect,
+                        health=health)
     server = build_server(config.bind, config.port, routes, portal=portal)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    # The portal's server in its own thread, started again if it stops on an error (SD-UI-202).
+    threading.Thread(target=lambda: supervise(server.serve_forever, log, stop.wait), daemon=True).start()
     try:
         try:
             self_check(f"http://{probe_host(config.bind)}:{server.server_address[1]}", routes + probes)

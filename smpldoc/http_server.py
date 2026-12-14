@@ -114,3 +114,20 @@ def build_server(bind, port, routes, authenticator: Optional[Callable] = None, t
     server = ThreadingHTTPServer((bind, port), Handler)
     server.daemon_threads = True
     return server
+
+
+def supervise(serve, log, wait):
+    """Run `serve` (the portal's web server) and start it again if it stops on an error, more slowly each
+    time, up to every 30 seconds. A normal return (shutdown) or `wait` saying stop ends it. A crash
+    (BaseException) is not caught. The engine runs in another thread and is not touched."""
+    delay = 1
+    while True:
+        try:
+            serve()
+            return
+        except Exception as exc:
+            log({"lane": "ui", "component": "ui.portal", "event": "server.restarted", "level": "error", "code": "SD-UI-202",
+                 "error": type(exc).__name__})
+            if wait(delay):
+                return
+            delay = min(delay * 2, 30)

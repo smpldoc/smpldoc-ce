@@ -24,6 +24,15 @@ All notable changes to this project are documented here. The format follows
   `SMPLDOC_LOG=debug` adds a line per step that worked. Lines never hold mail content, and a test
   reads every log call in the source to keep it that way. Guide: `docs/LOGGING.md`.
 
+- **Health per part.** `/health` says which part works and which does not: collecting mail, the
+  engine loop, reading, storage, rules, forwarding and the portal, each with the code of its last
+  problem. It answers `503` only when storage or the engine loop is down. With metrics on,
+  `smpldoc_component_up` has the same per part. Admins see a line in the portal naming each part
+  that needs attention. Codes and states only, never mail content. Guide: `docs/MONITORING.md`.
+- **Forwarding pauses itself** after 3 failures in a row, for 5 minutes (`SD-SEND-104`): forwards made
+  meanwhile wait in the queue instead of failing.
+- **The portal is started again** if its web server stops on an error (`SD-UI-202`).
+
 ### Changed
 
 - Log lines carry `lane`, `component` and `version`, and their time is to the millisecond. Event names

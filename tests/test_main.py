@@ -291,6 +291,36 @@ class ReadEndToEndTest(unittest.TestCase):
         self.assertEqual(result, [0])
         return data, [json.loads(line) for line in err.getvalue().splitlines()]
 
+    def test_health_per_part_is_served_while_it_runs(self):
+        import urllib.request
+        relay = FakeRelay()
+        self.addCleanup(relay.close)
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d)
+        port = free_port()
+        env = {"SMPLDOC_DATA_DIR": os.path.join(d, "data"), "SMPLDOC_RELAY_URL": relay.url, "SMPLDOC_RELAY_TOKEN": "tok",
+               "SMPLDOC_POLL_SECONDS": "1", "SMPLDOC_PORT": str(port), "SMPLDOC_READER": "off"}
+        stop, err = threading.Event(), io.StringIO()
+        t = threading.Thread(target=lambda: main(["run"], env, out=io.StringIO(), err=err, stop=stop))
+        t.start()
+        try:
+            body, deadline = None, time.time() + 30
+            while time.time() < deadline:
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
+                        body = json.loads(r.read())
+                    if body["checks"]["engine.runner"][0]["observedValue"] == "ok":
+                        break
+                except OSError:
+                    pass
+                time.sleep(0.1)
+        finally:
+            stop.set()
+            t.join(30)
+        self.assertEqual(body["status"], "pass")
+        self.assertEqual(body["checks"]["engine.deliver"][0]["observedValue"], "off", "no mail server is set up")
+        self.assertEqual(body["checks"]["engine.mail_in"][0]["observedValue"], "ok")
+
     def test_the_start_line_says_which_reader_is_in_use(self):
         _, logs = self.run_with(mail(), {"SMPLDOC_READER": "off"})
         self.assertEqual(logs[0]["event"], "started")

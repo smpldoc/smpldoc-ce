@@ -387,6 +387,51 @@ class Forwarding(RunnerCase):
         self.runner(mail_out=self.out).run_once()
         self.assertEqual((len(self.out.sent), self.only_job().status), (1, "done"))
 
+    def test_repeated_send_failures_pause_forwarding_and_keep_the_forwards_queued(self):
+        self.rule("To accounts", "forward", ("subject", "invoice"), target="accounts")
+        tries, logs, clock = [], [], [0.0]
+
+        class Counting(MemoryMailOut):
+            def send(self, mail):
+                tries.append(mail.subject)
+                return super().send(mail)
+
+        out = Counting()
+        out.fail_times = 99
+        runner = self.runner(mail_out=out, log=logs.append, clock=lambda: clock[0])
+        for n in range(3):
+            self.deliver(mail(subject=f"Invoice {n}", message_id=f"<i{n}@x.test>"))
+        runner.run_once()
+        self.assertEqual(len(tries), 9, "three forwards, three attempts each")
+        opened = [l for l in logs if l["event"] == "breaker.open"]
+        self.assertEqual([(l["level"], l["code"], l["component"]) for l in opened], [("warn", "SD-SEND-104", "engine.deliver")])
+
+        self.deliver(mail(subject="Invoice 3", message_id="<i3@x.test>"))
+        runner.run_once()
+        self.assertEqual(len(tries), 9, "while paused, nothing is sent")
+        queued = [j for j in self.store.list_jobs(self.acme.id) if "3" in j.subject][0]
+        self.assertEqual(queued.forward_target, "accounts", "the forward waits in the queue, it is not failed")
+        self.assertEqual(queued.error, "")
+
+        out.fail_times = 0
+        clock[0] += 301
+        runner.run_once()
+        self.assertEqual(tries[9:], ["Invoice 3"])
+        self.assertEqual(len(out.sent), 1)
+        self.assertEqual([l["event"] for l in logs if l["event"].startswith("breaker.")], ["breaker.open", "breaker.closed"])
+
+    def test_a_send_after_the_pause_that_fails_pauses_again(self):
+        self.rule("To accounts", "forward", ("subject", "invoice"), target="accounts")
+        logs, clock = [], [0.0]
+        self.out.fail_times = 999
+        runner = self.runner(mail_out=self.out, log=logs.append, clock=lambda: clock[0])
+        for n in range(4):
+            self.deliver(mail(subject=f"Invoice {n}", message_id=f"<i{n}@x.test>"))
+        runner.run_once()
+        clock[0] += 301
+        runner.run_once()
+        self.assertEqual([l["event"] for l in logs if l["event"].startswith("breaker.")], ["breaker.open", "breaker.open"])
+
     def test_a_forward_a_person_queued_is_sent_on_the_next_cycle(self):
         job = self.run_one()
         self.assertEqual(job.status, "ready")

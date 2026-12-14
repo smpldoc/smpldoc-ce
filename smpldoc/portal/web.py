@@ -56,13 +56,14 @@ def e(value) -> str:
 
 
 class Portal:
-    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None):
+    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None, health=None):
         if mode not in ("local", "public"):
             raise ValueError("portal mode is local or public")
         self.accounts, self.open_store, self.mode = accounts, open_store, mode
         self.relay = relay or (lambda: {"source": None, "linked": False, "relay_host": ""})
         self.log = log or (lambda fields: None)
         self.collect = collect  # smpldoc.collect.Collector when mail comes from a relay, else None
+        self.health = health  # smpldoc.health.Health: admins see which part is not working
         if mode == "public":
             parts = urlsplit(public_url or "")
             if parts.scheme != "https" or not parts.hostname or parts.path not in ("", "/") or parts.query:
@@ -190,8 +191,16 @@ class Portal:
                f'<meta name="viewport" content="width=device-width, initial-scale=1">'
                f'<title>{e(title)} · smpldoc</title><link rel="stylesheet" href="/static/portal.css"></head>'
                f'<body><header class="sd-top"><a class="sd-brand" href="/">smpldoc</a>{nav}</header>'
-               f'<main class="sd-page"><h1>{e(title)}</h1>{body}</main></body></html>')
+               f'<main class="sd-page"><h1>{e(title)}</h1>{self._health_notice(session if shell else None)}{body}</main></body></html>')
         return Response(status, doc.encode(), [("Content-Type", "text/html; charset=utf-8"), *headers])
+
+    def _health_notice(self, session):
+        """For admins: one line per part that is not working now, with its code (docs/ERRORS.md)."""
+        if session is None or session.user.role != "admin" or self.health is None:
+            return ""
+        rows = "".join(f"<li><strong>{e(label)}:</strong> {e(what)} ({e(code or '')})</li>" for label, code, what in self.health.problems())
+        return (f'<div class="sd-notice sd-notice--warn sd-health" role="status"><p>Something needs attention. The rest keeps '
+                f'working. Codes are explained in the docs (ERRORS.md).</p><ul>{rows}</ul></div>') if rows else ""
 
     @staticmethod
     def _csrf(token):

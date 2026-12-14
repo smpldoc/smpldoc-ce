@@ -113,6 +113,12 @@ Check the SMTP settings and password (check-config), then forward the job again 
 
 Set up SMTP (CONFIG.md) or pick another target, then forward the job again from the portal.
 
+### SD-SEND-104
+
+**warn.** Forwarding is paused after repeated failures. Forwards wait in the queue and are tried again every 5 minutes.
+
+Fix the mail server or its settings (check-config). Nothing is lost: queued forwards are sent when a try works, and the pause ends by itself.
+
 ## The portal (`UI`)
 
 ### SD-UI-101
@@ -126,3 +132,9 @@ Expected now and then. Many in a row mean someone is guessing: the account locks
 **error.** A portal page failed. The person saw a short error page.
 
 Report it with the error name, the version and what was clicked. The engine is not affected.
+
+### SD-UI-202
+
+**error.** The portal's web server stopped on an error and was started again.
+
+Nothing to do if it happens once: the engine kept working. If it repeats, report it with the error name and the version.
