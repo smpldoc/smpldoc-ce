@@ -29,6 +29,8 @@ services:
     volumes:
       - smpldoc-data:/data
     restart: unless-stopped
+    # An upgrade stops this container: leave time to finish a long reading step (docs/UPGRADES.md).
+    stop_grace_period: 60s
 
 volumes:
   smpldoc-data:

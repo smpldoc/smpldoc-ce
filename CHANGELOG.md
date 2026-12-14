@@ -20,6 +20,14 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.1 image by its digest.
+- The example compose files give the container 60 seconds to stop (`stop_grace_period`), so an upgrade
+  lets a long reading step finish before the new version starts.
+
+### Documentation
+
+- **Upgrades.** `docs/UPGRADES.md`: how to check a new release against your data before switching,
+  switch, and roll back, and the parts being built to make that safer. Decision 0004 records that an
+  upgrade is a checked restart, never a live code swap.
 
 ## [0.1.1] - 2026-12-12
 

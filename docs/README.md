@@ -11,6 +11,7 @@ finished that part is.
 | [DEPLOY_AWS.md](DEPLOY_AWS.md) | Deploy on AWS: SES, a private bucket, one machine, no stored keys |
 | [CONFIG.md](CONFIG.md) | Every setting, its default and what it means |
 | [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and the commands that manage them |
+| [UPGRADES.md](UPGRADES.md) | Move to a new release and back: check it, switch, roll back, and what is being built to make it safer |
 | [MONITORING.md](MONITORING.md) | Watch it from Prometheus or Grafana: when mail was last collected, and alerts when it stops |
 | [AI_SETUP.md](AI_SETUP.md) | For an AI assistant helping someone set it up: the steps, the commands and the safety rules |
 
@@ -30,7 +31,7 @@ finished that part is.
 | [FEATURES.md](FEATURES.md) | One row per feature, with its status and tests |
 | [ROADMAP.md](ROADMAP.md) | What comes next, in order |
 | [RELEASES.md](RELEASES.md) | How a release is made and signed, and how to check one before you run it |
-| [decisions/](decisions/) | Short records of decisions: versions, how releases are made |
+| [decisions/](decisions/) | Short records of decisions: versions, how releases are made, portal access, upgrades |
 | [DESIGN.md](DESIGN.md) | How the portal will look: calm, stable, friendly |
 
 ## About the project

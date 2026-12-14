@@ -41,6 +41,13 @@ New features start as a row here, then an issue, then a failing test.
 | extract-pdf-image | Read PDF, TIFF, JPEG and PNG: a PDF's own text, OCR for scans and images, with positions and confidence | built | `tests/test_reading.py`, `tests/test_local_reader.py` (CI runs it in the image), `tests/test_runner.py`, `tests/test_main.py` | Poppler and Tesseract in the image, offline, each call time- and memory-limited (issue #9). `Name: value` labels become fields. `SMPLDOC_READER*` in `CONFIG.md` |
 | card | Classify each document and write its quick-read card: kind, category, parties, dates, totals, language, summary | built | `tests/test_card.py`, `tests/test_bundle_writer.py` | Offline rules in `domain/card.py`; unclear parts are left out, never guessed. `BUNDLE_FORMAT.md` |
 | index | Search cards; `reindex` rebuilds the index from storage | planned | | |
+| upgrade-guide | Upgrade and roll back with the commands that exist today; 60-second stop in the example compose files | built | `tests/test_upgrades_doc.py`, `tests/test_container.py` | `UPGRADES.md`, decision 0004 |
+| log-lanes | Log lines name their lane, part and a stable error code | planned | | `UPGRADES.md` |
+| component-health | `/health` per part, breakers, a restart of a dead portal thread | planned | | `UPGRADES.md` |
+| feature-level | Versioned journal events and an operator-raised feature level, so rollback stays safe | planned | | `UPGRADES.md` |
+| preflight | Read-only upgrade check on the operator's data | planned | | `UPGRADES.md` |
+| upgrade-test | Upgrade and roll back data from the last three releases on every pull request | planned | | `UPGRADES.md` |
+| support-report | `report`: a redacted support file; a canary after an upgrade | planned | | `UPGRADES.md` |
 | bundle-upgrade | Upgrade bundles between format versions with nothing lost | planned | | `docs/bundle-upgrades/` |
 | blob-s3 | Journal, originals and bundles in an S3-compatible bucket | built | `tests/test_s3_storage.py`, `tests/test_config.py` | `SMPLDOC_STORAGE=s3`. Reuses the SigV4 signer. Create-only journal writes. Tested against a local fake S3, not yet a real bucket |
 | extract-bedrock | Read PDFs and images with an AI service | planned | | Optional, operator configured |

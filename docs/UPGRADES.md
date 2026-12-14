@@ -1,0 +1,137 @@
+# Upgrades
+
+How to move a running smpldoc-ce to a new release, how to go back, and what is being built to make
+both safer. The design choice is [decision 0004](decisions/0004-upgrades-by-safe-restart.md): every
+upgrade is a short, checked restart, and code is never patched while it runs.
+
+**How finished this is:** the steps under "Upgrade" and "Roll back" work today, with commands that
+exist in 0.1.1. The parts marked *planned* in the last section are not built yet.
+
+## Why a restart loses nothing
+
+- **Mail waits at its source.** The relay keeps mail it has not handed out for 3 days, and the
+  container confirms a message only after it is recorded in the journal. While the container is
+  stopped, new mail queues at the relay (or in your inbox bucket), not in the container.
+- **Half-done jobs carry on.** A job that was mid-step when the container stopped resumes when it
+  starts again ([DURABILITY.md](DURABILITY.md)).
+- **The database is a cache.** The SQLite view is rebuilt from the journal, so a new version never
+  has to migrate it.
+- **One writer at a time.** A second container on the same data folder refuses to start, so the old
+  and new versions never write at once.
+
+The container never updates itself. You choose when to upgrade, and which signed release to run.
+
+## Before you start
+
+1. Read the release notes on the [releases page](https://github.com/smpldoc/smpldoc-ce/releases). If
+   they say the release changes the journal, a rollback needs your backup (see "Roll back").
+2. Take a backup the way you normally do ([SELF_HOST.md](SELF_HOST.md), "Keep it running"). With
+   bucket storage, keep bucket versioning on.
+
+## Upgrade: Docker Compose on one machine
+
+Run these from the folder that holds `compose.yaml`.
+
+1. **Save the digest you run now**, so going back never depends on memory:
+
+   ```bash
+   printf 'SMPLDOC_IMAGE_PREVIOUS=%s\n' "$(sed -n 's/^ *image: //p' compose.yaml)" >> .env
+   ```
+
+   Compose ignores this setting. It is a note for you, kept next to the relay address.
+
+2. **Check the new image's signature** with the digest from the release notes, exactly as in
+   [SELF_HOST.md](SELF_HOST.md) step 2:
+
+   ```bash
+   cosign verify ghcr.io/smpldoc/smpldoc-ce@sha256:<new digest> \
+     --certificate-identity-regexp '^https://github.com/smpldoc/smpldoc-ce/.github/workflows/release.yml@refs/tags/v' \
+     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+   ```
+
+   If it fails, stop. Do not run the image, and [report it](../SECURITY.md#reporting-a-vulnerability).
+
+3. **Put the new image in `compose.yaml`** (the `image:` line, version and digest), then pull it:
+
+   ```bash
+   docker compose pull
+   ```
+
+4. **Check it against your data before switching.** These run the new image beside the old container
+   and change nothing:
+
+   ```bash
+   docker compose run --rm smpldoc check-config
+   docker compose run --rm smpldoc journal-verify
+   ```
+
+   `check-config` fails on a setting the new version does not know. `journal-verify` reads every
+   event with the new code. If either fails, put the old `image:` line back and stop.
+
+5. **Switch.** The old container finishes its current batch, stops, and the new one starts on the same
+   data. The example compose files give it 60 seconds (`stop_grace_period`) to finish a long reading
+   step.
+
+   ```bash
+   docker compose up -d
+   ```
+
+6. **Check it.** Within a few minutes:
+
+   ```bash
+   docker compose run --rm smpldoc status
+   curl -fsS http://127.0.0.1:8080/readyz
+   docker compose logs --since 15m smpldoc
+   ```
+
+   `status` shows the new version and `"running": true`. `/readyz` answers `200` once a collection has
+   worked. In the logs, `relay_waiting` is normal; `relay_error` or `cycle_error` that keep repeating
+   are not. Send yourself a test document and watch it arrive.
+
+## Upgrade: AWS, one machine built from the repository
+
+[DEPLOY_AWS.md](DEPLOY_AWS.md) builds the image on the instance. Check out the release tag, then run
+the same checks and switch:
+
+```bash
+git fetch --tags && git checkout v<new version>
+docker compose -f deploy/aws/compose.yaml build
+docker compose -f deploy/aws/compose.yaml run --rm smpldoc check-config
+docker compose -f deploy/aws/compose.yaml run --rm smpldoc journal-verify
+docker compose -f deploy/aws/compose.yaml up -d
+```
+
+Note the tag you came from (`git describe --tags`) before you check out the new one.
+
+## Roll back
+
+Go back as soon as the new version misbehaves.
+
+1. Put the value of `SMPLDOC_IMAGE_PREVIOUS` from `.env` back on the `image:` line of `compose.yaml`
+   (on AWS: `git checkout` the tag you came from, then `build`).
+2. `docker compose up -d`.
+3. Run `status` and check `/readyz` as in step 6.
+
+Rolling back keeps every job and event: the journal is append-only, and the older version rebuilds
+its own view from it. **Today's limit:** an older version stops at start if the newer one wrote an
+event it does not know. The release notes say when a release adds one. In that case, restore the
+backup you took before upgrading. Mail collected since then is not lost: it is in the journal, and
+the relay hands out again anything that was never confirmed. Removing this limit is the first job of
+the feature level below.
+
+## What is being built
+
+These make the same upgrade safer and more visible. Each is one pull request with tests first, in
+this order ([ROADMAP.md](ROADMAP.md)).
+
+| Part | What it does | Status |
+|---|---|---|
+| Log lanes and error codes | Every log line says `engine`, `ui` or `lifecycle`, which part, and a stable error code with a page saying what to do | Planned |
+| Health per part, `/health` | Reports each part (mail in, reading, rules, sending, storage, portal) as ok, degraded or down, with breakers so one broken part does not stop the rest | Planned |
+| Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then | Planned |
+| `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules | Planned |
+| Upgrade test on every pull request | Upgrades data written by the last three releases, then rolls each back, and blocks the merge if anything changed | Planned |
+| `report` and a canary | A redacted support file for a bug report, and a check on the first jobs after a switch that recommends a rollback | Planned |
+
+Not planned: patching code while it runs, tools that pull and restart a container on their own, and a
+second container standing by. The decision record says why.

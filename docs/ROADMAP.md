@@ -75,6 +75,23 @@ OIDC sign-in and a richer UI come in a later chapter. A first portal was pulled 
 accounts with a one-time setup code, admin and member roles, and localhost-only by default
 ([decision 0003](decisions/0003-portal-access.md)).
 
+## Safe upgrades (next, beside chapter 2)
+
+**Goal:** an upgrade never fails silently and can always be undone
+([decision 0004](decisions/0004-upgrades-by-safe-restart.md), [UPGRADES.md](UPGRADES.md)). Every
+upgrade is a short, checked restart of the signed image. One pull request each, tests first:
+
+1. **Log lanes and error codes:** every log line names its lane (`engine`, `ui`, `lifecycle`), its
+   part and, on a warning or error, a stable code listed in `docs/ERRORS.md`. Never mail content.
+2. **Health per part:** `/health`, `smpldoc_component_up`, a breaker on each outside service, a
+   restart of a dead portal thread, and a status line for admins.
+3. **Event versions and a feature level:** a version on each journal event; new kinds are written
+   only after the operator raises the feature level, so rollback is safe until then.
+4. **`preflight`:** one read-only check of the operator's data with the new image, as JSON.
+5. **Upgrade test in `_auto:deploy`:** data written by each of the last three releases is upgraded,
+   checked, rolled back and checked again on every pull request.
+6. **`report` and a canary:** a redacted support file, and a check on the first jobs after a switch.
+
 ## Later
 
 - OIDC sign-in for the portal, and linking the relay from the browser.
