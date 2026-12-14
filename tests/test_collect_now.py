@@ -127,6 +127,9 @@ class RunnerTest(unittest.TestCase):
             def list_to_deliver(self):
                 return []
 
+            def list_to_send(self):
+                return []
+
         r = Runner(Mail(), Store(), None, None)
         r.run_once(collect_now=True)
         r.run_once()

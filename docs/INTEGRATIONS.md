@@ -1,0 +1,94 @@
+# 3rd-party integrations
+
+Send a job to a tool you already use, wait for its answer, and carry on with it. The useful part of a
+workflow tool, with nothing new to learn or run: you name a webhook once, then a rule or a person sends
+jobs to it. Every setting is a choice from a short list. There are no templates and no code.
+
+**Status: the webhook is building.** What works today is below. Next:
+- a slow service answers `202` and smpldoc checks back for up to 24 hours
+- sending the files, when you turn that on
+- rules that read the answer
+- a portal screen
+
+Slack or Teams messages and AWS Lambda follow ([FEATURES.md](FEATURES.md)).
+
+## Webhooks
+
+A webhook is a named HTTPS address. It works with anything that takes a JSON `POST`: n8n, Zapier, Make,
+Power Automate, or your own script or API.
+
+```bash
+python -m smpldoc hook-add acme approvals https://n8n.example.com/webhook/approve keep=status,result.ref wait=1m
+python -m smpldoc hooks acme
+python -m smpldoc rule-add acme "Approve invoices" send:approvals subject=invoice
+python -m smpldoc job-action acme JOB_ID send approvals     # or send one job by hand
+python -m smpldoc hook-delete acme approvals
+```
+
+| Setting | Choices | Default | What it does |
+|---|---|---|---|
+| `fields=` | value names, comma-separated | every value | Which of the job's values to send |
+| `wait=` | `none`, `10s`, `1m` | `10s` | How long a call may take. `none` sends without reading the answer |
+| `keep=` | answer keys, comma-separated; a dot reaches inside (`result.status`) | nothing | Which parts of the answer become job values, named `<webhook>.<key>` |
+| `on-fail=` | `hold`, `carry-on` | `hold` | When no good answer comes: hold the job for a person, or leave it ready |
+
+**Only a named webhook can be used**, so a rule, a command or anything in a document can never send a job
+to an address you did not choose. The address must be `https`. Plain `http` is allowed only to this
+machine (`localhost`, `127.0.0.1`, `::1`), and it cannot hold a user name or password.
+
+## What is sent
+
+One `POST` with a JSON body:
+
+```json
+{
+  "smpldoc": 1,
+  "hook": "approvals",
+  "job": {"id": "…", "from": "billing@vendor.example", "to": "acme@…", "subject": "March invoice", "received_at": "…"},
+  "values": {"invoice": "4471", "total": "980.00"},
+  "files": [{"name": "invoice.pdf", "type": "application/pdf", "size": 48213}]
+}
+```
+
+- `values` holds the first value of each name, or only the names in `fields=`.
+- `files` lists the attachments' names, types and sizes. The file contents are never sent.
+- Everything in `job` and `values` came from an email: treat it as untrusted data.
+
+Headers:
+
+| Header | Value |
+|---|---|
+| `Smpldoc-Job` | The job id |
+| `Idempotency-Key` | The same for the same job, webhook and body, so a retry or a repeat after a restart looks like the same call |
+| `Smpldoc-Signature` | `t=<unix time>,v1=<hex>`: HMAC-SHA256 of `<unix time>.` followed by the body, with your secret. Sent when `SMPLDOC_HOOK_SECRET_FILE` is set |
+
+To check a call, recompute the HMAC with the same secret, compare it in constant time, and refuse a time
+more than five minutes old. Make a secret with `openssl rand -hex 32` ([CONFIG.md](CONFIG.md)).
+
+## The answer
+
+Any `2xx` is success. With `keep=` and a wait other than `none`, the answer must be a JSON object. The keys you
+listed become job values: `{"status": "approved", "result": {"ref": 7}}` with `keep=status,result.ref`
+gives `approvals.status = approved` and `approvals.result.ref = 7`. Only text, numbers and true/false are kept,
+cut to 1,000 characters. A missing key is skipped. Sending again replaces that webhook's earlier answer.
+The job stays `ready`, with the answer next to the values read from its documents.
+
+## When it fails
+
+| What happened | Retried | Then |
+|---|---|---|
+| Not reachable, timed out, `408`, `425`, `429`, `5xx` | 3 tries with back-off | The `on-fail` choice |
+| `4xx`, or a redirect (never followed) | No | The `on-fail` choice |
+| Answer over 256 KB, or not a JSON object when keys are kept | No | The `on-fail` choice |
+| The webhook was deleted | No | The job stays ready |
+
+The job's error and history say which one happened (`HookUnreachable`, `HookRefused`, `HookBadAnswer`,
+`NoSuchHook`). Nothing the service answered is stored apart from the kept keys. Every send, answer and
+failure is a journal event, so it can be replayed ([DURABILITY.md](DURABILITY.md)).
+
+## Safety
+
+- Outbound only: smpldoc calls out and waits. It opens no port for the answer.
+- TLS is verified and redirects are never followed.
+- Only the addresses you named are called. This is the one kind of outbound call besides mail and storage,
+  and you configure it ([SECURITY.md](../SECURITY.md)).

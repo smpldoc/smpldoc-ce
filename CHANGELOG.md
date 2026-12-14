@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Webhooks, the first 3rd-party integration.** Name a webhook once (`hook-add`), then send jobs to it
+  with a `send:NAME` rule or `job-action ... send NAME`. smpldoc posts the job and its values as JSON,
+  waits up to a minute, and keeps the answer keys you chose as job values. Calls are signed when
+  `SMPLDOC_HOOK_SECRET_FILE` is set, carry an idempotency key, are retried when the service is busy, and
+  hold the job for a person if no good answer comes. Works with n8n, Zapier, Make or your own API.
+  Guide: `docs/INTEGRATIONS.md`.
+
 - **Search on the Jobs page.** Type words to find jobs by sender, subject, file name or a value read
   from the document. Every word must match; it works with the status tabs.
 - **Monitoring.** With `SMPLDOC_METRICS=on`, `/metrics` serves the Prometheus text format: when mail

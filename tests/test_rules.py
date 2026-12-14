@@ -24,7 +24,7 @@ class ValidateTest(unittest.TestCase):
 
     def test_the_constants(self):
         self.assertEqual(set(FIELDS), {"from", "to", "subject", "body", "filename", "format"})
-        self.assertEqual(set(ACTIONS), {"review", "hold", "close", "forward"})
+        self.assertEqual(set(ACTIONS), {"review", "hold", "close", "forward", "send"})
 
     def test_bad_rules_are_refused_with_a_reason(self):
         bad = [dict(name=""), dict(name="   "), dict(action="delete"), dict(conditions=[]),
@@ -35,13 +35,17 @@ class ValidateTest(unittest.TestCase):
                dict(conditions=[("subject", "(x+){2,}")]), dict(conditions=[("subject", "(?=a)+")]),
                dict(conditions=[("subject", "(a)\\1")]),
                dict(action="forward", target=""), dict(action="hold", target="accounts"),
-               dict(action="forward", target="Bad Name")]
+               dict(action="forward", target="Bad Name"), dict(action="send", target=""),
+               dict(action="send", target="Bad Name")]
         for kw in bad:
             with self.assertRaises(RuleError, msg=str(kw)):
                 self.ok(**kw)
 
     def test_a_forward_rule_needs_a_target_name(self):
         self.assertEqual(self.ok(action="forward", target="accounts")[2], "accounts")
+
+    def test_a_send_rule_needs_a_webhook_name(self):
+        self.assertEqual(self.ok(action="send", target="approvals")[1:3], ("send", "approvals"))
 
     def test_ordinary_patterns_are_fine(self):
         for p in (r"\.(pdf|docx)$", r"^invoice \d+", r"@vendor\.test", r"(foo|bar)", r"a{2,3}", r"[a-z]+@[a-z]+\.com"):

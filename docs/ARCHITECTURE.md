@@ -41,6 +41,7 @@ same interfaces.
 |---|---|
 | `MailIn`: a raw message appears, hand it over | `relay-pull` (built), `s3-inbox`, `imap` |
 | `MailOut`: send a message | `ses-send`, `smtp` |
+| `Integration`: send a job to a 3rd-party tool the operator named and read its answer ([INTEGRATIONS.md](INTEGRATIONS.md)) | `webhook` (building), `chat-message`, `lambda` |
 | `Extractor`: read a document, return field values | `plain-text` (built), `bedrock` later |
 | `Reader`: read a PDF or an image into pages of words, with positions and confidence | `local` (built: Poppler and Tesseract as time- and memory-limited programs), an AI service later |
 | `Store`: jobs, documents, field values, history. Changed only through the journal, so it is a rebuildable view | `sqlite` (built, journaled), Postgres later |

@@ -58,6 +58,7 @@ class Job:
     recipient: str = ""
     rule_conflict: tuple = ()  # ids of rules that matched but disagreed: a person must choose
     forward_target: str = ""  # a queued forward, until it is sent or fails
+    send_hook: str = ""  # a queued webhook call, until it is answered or fails
 
 
 @dataclass(frozen=True)
@@ -98,8 +99,8 @@ class Rule:
     id: str
     company_id: str
     name: str
-    action: str  # review | hold | close | forward
-    target: str  # forward target name, only for forward
+    action: str  # review | hold | close | forward | send
+    target: str  # forward target or webhook name, only for forward and send
     enabled: bool
     conditions: tuple
     created_at: str
@@ -110,6 +111,18 @@ class Target:
     company_id: str
     name: str
     address: str
+
+
+@dataclass(frozen=True)
+class Hook:
+    """A webhook an operator named (docs/INTEGRATIONS.md). Jobs can be sent only to a named webhook."""
+    company_id: str
+    name: str
+    url: str
+    fields: tuple = ()  # the value names to send; empty sends every value
+    keep: tuple = ()  # answer keys that become job values, as <name>.<key>
+    wait: str = "10s"  # none | 10s | 1m
+    on_fail: str = "hold"  # hold | carry-on
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 """Routing rules. A rule is a name, 1 to 10 conditions (a field plus a case-insensitive regex) and one
-move. Every condition must match. Moves: review, hold, close, forward (to a named target). Rules that
+move. Every condition must match. Moves: review, hold, close, forward (to a named target), send (to a
+named webhook). Rules that
 match and agree make one move; rules that match and disagree move nothing and flag the job for a person.
 
 Pure: no I/O. User patterns are screened when saved (length, nested repeats, alternation inside a
@@ -14,7 +15,7 @@ from .errors import RuleError
 from .models import Condition, Rule
 
 FIELDS = ("from", "to", "subject", "body", "filename", "format")
-ACTIONS = ("review", "hold", "close", "forward")
+ACTIONS = ("review", "hold", "close", "forward", "send")
 MAX_PATTERN, MAX_CONDITIONS = 200, 10
 MAX_BODY, MAX_FIELD = 20_000, 1_000
 TARGET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
@@ -92,8 +93,11 @@ def validate_rule(name, action, conditions, target=""):
     if action == "forward":
         if not TARGET_NAME.match(target or ""):
             raise RuleError("a forward rule needs the name of a forward target")
+    elif action == "send":
+        if not TARGET_NAME.match(target or ""):
+            raise RuleError("a send rule needs the name of a webhook")
     elif target:
-        raise RuleError("only a forward rule has a target")
+        raise RuleError("only a forward or send rule has a target")
     if not conditions:
         raise RuleError("at least one condition is required")
     if len(conditions) > MAX_CONDITIONS:
@@ -115,7 +119,7 @@ def validate_rule(name, action, conditions, target=""):
         except (re.error, RecursionError, OverflowError):
             raise RuleError(f"condition {i}: not a valid regular expression") from None
         out.append(Condition(field, pattern))
-    return name, action, target if action == "forward" else "", tuple(out)
+    return name, action, target if action in ("forward", "send") else "", tuple(out)
 
 
 def _values(field: str, f: Facts) -> list:

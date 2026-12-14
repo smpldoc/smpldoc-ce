@@ -1,5 +1,6 @@
 """Job moves. Same rules the old product used, on smpldoc-ce's statuses:
-received -> extracting -> ready (a person decides) | held | closed | done (forwarded) | failed."""
+received -> extracting -> ready (a person decides) | held | closed | done (forwarded) | failed.
+A send to a webhook keeps the job ready and adds the answer to its values."""
 from .errors import SmpldocError
 
 TABLE = {
@@ -10,6 +11,7 @@ TABLE = {
     "reprocess": {"extracting": "extracting", "ready": "extracting", "held": "extracting", "failed": "extracting",
                   "closed": "extracting", "done": "extracting"},
     "forward": {"ready": "ready"},  # stays ready until the mail is actually sent
+    "send": {"ready": "ready"},  # to a webhook; stays ready until it answers (docs/INTEGRATIONS.md)
 }
 
 
