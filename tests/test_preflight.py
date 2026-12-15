@@ -118,8 +118,9 @@ class PreflightTest(unittest.TestCase):
     def test_a_broken_journal_fails_and_nothing_is_rebuilt_from_it(self):
         self.fill()
         folder = os.path.join(self.data, "journal")
-        name = sorted(os.listdir(folder))[0]
-        with open(os.path.join(folder, name), "r+b") as f:
+        path = os.path.join(folder, sorted(os.listdir(folder))[0])
+        os.chmod(path, 0o600)  # events are written read only
+        with open(path, "r+b") as f:
             body = f.read().replace(b"acme", b"evil", 1)
             f.seek(0)
             f.write(body)
