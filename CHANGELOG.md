@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-15
+
 ### Added
 
 - **The smpldoc brand.** The portal shows the smpldoc icon and wordmark in its header and as the
