@@ -45,6 +45,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The example compose files start a small init process first** (`init: true`). It passes stop signals
+  on and cleans up the PDF and image reader programs. Each pull request's CI summary now shows the
+  image's size, layers, packages, known vulnerabilities and seconds to healthy. Decision 0005 compares
+  the build with current guidance and with how n8n builds its image.
 - **The portal is always light**, also on devices set to dark, so it looks the same for everyone.
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.1 image by its digest.
 

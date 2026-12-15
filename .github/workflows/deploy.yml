@@ -88,11 +88,18 @@ jobs:
       - name: Run it with the hardening flags and check it
         run: |
           start_smpldoc() {
-            docker run -d --name smpldoc --read-only --cap-drop ALL --security-opt no-new-privileges \
+            started=$(date +%s.%N)
+            docker run -d --name smpldoc --init --read-only --cap-drop ALL --security-opt no-new-privileges \
               --pids-limit 128 --memory 512m --tmpfs /tmp:size=16m,noexec,nosuid -v ci-data:/data \
               -e SMPLDOC_RELAY_URL=http://127.0.0.1:9 -e SMPLDOC_RELAY_TOKEN=ci-token \
               -p 127.0.0.1:8080:8080 smpldoc-ce:ci
-            for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && return 0; sleep 1; done
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8080/healthz; then
+                [ -f "$RUNNER_TEMP/start_seconds" ] || python3 -c 'import sys; print(round(float(sys.argv[2]) - float(sys.argv[1]), 1))' "$started" "$(date +%s.%N)" > "$RUNNER_TEMP/start_seconds"
+                return 0
+              fi
+              sleep 1
+            done
             docker logs smpldoc
             return 1
           }
@@ -115,3 +122,17 @@ jobs:
           curl -fsS http://127.0.0.1:8080/healthz | grep -q '"status": "ok"'
           docker logs smpldoc
           docker rm -f smpldoc
+      # Report only: the scan above is the gate. These show how the image changes from one pull request to the
+      # next (docs/decisions/0005-how-the-image-is-built.md).
+      - name: Scan every severity, for the numbers
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" -v "$RUNNER_TEMP:/out" \
+            ghcr.io/aquasecurity/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c \
+            image --input /image.tar --format json --output /out/vulns.json --exit-code 0
+      - name: Image numbers
+        run: |
+          python3 scripts/image_numbers.py \
+            --size "$(docker image inspect smpldoc-ce:ci --format '{{.Size}}')" \
+            --layers "$(docker image inspect smpldoc-ce:ci --format '{{len .RootFS.Layers}}')" \
+            --sbom "$RUNNER_TEMP/smpldoc-ce.sbom.cdx.json" --vulns "$RUNNER_TEMP/vulns.json" \
+            --start "$(cat "$RUNNER_TEMP/start_seconds")"
