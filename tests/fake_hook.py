@@ -10,9 +10,12 @@ class FakeHook:
         hook = self
 
         class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.do_POST()
+
             def do_POST(self):
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                hook.calls.append({"path": self.path, "headers": dict(self.headers), "body": body})
+                hook.calls.append({"method": self.command, "path": self.path, "headers": dict(self.headers), "body": body})
                 status, data, *extra = hook.answers.pop(0) if len(hook.answers) > 1 else hook.answers[0]
                 self.send_response(status)
                 for k, v in (extra[0] if extra else {}).items():

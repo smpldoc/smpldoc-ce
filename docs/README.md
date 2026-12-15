@@ -15,6 +15,7 @@ finished that part is.
 | [LOGGING.md](LOGGING.md) | The log: engine, ui and lifecycle lanes, one trace per job, and what a line never holds |
 | [ERRORS.md](ERRORS.md) | Every error code in the log: what happened and what to do |
 | [INTEGRATIONS.md](INTEGRATIONS.md) | Send a job to a webhook (n8n, Zapier, Make, your own API), wait for the answer and keep it |
+| [SCALING.md](SCALING.md) | How much one container takes: the `load` command, batching or queue processing, and the plan for workers |
 | [MONITORING.md](MONITORING.md) | Health per part at `/health`, and watching it from Prometheus or Grafana: when mail was last collected, and alerts when it stops |
 | [AI_SETUP.md](AI_SETUP.md) | For an AI assistant helping someone set it up: the steps, the commands and the safety rules |
 
@@ -31,11 +32,11 @@ finished that part is.
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The container, its ports and adapters, and where code goes |
 | [DURABILITY.md](DURABILITY.md) | The journal: every change logged first, rebuild, rewind and process again |
-| [FEATURES.md](FEATURES.md) | One row per feature, with its status and tests |
+| [FEATURES.md](FEATURES.md) | One row per feature, with its status and tests; each feature's version is in `smpldoc/features.json` |
 | [ROADMAP.md](ROADMAP.md) | What comes next, in order |
 | [RELEASES.md](RELEASES.md) | How a release is made and signed, and how to check one before you run it |
-| [decisions/](decisions/) | Short records of decisions: versions, how releases are made, portal access, upgrades |
-| [DESIGN.md](DESIGN.md) | How the portal will look: calm, stable, friendly |
+| [decisions/](decisions/) | Short records of decisions: versions, how releases are made, portal access, feature versions, how the image is built, upgrades |
+| [DESIGN.md](DESIGN.md) | How the portal looks, and the brand: icon, logo and wordmark |
 
 ## About the project
 

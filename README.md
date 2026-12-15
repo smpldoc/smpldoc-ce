@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/logo-dark.svg">
+    <img src="docs/assets/brand/logo-light.svg" alt="smpldoc" height="56">
+  </picture>
+</p>
+
 # smpldoc Community Edition
 
 Forward an email with documents. smpldoc reads it, pulls out the field values you care about, and

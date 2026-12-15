@@ -52,6 +52,9 @@ class ComposeTest(unittest.TestCase):
         self.assertNotIn("docker.sock", COMPOSE)
         self.assertNotRegex(COMPOSE, r"network_mode:\s*host")
 
+    def test_an_init_process_passes_on_signals_and_reaps_the_reader_programs(self):
+        self.assertRegex(COMPOSE, r"(?m)^\s+init: true$")
+
     def test_published_port_is_loopback_only_by_default(self):
         for port in re.findall(r"(?m)^\s*-\s*\"?([^\s\"]*\d+:\d+)\"?\s*$", COMPOSE):
             self.assertTrue(port.startswith("127.0.0.1:"), port)
@@ -82,6 +85,9 @@ class AwsComposeTest(unittest.TestCase):
         self.assertNotIn("privileged", AWS_COMPOSE)
         self.assertNotIn("docker.sock", AWS_COMPOSE)
         self.assertNotRegex(AWS_COMPOSE, r"network_mode:\s*host")
+
+    def test_an_init_process_passes_on_signals_and_reaps_the_reader_programs(self):
+        self.assertRegex(AWS_COMPOSE, r"(?m)^\s+init: true$")
 
     def test_no_aws_keys_anywhere_it_uses_the_role(self):
         self.assertNotRegex(AWS_COMPOSE, r"AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN)\s*[:=]")

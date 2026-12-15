@@ -8,6 +8,7 @@ from smpldoc.adapters.plain_text import PlainTextExtractor
 from tests.contracts import journaled
 from smpldoc.domain import bundle
 from smpldoc.domain.errors import ExtractError, HookRefused, HookUnreachable
+from smpldoc.domain.models import HookAnswer
 from smpldoc.domain.models import Condition
 from smpldoc.domain.intake import safe_filename, slug_from_recipient
 from smpldoc.domain.runner import Runner
@@ -547,6 +548,191 @@ class Sending(RunnerCase):
         self.assertEqual((job.status, job.send_hook), ("ready", ""))
         self.assertEqual(dies.calls[0]["headers"]["Idempotency-Key"], self.hook.calls[0]["headers"]["Idempotency-Key"],
                          "the repeat carries the same key, so the service can tell")
+
+
+class Clock:
+    def __init__(self, now=1_700_000_000):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+class Polling(RunnerCase):
+    """A slow service answers 202 with a status address; smpldoc checks back without blocking, until the
+    webhook's wait runs out (docs/INTEGRATIONS.md)."""
+
+    def setUp(self):
+        super().setUp()
+        self.clock = Clock()
+        self.store.add_hook(self.acme.id, "slow", "https://hooks.example.test/in", keep=["status"], wait="24h")
+        self.rule("Slow", "send", ("subject", "invoice"), target="slow")
+        self.hook = MemoryWebhook([HookAnswer(202, b"", "/s/1", None)])
+
+    def start(self):
+        self.deliver(mail(subject="March Invoice"))
+        self.r = self.runner(integration=self.hook, hook_secret=b"s" * 32, clock=self.clock)
+        summary = self.r.run_once()
+        return summary, self.only_job()
+
+    def again(self, advance):
+        self.clock.now += advance
+        return self.r.run_once()
+
+    def test_a_202_with_a_status_address_waits_without_blocking(self):
+        summary, job = self.start()
+        self.assertEqual((summary.waiting, summary.sent), (1, 0))
+        self.assertEqual((job.status, job.send_hook, job.send_poll), ("ready", "slow", "https://hooks.example.test/s/1"))
+        self.assertEqual(job.send_deadline, 1_700_000_000 + 86_400)
+        self.assertEqual(self.steps(job)[-1], ("send", "waiting"))
+        self.assertEqual(self.sleeps, [], "the runner never sleeps while a service works")
+
+    def test_checks_back_on_a_slowing_schedule_and_keeps_the_final_answer(self):
+        self.start()
+        self.hook.polls = [HookAnswer(202, b""), HookAnswer(200, b'{"status": "approved"}')]
+        self.again(5)
+        self.assertEqual(self.hook.poll_calls, [], "not due yet: the first check is after 10 seconds")
+        self.again(5)
+        self.assertEqual(len(self.hook.poll_calls), 1)
+        self.again(29)
+        self.assertEqual(len(self.hook.poll_calls), 1, "then after 30 more")
+        summary = self.again(1)
+        self.assertEqual(summary.sent, 1)
+        job = self.only_job()
+        self.assertEqual((job.status, job.send_hook, job.send_poll, job.error), ("ready", "", "", ""))
+        self.assertEqual({v.name: v.value for v in self.store.list_field_values(self.acme.id, job.id)}["slow.status"], "approved")
+        self.assertEqual(self.hook.poll_calls[0]["url"], "https://hooks.example.test/s/1")
+        self.assertIn("Smpldoc-Signature", self.hook.poll_calls[0]["headers"])
+        self.assertEqual([s for s in self.steps(job) if s[0] == "send"], [("send", "waiting"), ("send", "ok")],
+                         "a still-working check writes nothing")
+
+    def test_retry_after_sets_the_next_check(self):
+        self.start()
+        self.hook.polls = [HookAnswer(202, b"", None, "120"), HookAnswer(200, b'{"status": "ok"}')]
+        self.again(10)
+        self.again(119)
+        self.assertEqual(len(self.hook.poll_calls), 1)
+        self.again(1)
+        self.assertEqual(len(self.hook.poll_calls), 2)
+
+    def test_a_busy_status_address_is_tried_again_later_not_failed(self):
+        self.start()
+        self.hook.polls = [HookUnreachable("busy"), HookAnswer(200, b'{"status": "ok"}')]
+        self.again(10)
+        self.assertEqual(self.only_job().send_hook, "slow")
+        self.again(30)
+        self.assertEqual((self.only_job().send_hook, self.only_job().error), ("", ""))
+
+    def test_no_answer_by_the_end_of_the_wait_holds_the_job(self):
+        self.start()
+        self.hook.polls = [HookAnswer(202, b"")]
+        self.again(86_400)
+        job = self.only_job()
+        self.assertEqual((job.status, job.send_hook, job.send_poll, job.error), ("held", "", "", "HookTimedOut"))
+
+    def test_a_refused_check_or_a_bad_final_answer_is_a_failure(self):
+        self.start()
+        self.hook.polls = [HookRefused("gone")]
+        self.again(10)
+        self.assertEqual((self.only_job().status, self.only_job().error), ("held", "HookRefused"))
+
+    def test_a_status_address_on_another_host_is_a_bad_answer(self):
+        self.hook = MemoryWebhook([HookAnswer(202, b"", "https://evil.example.test/s", None)])
+        _, job = self.start()
+        self.assertEqual((job.status, job.send_poll, job.error), ("held", "", "HookBadAnswer"))
+
+    def test_a_202_without_a_status_address_is_read_like_any_answer(self):
+        self.hook = MemoryWebhook([HookAnswer(202, b'{"status": "queued"}')])
+        _, job = self.start()
+        self.assertEqual((job.send_hook, job.error), ("", ""))
+        self.assertIn(("slow.status", "queued"), {(v.name, v.value) for v in self.store.list_field_values(self.acme.id, job.id)})
+
+    def test_without_waiting_a_202_is_simply_accepted(self):
+        self.store.add_hook(self.acme.id, "fire", "https://hooks.example.test/f", wait="none")
+        self.store.delete_rule(self.acme.id, self.store.list_rules(self.acme.id)[0].id)
+        self.rule("Fire", "send", ("subject", "invoice"), target="fire")
+        _, job = self.start()
+        self.assertEqual((job.send_hook, job.send_poll, job.error), ("", "", ""))
+
+    def test_after_a_restart_the_wait_carries_on(self):
+        self.start()
+        self.hook.polls = [HookAnswer(200, b'{"status": "approved"}')]
+        self.clock.now += 1
+        self.runner(integration=self.hook, clock=self.clock).run_once()  # a new runner: no schedule in memory
+        self.assertEqual(len(self.hook.poll_calls), 1, "a restart checks at once")
+        self.assertEqual(self.only_job().send_hook, "")
+
+
+class AnswerRules(RunnerCase):
+    """Rules on values: value.NAME matches a value read from a document or kept from an answer. After an
+    answer, only rules that read that webhook's answer run, so a job moves on by itself without looping."""
+
+    def setUp(self):
+        super().setUp()
+        self.store.add_hook(self.acme.id, "approvals", "https://hooks.example.test/in", keep=["status"])
+        self.store.add_target(self.acme.id, "accounts", "ap@example.com")
+        self.rule("Ask", "send", ("subject", "invoice"), target="approvals")
+
+    def run_with(self, answer, **kw):
+        self.deliver(mail(subject="March Invoice"))
+        self.out = MemoryMailOut()
+        self.hook = MemoryWebhook([answer])
+        self.runner(integration=self.hook, mail_out=self.out, **kw).run_once()
+        return self.only_job()
+
+    def test_an_approved_answer_forwards_the_job(self):
+        self.rule("Approved", "forward", ("value.approvals.status", "^approved$"), target="accounts")
+        job = self.run_with(b'{"status": "approved"}')
+        self.assertEqual(job.status, "done")
+        self.assertEqual(len(self.out.sent), 1)
+        self.assertEqual([s[0] for s in self.steps(job)][-4:], ["finish", "send", "rules", "deliver"])
+
+    def test_a_rejected_answer_closes_the_job(self):
+        self.rule("Approved", "forward", ("value.approvals.status", "^approved$"), target="accounts")
+        self.rule("Rejected", "close", ("value.approvals.status", "^rejected$"))
+        job = self.run_with(b'{"status": "rejected"}')
+        self.assertEqual(job.status, "closed")
+        self.assertEqual(self.out.sent, [])
+
+    def test_with_no_rule_on_the_answer_the_job_waits_for_a_person(self):
+        job = self.run_with(b'{"status": "approved"}')
+        self.assertEqual((job.status, job.send_hook), ("ready", ""))
+        self.assertEqual(len(self.hook.calls), 1, "the send rule did not run again")
+
+    def test_a_rule_never_sends_a_job_back_to_the_webhook_that_answered(self):
+        self.rule("Again", "send", ("value.approvals.status", "retry"), target="approvals")
+        job = self.run_with(b'{"status": "retry"}')
+        self.assertEqual((job.status, job.send_hook), ("ready", ""))
+        self.assertEqual(len(self.hook.calls), 1)
+        self.assertEqual(self.steps(job)[-1], ("rules", "ok"))
+        self.assertEqual([e.detail for e in self.store.list_events(self.acme.id, job.id) if e.step == "rules"][-1], "loop")
+
+    def test_answer_rules_that_disagree_flag_the_job(self):
+        self.rule("A", "hold", ("value.approvals.status", "."))
+        self.rule("B", "close", ("value.approvals.status", "."))
+        job = self.run_with(b'{"status": "maybe"}')
+        self.assertEqual((job.status, len(job.rule_conflict)), ("ready", 2))
+
+    def test_two_webhooks_cannot_send_a_job_back_and_forth_forever(self):
+        from smpldoc.domain.runner import MAX_SENDS
+        self.store.add_hook(self.acme.id, "other", "https://other.example.test/in", keep=["status"])
+        self.rule("To other", "send", ("value.approvals.status", "."), target="other")
+        self.rule("Back", "send", ("value.other.status", "."), target="approvals")
+        self.deliver(mail(subject="March Invoice"))
+        hook = MemoryWebhook([b'{"status": "again"}'])
+        for _ in range(MAX_SENDS * 2):
+            self.runner(integration=hook).run_once()
+        job = self.only_job()
+        self.assertEqual(len(hook.calls), MAX_SENDS)
+        self.assertEqual((job.status, job.send_hook), ("ready", ""))
+        self.assertEqual([e.detail for e in self.store.list_events(self.acme.id, job.id) if e.step == "rules"][-1], "limit")
+
+    def test_values_read_from_documents_can_route_a_job_too(self):
+        self.store.delete_rule(self.acme.id, self.store.list_rules(self.acme.id)[0].id)
+        self.rule("Big", "hold", ("value.total", r"^9\."))
+        self.deliver(mail(subject="March Invoice"))
+        self.runner().run_once()
+        self.assertEqual(self.only_job().status, "held")
 
 
 class FlakyBundles(MemoryBundleStore):

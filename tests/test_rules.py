@@ -1,6 +1,7 @@
 import unittest
 
-from smpldoc.domain.rules import (ACTIONS, FIELDS, MAX_CONDITIONS, MAX_PATTERN, Facts, RuleError, evaluate, validate_rule)
+from smpldoc.domain.rules import (ACTIONS, FIELDS, MAX_CONDITIONS, MAX_PATTERN, Facts, RuleError, answer_rules, evaluate,
+                                  evaluate_json, to_json, decision_from_json, validate_rule)
 from smpldoc.domain.models import Condition, Rule
 
 
@@ -96,6 +97,35 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(evaluate([a, rule(rid="c", action="forward", target="ap")], FACTS).kind, "move")
         d = evaluate([a], FACTS)
         self.assertEqual((d.action, d.target), ("forward", "ap"))
+
+    # ---- value.NAME: a value read from a document, or kept from a webhook's answer (docs/INTEGRATIONS.md)
+    def test_a_value_field_matches_any_value_with_that_name(self):
+        facts = Facts("a@b.test", "c@d.test", "s", "b", (), values=(("total", "980.00"), ("approvals.status", "approved"),
+                                                                       ("total", "12.00")))
+        self.assertEqual(evaluate([rule(conds=[("value.approvals.status", "^approved$")])], facts).kind, "move")
+        self.assertEqual(evaluate([rule(conds=[("value.total", r"^12\.")])], facts).kind, "move", "any value of the name")
+        self.assertEqual(evaluate([rule(conds=[("value.approvals.status", "^rejected$")])], facts).kind, "none")
+        self.assertEqual(evaluate([rule(conds=[("value.missing", ".*")])], facts).kind, "none", "a missing value never matches")
+        self.assertEqual(evaluate([rule(conds=[("value.total", "980")])], FACTS).kind, "none", "no values at all")
+
+    def test_value_fields_are_checked_when_saved(self):
+        ok = lambda field: validate_rule("R", "hold", [(field, "x")])
+        self.assertEqual(ok("value.approvals.status")[3][0].field, "value.approvals.status")
+        ok("value.Invoice number")
+        for field in ("value.", "value", "values.total", "value.a=b", "value.x\ny", "value." + "x" * 81):
+            with self.assertRaises(RuleError, msg=field):
+                ok(field)
+
+    def test_values_survive_the_trip_to_the_guarded_process(self):
+        facts = Facts("a@b.test", "c@d.test", "s", "b", (), values=(("approvals.status", "approved"),))
+        r = rule(conds=[("value.approvals.status", "approved")])
+        self.assertEqual(decision_from_json(evaluate_json(to_json([r], facts))).kind, "move")
+
+    def test_after_an_answer_only_rules_that_read_that_answer_run(self):
+        reads = rule(rid="a", conds=[("subject", "invoice"), ("value.approvals.status", "approved")])
+        other = rule(rid="b", conds=[("value.audit.ok", "true")])
+        plain = rule(rid="c", action="send", target="approvals", conds=[("subject", "invoice")])
+        self.assertEqual([r.id for r in answer_rules([reads, other, plain], "approvals")], ["a"])
 
     def test_inputs_are_truncated_before_matching(self):
         far = Facts("a@b.test", "c@d.test", "x" * 1500 + "NEEDLE", "y" * 20_500 + "NEEDLE", ())

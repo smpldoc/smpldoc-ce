@@ -1,4 +1,4 @@
-# 0004: Upgrades are a checked restart, never a live code swap
+# 0006: Upgrades are a checked restart, never a live code swap
 
 - Status: accepted
 - Date: 2026-12-14

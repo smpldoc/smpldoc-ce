@@ -60,3 +60,9 @@ class HookBadAnswer(IntegrationError):
     """The answer was too large, or not the JSON object the webhook was set to read."""
 
     permanent = True
+
+
+class HookTimedOut(IntegrationError):
+    """A slow webhook gave no final answer before its wait ran out."""
+
+    permanent = True

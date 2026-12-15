@@ -78,7 +78,7 @@ accounts with a one-time setup code, admin and member roles, and localhost-only 
 ## Safe upgrades (next, beside chapter 2)
 
 **Goal:** an upgrade never fails silently and can always be undone
-([decision 0004](decisions/0004-upgrades-by-safe-restart.md), [UPGRADES.md](UPGRADES.md)). Every
+([decision 0006](decisions/0006-upgrades-by-safe-restart.md), [UPGRADES.md](UPGRADES.md)). Every
 upgrade is a short, checked restart of the signed image. One pull request each, tests first:
 
 1. **Log lanes and error codes** (built): every log line names its lane (`engine`, `ui`, `lifecycle`),

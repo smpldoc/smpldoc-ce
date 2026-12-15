@@ -50,7 +50,8 @@ floor: raise it as tests are added, never lower it to get a change through.
 
 ## Pull requests
 
-- Keep each pull request focused on one change.
+- Keep each pull request focused on one change, and to one feature where you can. Raise the version of each
+  feature whose files you changed in `smpldoc/features.json`; CI says which ones ([decision 0004](docs/decisions/0004-features-versioned-on-their-own.md)).
 - Add or update tests for behavior changes.
 - Make sure CI is green.
 - Write the commit message for someone reading the project's history: a short imperative summary,

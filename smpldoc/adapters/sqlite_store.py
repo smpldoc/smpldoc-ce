@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS job (
   status TEXT NOT NULL, sender TEXT NOT NULL, subject TEXT NOT NULL, raw_key TEXT NOT NULL,
   error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
   recipient TEXT NOT NULL DEFAULT '', rule_conflict TEXT NOT NULL DEFAULT '', forward_target TEXT NOT NULL DEFAULT '',
-  send_hook TEXT NOT NULL DEFAULT '',
+  send_hook TEXT NOT NULL DEFAULT '', send_poll TEXT NOT NULL DEFAULT '', send_deadline INTEGER NOT NULL DEFAULT 0,
   UNIQUE (company_id, source_id));
 CREATE TABLE IF NOT EXISTS document (
   id TEXT PRIMARY KEY, company_id TEXT NOT NULL, job_id TEXT NOT NULL REFERENCES job(id),
@@ -56,9 +56,10 @@ SEARCHED = (f"lower(sender) {MATCH}", f"lower(subject) {MATCH}", f"lower(recipie
             f"EXISTS (SELECT 1 FROM field_value v WHERE v.job_id = job.id AND lower(v.value) {MATCH})")
 # Columns added after the first release of the schema: an older database file gains them on open.
 ADDED = {"job": [("recipient", "TEXT NOT NULL DEFAULT ''"), ("rule_conflict", "TEXT NOT NULL DEFAULT ''"),
-                 ("forward_target", "TEXT NOT NULL DEFAULT ''"), ("send_hook", "TEXT NOT NULL DEFAULT ''")],
+                 ("forward_target", "TEXT NOT NULL DEFAULT ''"), ("send_hook", "TEXT NOT NULL DEFAULT ''"),
+                 ("send_poll", "TEXT NOT NULL DEFAULT ''"), ("send_deadline", "INTEGER NOT NULL DEFAULT 0")],
          "document": [("kind", "TEXT NOT NULL DEFAULT 'attachment'")]}
-JOB = "id, company_id, source_id, status, sender, subject, raw_key, error, created_at, recipient, rule_conflict, forward_target, send_hook"
+JOB = "id, company_id, source_id, status, sender, subject, raw_key, error, created_at, recipient, rule_conflict, forward_target, send_hook, send_poll, send_deadline"
 RULE = "id, company_id, name, action, target, enabled, conditions, created_at"
 FINAL = ("ready", "held", "closed")
 
@@ -139,7 +140,8 @@ def _journaled(method):
 
 
 def _job(r):
-    return Job(*r[:9], recipient=r[9], rule_conflict=tuple(x for x in r[10].split(",") if x), forward_target=r[11], send_hook=r[12])
+    return Job(*r[:9], recipient=r[9], rule_conflict=tuple(x for x in r[10].split(",") if x), forward_target=r[11], send_hook=r[12],
+               send_poll=r[13], send_deadline=r[14])
 
 
 def _hook(r):
@@ -319,12 +321,15 @@ class SqliteStore:
         return cur.rowcount > 0
 
     @_journaled
-    def restore_job(self, company_id, job_id, status, error, rule_conflict, forward_target, values, to_seq=0, send_hook=""):
+    def restore_job(self, company_id, job_id, status, error, rule_conflict, forward_target, values, to_seq=0, send_hook="",
+                    send_poll="", send_deadline=0):
         """Put a job back as it was at event to_seq (job-rewind). Documents never change, so only the
         job's own fields and its values are restored. False if there is no such job."""
         with self._tx():
-            cur = self.db.execute("UPDATE job SET status = ?, error = ?, rule_conflict = ?, forward_target = ?, send_hook = ? WHERE company_id = ? AND id = ?",
-                                  (status, error, ",".join(rule_conflict), forward_target, send_hook, company_id, job_id))
+            cur = self.db.execute("UPDATE job SET status = ?, error = ?, rule_conflict = ?, forward_target = ?, send_hook = ?, "
+                                  "send_poll = ?, send_deadline = ? WHERE company_id = ? AND id = ?",
+                                  (status, error, ",".join(rule_conflict), forward_target, send_hook, send_poll, send_deadline,
+                                   company_id, job_id))
             if cur.rowcount == 0:
                 return False
             self.db.execute("DELETE FROM field_value WHERE company_id = ? AND job_id = ?", (company_id, job_id))
@@ -342,9 +347,16 @@ class SqliteStore:
         return cur.rowcount > 0
 
     @_journaled
-    def settle_send(self, company_id, job_id, ok, values=(), status="ready", error=""):
-        if status not in ("ready", "held"):
-            raise ValueError(f"after a send a job is ready or held, not {status!r}")
+    def wait_send(self, company_id, job_id, poll_url, deadline):
+        return self.db.execute("UPDATE job SET send_poll = ?, send_deadline = ? WHERE company_id = ? AND id = ? "
+                               "AND status = 'ready' AND send_hook != ''", (poll_url, int(deadline), company_id, job_id)).rowcount > 0
+
+    @_journaled
+    def settle_send(self, company_id, job_id, ok, values=(), status="ready", error="", conflict=(), forward_target="", send_hook=""):
+        """Settle a queued call. An answer's own rules may also close the job, flag a conflict, or queue a
+        forward or the next webhook, in the same event."""
+        if status not in (("ready", "held", "closed") if ok else ("ready", "held")):
+            raise ValueError(f"after a send a job is ready or held (or closed by its answer's rules), not {status!r}")
         with self._tx():
             row = self.db.execute("SELECT send_hook FROM job WHERE company_id = ? AND id = ? AND status = 'ready' AND send_hook != ''",
                                   (company_id, job_id)).fetchone()
@@ -357,8 +369,9 @@ class SqliteStore:
                 for v in values:
                     self.db.execute("INSERT INTO field_value (company_id, job_id, document_id, name, value) VALUES (?,?,?,?,?)",
                                     (company_id, job_id, v.document_id, v.name, v.value))
-            self.db.execute("UPDATE job SET status = ?, send_hook = '', error = ? WHERE company_id = ? AND id = ?",
-                            (status, error, company_id, job_id))
+            self.db.execute("UPDATE job SET status = ?, send_hook = ?, send_poll = '', send_deadline = 0, error = ?, "
+                            "rule_conflict = ?, forward_target = ? WHERE company_id = ? AND id = ?",
+                            (status, send_hook, error, ",".join(conflict), forward_target, company_id, job_id))
             return True
 
     def list_field_values(self, company_id, job_id):
@@ -373,6 +386,11 @@ class SqliteStore:
     def list_events(self, company_id, job_id):
         return [Event(*r) for r in self.db.execute(
             "SELECT company_id, job_id, step, outcome, attempt, detail, at FROM event WHERE company_id = ? AND job_id = ? ORDER BY seq", (company_id, job_id))]
+
+    def list_event_times(self, company_id, since):
+        return [tuple(r) for r in self.db.execute(
+            "SELECT e.job_id, e.step, e.outcome, e.at FROM event e JOIN job j ON j.id = e.job_id AND j.company_id = e.company_id"
+            " WHERE e.company_id = ? AND j.created_at >= ? ORDER BY e.seq", (company_id, since))]
 
     # ---- rules ---------------------------------------------------------------------------
     @_journaled

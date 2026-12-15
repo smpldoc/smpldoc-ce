@@ -33,7 +33,7 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_READER_LANGUAGES` | `eng` | Tesseract languages, joined by `+` (`eng+deu`). The image has English only: other languages need their `tesseract-ocr-*` package in your own image |
 | `SMPLDOC_READER_MAX_PAGES` | `100` | Files with more pages (1 to 2000) are not read; the job goes on and the bundle step says `too-many-pages` |
 | `SMPLDOC_POLL_SECONDS` | `30` | Seconds between pulls (1 to 3600). Errors back off up to 8 times longer |
-| `SMPLDOC_BATCH` | `10` | Messages per pull (1 to 100) |
+| `SMPLDOC_BATCH` | `10` | Messages per pull (1 to 100). A pull must finish within the relay's 5-minute lease: `load` suggests a value ([SCALING.md](SCALING.md)) |
 | `SMPLDOC_BIND` | `127.0.0.1` | Listen address. The image sets `0.0.0.0`; the portal's own mode decides who it answers |
 | `SMPLDOC_PORT` | `8080` | Listen port |
 | `SMPLDOC_PORTAL` | `local` | `local`: the portal answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`. `public`: only requests for `SMPLDOC_PUBLIC_URL`, with secure cookies and HSTS. `off`: health checks only ([decision 0003](decisions/0003-portal-access.md)) |

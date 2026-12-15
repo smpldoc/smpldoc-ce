@@ -8,12 +8,31 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The smpldoc brand.** The portal shows the smpldoc icon and wordmark in its header and as the
+  browser tab icon, served by the portal itself (`/static/icon.svg`), so it still loads nothing from
+  anywhere else. The README carries the logo, and `docs/assets/brand/` holds the icon, logo, avatar and
+  social preview for anyone writing about the project. See `docs/DESIGN.md`, Brand.
 - **Webhooks, the first 3rd-party integration.** Name a webhook once (`hook-add`), then send jobs to it
   with a `send:NAME` rule or `job-action ... send NAME`. smpldoc posts the job and its values as JSON,
   waits up to a minute, and keeps the answer keys you chose as job values. Calls are signed when
   `SMPLDOC_HOOK_SECRET_FILE` is set, carry an idempotency key, are retried when the service is busy, and
   hold the job for a person if no good answer comes. Works with n8n, Zapier, Make or your own API.
   Guide: `docs/INTEGRATIONS.md`.
+- **Slow webhooks and rules on answers.** A webhook can answer `202` with a status address on its own
+  host; smpldoc checks back without blocking other jobs, for up to 24 hours (`wait=5m` or `wait=24h`).
+  Rules can read any value with `value.NAME`, including a webhook's answer, and move the job on when the
+  answer arrives: close, hold, forward, or send it to the next webhook. Guards stop a job looping
+  between webhooks.
+
+- **`load` command: how busy is this container?** It reads the step history and prints jobs a day, the
+  busiest hour, the time per step and per job, how many jobs one container can take in and finish in an
+  hour, and one of three answers: leave it, take more per pull (`SMPLDOC_BATCH`, within the relay's lease),
+  or plan for parallel work. `/metrics` adds the time spent in cycles, so `rate()` gives the busy share.
+  Counts and times only. Guide: `docs/SCALING.md`.
+
+- **Feature versions.** Each feature in the image has its own version in `smpldoc/features.json`, shown by
+  `status` and on `/metrics` (`smpldoc_feature_info`). Every file belongs to one feature, and CI fails a
+  pull request that changes a feature without raising its version. Decision 0004.
 
 - **Search on the Jobs page.** Type words to find jobs by sender, subject, file name or a value read
   from the document. Every word must match; it works with the status tabs.
@@ -54,6 +73,11 @@ All notable changes to this project are documented here. The format follows
 
 - Log lines carry `lane`, `component` and `version`, and their time is to the millisecond. Event names
   are unchanged.
+- **The example compose files start a small init process first** (`init: true`). It passes stop signals
+  on and cleans up the PDF and image reader programs. Each pull request's CI summary now shows the
+  image's size, layers, packages, known vulnerabilities and seconds to healthy. Decision 0005 compares
+  the build with current guidance and with how n8n builds its image.
+- **The portal is always light**, also on devices set to dark, so it looks the same for everyone.
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.1 image by its digest.
 - The example compose files give the container 60 seconds to stop (`stop_grace_period`), so an upgrade
   lets a long reading step finish before the new version starts.
@@ -61,7 +85,7 @@ All notable changes to this project are documented here. The format follows
 ### Documentation
 
 - **Upgrades.** `docs/UPGRADES.md`: how to check a new release against your data before switching,
-  switch, and roll back, and the parts being built to make that safer. Decision 0004 records that an
+  switch, and roll back, and the parts being built to make that safer. Decision 0006 records that an
   upgrade is a checked restart, never a live code swap.
 
 ## [0.1.1] - 2026-12-12

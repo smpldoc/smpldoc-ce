@@ -40,6 +40,7 @@ A rule is a **name**, **1 to 10 conditions** and **one move**. A condition is a 
 | `body` | the message text (first 20,000 characters) |
 | `filename` | any attachment's file name |
 | `format` | any attachment's mime type **or** file extension (`pdf`, `xlsx`, `application/pdf`) |
+| `value.NAME` | any value with that name: read from a document (`value.invoice`) or kept from a webhook answer (`value.approvals.status`) |
 
 Moves: `review` (leave it ready for a person), `hold`, `close`, `forward:TARGET`, or `send:WEBHOOK` (call a
 webhook and keep its answer: [INTEGRATIONS.md](INTEGRATIONS.md)).
@@ -99,6 +100,6 @@ current status. An invalid move changes nothing and lists what is allowed.
 | `reopen` | closed | ready |
 | `reprocess` | any except received | extracting (extract and rules run again; values are replaced) |
 | `forward TARGET` | ready | ready, then `done` once sent |
-| `send WEBHOOK` | ready | ready, with the answer added; held if it fails and the webhook says `on-fail=hold` |
+| `send WEBHOOK` | ready | ready, with the answer added, or wherever a rule on the answer moves it; held if it fails and the webhook says `on-fail=hold` |
 
 A forward you queue is sent by the running service within its poll interval.

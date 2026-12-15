@@ -1,4 +1,5 @@
-/* smpldoc portal. Tokens and rules: docs/DESIGN.md. Calm, stable, friendly. System fonts only. */
+/* smpldoc portal. Tokens and rules: docs/DESIGN.md. Calm, stable, friendly. System fonts only.
+   Always light, also on devices set to dark (docs/DESIGN.md, Rules). */
 :root {
   --surface: #f7f7f4; --surface-raised: #ffffff; --surface-sunken: #efeee9;
   --line: #e3e2dc; --line-control: #8b8a82;
@@ -9,20 +10,7 @@
   --accent-bg: #e2efe9; --accent-ink: #165244;
   --warn-bg: #f8eedb; --warn-ink: #7a4b0c;
   --danger-bg: #f9e7e3; --danger-ink: #9e2f1f;
-  color-scheme: light dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #151715; --surface-raised: #1d201d; --surface-sunken: #111311;
-    --line: #2d312d; --line-control: #7b8079;
-    --ink: #ecede7; --ink-muted: #a5a89f;
-    --accent: #72c7ab; --on-accent: #0c2620; --focus: #8ab4f8;
-    --neutral-bg: #2a2d2a; --neutral-ink: #c9ccc4;
-    --info-bg: #1c2a3d; --info-ink: #a9c7ee;
-    --accent-bg: #18302a; --accent-ink: #9fdcc6;
-    --warn-bg: #3a2c14; --warn-ink: #f0c987;
-    --danger-bg: #3d1f1a; --danger-ink: #f3ab9d;
-  }
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
 html { background: var(--surface); color: var(--ink); font: 15px/24px system-ui, sans-serif; }
@@ -38,7 +26,9 @@ p { margin: 0 0 12px; }
 /* shell */
 .sd-top { display: flex; align-items: center; gap: 24px; padding: 12px 24px; border-bottom: 1px solid var(--line);
   background: var(--surface-raised); flex-wrap: wrap; }
-.sd-brand { font-weight: 700; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
+.sd-brand { display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
+.sd-mark { display: block; width: 24px; height: 24px; }
+.sd-wordmark { display: block; height: 18px; width: auto; }
 .sd-nav { display: flex; gap: 16px; flex: 1; }
 .sd-nav a { color: var(--ink-muted); text-decoration: none; padding: 4px 0; }
 .sd-nav a:hover { color: var(--ink); }

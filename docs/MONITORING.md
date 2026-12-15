@@ -36,6 +36,9 @@ domain through a proxy (`SMPLDOC_PORTAL=public`), block `/metrics` at the proxy,
 | `smpldoc_collect_errors_total` | counter | Collections that failed since the container started |
 | `smpldoc_jobs_total{outcome}` | counter | Jobs handled since the start: `completed`, `failed`, `held`, `delivered` and more |
 | `smpldoc_relay_waiting_messages` | gauge | Emails still waiting at the relay after the last collection. Shown only when the relay says |
+| `smpldoc_last_cycle_seconds` | gauge | How long the last good cycle took |
+| `smpldoc_cycle_seconds_total` | counter | Time spent in good cycles. `rate()` of it is the share of time the runner is busy ([SCALING.md](SCALING.md)) |
+| `smpldoc_cycles_total` | counter | Good cycles since the start |
 | `smpldoc_info{version}` | gauge | Always `1`; the label is the running version |
 | `smpldoc_component_up{component}` | gauge | `1` if the part works, `0` if it is degraded or down; parts that are off are left out (release after 0.1.1) |
 

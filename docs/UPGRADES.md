@@ -1,7 +1,7 @@
 # Upgrades
 
 How to move a running smpldoc-ce to a new release, how to go back, and what is being built to make
-both safer. The design choice is [decision 0004](decisions/0004-upgrades-by-safe-restart.md): every
+both safer. The design choice is [decision 0006](decisions/0006-upgrades-by-safe-restart.md): every
 upgrade is a short, checked restart, and code is never patched while it runs.
 
 **How finished this is:** the steps under "Upgrade" and "Roll back" work today, with commands that

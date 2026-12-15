@@ -74,6 +74,19 @@ class StoreContract:
         self.assertFalse(self.store.complete_job(self.b.id, job.id, []))
         self.assertEqual(self.store.get_job(self.a.id, job.id).status, "received")
 
+    def test_event_times_list_one_companys_recent_jobs_steps_in_order(self):
+        j1, _ = self.job(self.a, "s1")
+        j2, _ = self.job(self.a, "s2")
+        other, _ = self.job(self.b, "s3")
+        for job, company in ((j1, self.a), (j2, self.a), (other, self.b)):
+            self.store.add_event(company.id, job.id, "ingest", "ok")
+            self.store.add_event(company.id, job.id, "extract", "ok", 1, "a note that is not listed")
+        got = self.store.list_event_times(self.a.id, "2000-01-01T00:00:00+00:00")
+        self.assertEqual([(g[0], g[1], g[2]) for g in got],
+                         [(j1.id, "ingest", "ok"), (j1.id, "extract", "ok"), (j2.id, "ingest", "ok"), (j2.id, "extract", "ok")])
+        self.assertTrue(all(len(g) == 4 and g[3][:2] == "20" for g in got))  # job, step, outcome, time: no detail
+        self.assertEqual(self.store.list_event_times(self.a.id, "2999-01-01T00:00:00+00:00"), [])
+
     def test_list_jobs_filters_by_status(self):
         j1, _ = self.job(self.a, "s1")
         self.job(self.a, "s2", status="held")
@@ -269,6 +282,37 @@ class StoreContract:
         self.store.complete_job(self.a.id, j3.id, [], send_hook="approvals")
         with self.assertRaises(ValueError):
             self.store.settle_send(self.a.id, j3.id, False, status="done")
+        with self.assertRaises(ValueError):
+            self.store.settle_send(self.a.id, j3.id, False, status="closed")  # only an answer's rules may close
+
+    def test_a_send_can_wait_on_a_status_address_until_settled(self):
+        job, _ = self.job(self.a, "w1")
+        self.store.complete_job(self.a.id, job.id, [], send_hook="approvals")
+        self.assertTrue(self.store.wait_send(self.a.id, job.id, "https://hooks.example.test/s/1", 1700086400))
+        got = self.store.get_job(self.a.id, job.id)
+        self.assertEqual((got.send_hook, got.send_poll, got.send_deadline), ("approvals", "https://hooks.example.test/s/1", 1700086400))
+        self.assertEqual([j.id for j in self.store.list_to_send()], [job.id], "still to be checked")
+        self.assertFalse(self.store.wait_send(self.b.id, job.id, "https://x.test/", 1), "scoped by company")
+        self.store.settle_send(self.a.id, job.id, True, [])
+        got = self.store.get_job(self.a.id, job.id)
+        self.assertEqual((got.send_hook, got.send_poll, got.send_deadline), ("", "", 0))
+        self.assertFalse(self.store.wait_send(self.a.id, job.id, "https://hooks.example.test/s/1", 1), "nothing queued")
+
+    def test_an_answer_can_settle_straight_into_the_move_its_rules_chose(self):
+        jobs = []
+        for i in range(4):
+            j, _ = self.job(self.a, f"m{i}")
+            self.store.complete_job(self.a.id, j.id, [], send_hook="approvals")
+            jobs.append(j)
+        self.store.settle_send(self.a.id, jobs[0].id, True, [], status="closed")
+        self.store.settle_send(self.a.id, jobs[1].id, True, [], forward_target="ap")
+        self.store.settle_send(self.a.id, jobs[2].id, True, [], send_hook="audit")
+        self.store.settle_send(self.a.id, jobs[3].id, True, [], conflict=("r1", "r2"))
+        g = [self.store.get_job(self.a.id, j.id) for j in jobs]
+        self.assertEqual(g[0].status, "closed")
+        self.assertEqual((g[1].status, g[1].forward_target), ("ready", "ap"))
+        self.assertEqual((g[2].status, g[2].send_hook), ("ready", "audit"))
+        self.assertEqual((g[3].status, g[3].rule_conflict), ("ready", ("r1", "r2")))
 
     def test_held_jobs_cannot_be_completed(self):
         job, _ = self.job(self.a, status="held")

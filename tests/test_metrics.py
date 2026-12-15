@@ -47,6 +47,14 @@ class MetricsTest(unittest.TestCase):
         self.assertIn('smpldoc_jobs_total{outcome="failed"} 1', text)
         self.assertIn('smpldoc_jobs_total{outcome="held"} 1', text)
 
+    def test_busy_time_is_counted_so_its_rate_is_how_busy_the_container_is(self):
+        self.m.collected(SimpleNamespace(), seconds=2.5)
+        self.m.collected(SimpleNamespace(), seconds=0.5)
+        text = self.m.render()
+        self.assertIn("smpldoc_last_cycle_seconds 0.5", text)
+        self.assertIn("smpldoc_cycle_seconds_total 3", text)
+        self.assertIn("smpldoc_cycles_total 2", text)
+
     def test_a_failed_collection_keeps_the_last_good_time(self):
         self.m.collected(SimpleNamespace())
         self.now[0] += 600
@@ -62,7 +70,7 @@ class MetricsTest(unittest.TestCase):
         self.assertIn("smpldoc_next_collect_timestamp_seconds 1800000120", self.m.render())
 
     def test_the_relay_queue_shows_when_the_relay_said_it(self):
-        m = Metrics(clock=lambda: 0, version="1", waiting=lambda: 7)
+        m = Metrics(clock=lambda: 0, version="1", waiting=lambda: 7, features={"webhook": "0.2.0"})
         self.assertIn("smpldoc_relay_waiting_messages 7", m.render())
 
     def test_every_line_is_a_number_with_no_text_from_mail(self):
@@ -70,7 +78,7 @@ class MetricsTest(unittest.TestCase):
         for line in lines(self.m.render()):
             name, value = line.rsplit(" ", 1)
             float(value)
-            self.assertRegex(name, r'^smpldoc_[a-z_]+(\{(version|outcome)="[a-z0-9._]+"\})?$')
+            self.assertRegex(name, r'^smpldoc_[a-z_]+(\{((version|outcome)="[a-z0-9._]+"|feature="[a-z0-9-]+",version="[0-9.]+")\})?$')
 
 
 class RunLoopRecordsTest(unittest.TestCase):
@@ -85,7 +93,8 @@ class RunLoopRecordsTest(unittest.TestCase):
                     raise o
                 return o
         waits = iter([False] * (len(outcomes) - 1) + [True])
-        run_loop(R(), Heartbeat(), 1, lambda s: next(waits), lambda f: None, metrics=metrics)
+        ticks = iter(float(t) for t in range(0, 4 * len(outcomes), 2))  # each cycle takes 2 seconds
+        run_loop(R(), Heartbeat(), 1, lambda s: next(waits), lambda f: None, metrics=metrics, timer=lambda: next(ticks))
         return metrics.render()
 
     def test_success_error_and_pacing_are_recorded(self):
@@ -93,6 +102,8 @@ class RunLoopRecordsTest(unittest.TestCase):
         self.assertIn('smpldoc_jobs_total{outcome="completed"} 1', text)
         self.assertIn("smpldoc_collect_errors_total 1", text)
         self.assertIn("smpldoc_next_collect_timestamp_seconds 31", text)
+        self.assertIn("smpldoc_last_cycle_seconds 2", text)
+        self.assertIn("smpldoc_cycles_total 1", text)
 
 
 class ServedTest(unittest.TestCase):

@@ -14,17 +14,23 @@ CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
 
 class Metrics:
-    def __init__(self, clock=time.time, version="", waiting=lambda: None, health=None):
+    def __init__(self, clock=time.time, version="", waiting=lambda: None, features=None, health=None):
         self._clock, self._version, self._waiting, self._health = clock, version, waiting, health
+        self._features = dict(features or {})
         self._lock = threading.Lock()
         self._attempt = self._success = self._next = 0.0
         self._ok = False
         self._errors = 0
         self._jobs = dict.fromkeys(OUTCOMES, 0)
+        self._cycle = self._busy = 0.0
+        self._cycles = 0
 
-    def collected(self, summary):
-        """A collection ran: mail was asked for (there may have been none) and handled."""
+    def collected(self, summary, seconds=0.0):
+        """A collection ran: mail was asked for (there may have been none) and handled, in `seconds`."""
         with self._lock:
+            self._cycle = float(seconds)
+            self._busy += float(seconds)
+            self._cycles += 1
             self._attempt = self._success = self._clock()
             self._ok = True
             for k in OUTCOMES:
@@ -46,6 +52,8 @@ class Metrics:
             waiting = self._waiting()
             out = [
                 ("smpldoc_info", "gauge", "The running version.", [(f'{{version="{self._version}"}}', 1)]),
+                ("smpldoc_feature_info", "gauge", "Each feature's own version (docs/decisions/0004).",
+                 [(f'{{feature="{k}",version="{v}"}}', 1) for k, v in self._features.items()]),
                 ("smpldoc_last_collect_success_timestamp_seconds", "gauge",
                  "When mail was last collected without an error (0: not yet).", [("", self._success)]),
                 ("smpldoc_last_collect_attempt_timestamp_seconds", "gauge",
@@ -56,6 +64,11 @@ class Metrics:
                 ("smpldoc_collect_errors_total", "counter", "Collections that failed since the start.", [("", self._errors)]),
                 ("smpldoc_jobs_total", "counter", "Jobs handled since the start, by outcome.",
                  [(f'{{outcome="{k}"}}', v) for k, v in self._jobs.items()]),
+                ("smpldoc_last_cycle_seconds", "gauge", "How long the last good cycle took.", [("", round(self._cycle, 3))]),
+                ("smpldoc_cycle_seconds_total", "counter",
+                 "Time spent in good cycles since the start: its rate is the share of time the runner is busy.",
+                 [("", round(self._busy, 3))]),
+                ("smpldoc_cycles_total", "counter", "Good cycles since the start.", [("", self._cycles)]),
             ]
             if self._health is not None:  # smpldoc/health.py: 1 if the part works, 0 if degraded or down
                 parts = [(p, s["status"]) for p, s in self._health.snapshot().items() if s["status"] != "off"]

@@ -17,8 +17,8 @@ class UpgradeGuideTest(unittest.TestCase):
         self.assertIn("(UPGRADES.md)", (ROOT / "docs" / "AI_SETUP.md").read_text())
 
     def test_it_records_the_decision(self):
-        self.assertIn("decisions/0004-upgrades-by-safe-restart.md", GUIDE)
-        self.assertTrue((ROOT / "docs" / "decisions" / "0004-upgrades-by-safe-restart.md").exists())
+        self.assertIn("decisions/0006-upgrades-by-safe-restart.md", GUIDE)
+        self.assertTrue((ROOT / "docs" / "decisions" / "0006-upgrades-by-safe-restart.md").exists())
 
     def test_it_checks_the_signature_and_saves_the_previous_digest_before_switching(self):
         switch = GUIDE.index("docker compose up -d")

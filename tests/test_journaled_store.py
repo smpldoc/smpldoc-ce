@@ -61,9 +61,10 @@ class EveryWriteIsAnEvent(unittest.TestCase):
         before = len(self.types())
         self.store.add_hook(acme.id, "approvals", "https://hooks.acme.test/in", keep=["status"])
         self.store.move_job(acme.id, job.id, ["done"], "ready", send_hook="approvals")
+        self.store.wait_send(acme.id, job.id, "https://hooks.acme.test/s/1", 1700086400)
         self.store.settle_send(acme.id, job.id, True, [NewValue("", "approvals.status", "approved")])
         self.store.delete_hook(acme.id, "approvals")
-        self.assertEqual(self.types()[before:], ["hook.added", "job.moved", "job.send_settled", "hook.deleted"])
+        self.assertEqual(self.types()[before:], ["hook.added", "job.moved", "job.send_waiting", "job.send_settled", "hook.deleted"])
 
     def test_a_refused_or_repeated_change_writes_no_event(self):
         acme, job = busy_day(self.store)
@@ -96,6 +97,7 @@ class TheDatabaseIsAView(unittest.TestCase):
         acme, job = busy_day(first)
         first.add_hook(acme.id, "approvals", "https://hooks.acme.test/in", keep=["status"], wait="1m")
         first.move_job(acme.id, job.id, ["done"], "ready", send_hook="approvals")
+        first.wait_send(acme.id, job.id, "https://hooks.acme.test/s/1", 1700086400)
         first.settle_send(acme.id, job.id, True, [NewValue("", "approvals.status", "approved")])
         rebuilt = JournaledStore(SqliteStore(":memory:"), journal)  # empty view: catches up from the journal
         self.assertEqual(dump(rebuilt.view), dump(first.view))

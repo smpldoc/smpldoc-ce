@@ -2,7 +2,9 @@
 
 One row per feature, so features are outlined first and built over time. A feature is **built**
 only when its tests exist and pass. Statuses: `planned`, `building`, `built`.
-New features start as a row here, then an issue, then a failing test.
+New features start as a row here, then an issue, then a failing test. Each built or building feature
+with code has its own version and files in `smpldoc/features.json`
+([decision 0004](decisions/0004-features-versioned-on-their-own.md)).
 
 | Id | Feature | Status | Tests | Notes |
 |---|---|---|---|---|
@@ -21,13 +23,17 @@ New features start as a row here, then an issue, then a failing test.
 | mail-in-s3 | Read mail SES wrote to a bucket | built | `tests/test_s3_inbox.py` | `DEPLOY_AWS.md`. Trusts only SES's own verdict header |
 | aws-signing | SigV4 on the standard library | built | `tests/test_sigv4.py` | AWS's examples, plus a botocore cross-check |
 | aws-credentials | ECS task role, EC2 role (IMDSv2) or env keys | built | `tests/test_aws_creds.py` | Roles preferred |
+| load | `load` command and busy-time metrics: jobs a day, busiest hour, time per step, capacity, and an answer (as it is, batch more, plan workers) | built | `tests/test_load.py`, `tests/test_cli_admin.py`, `tests/test_metrics.py` | `SCALING.md`. Counts and times only |
+| workers | Read documents in worker processes, containers or AWS Lambda, with one controller writing the journal | planned | | `SCALING.md`: only when `load` says so |
+| cli-admin | Commands for rules, forward targets, webhooks and job moves | built | `tests/test_cli_admin.py` | `ROUTING.md`, `INTEGRATIONS.md` |
+| feature-versions | Each feature has its own version; a pull request that changes a feature's files must raise it | built | `scripts/test_check_features.py`, `tests/test_features.py` | `smpldoc/features.json`. Shown by `status` and `/metrics`. Decision 0004 |
 | cli-jobs | `jobs` and `job` commands to see results | built | `tests/test_main.py` | The same views as the portal, for scripts |
 | mail-in-imap | Read a mailbox | planned | | |
 | mail-out | Send a forward over SMTP (SES, Microsoft 365, Gmail, any) | built | `tests/test_mail_out.py` | TLS required. `ROUTING.md` |
 | forward-targets | Forward only to named addresses an operator created | built | `tests/test_cli_admin.py`, `tests/test_runner.py` | No arbitrary destinations |
 | job-moves | review, hold, close, reopen, reprocess, forward, with the old product's rules | built | `tests/test_workflow.py`, `tests/test_cli_admin.py` | Commands and the portal |
 | rules | Route a job by regex on from, to, subject, body, file name and format | built | `tests/test_rules.py`, `tests/test_rules_guard.py` | Time-limited subprocess; conflicts go to a person |
-| webhook | Send a job to a named webhook (n8n, Zapier, Make, your own API), wait for the answer, keep chosen keys as values | building | `tests/test_hooks.py`, `tests/test_webhook_out.py`, `tests/test_runner.py`, `tests/test_cli_admin.py`, `tests/test_adapters.py` | `INTEGRATIONS.md`. Built: named webhooks, `send:` rule move and person action, signed calls, waits up to 1 minute, retries, hold on failure. Next: `202` with status polling (up to 24 hours), files when turned on, rules on answer values, a portal screen |
+| webhook | Send a job to a named webhook (n8n, Zapier, Make, your own API), wait for the answer, keep chosen keys as values | building | `tests/test_hooks.py`, `tests/test_webhook_out.py`, `tests/test_runner.py`, `tests/test_cli_admin.py`, `tests/test_adapters.py` | `INTEGRATIONS.md`. Built: named webhooks, `send:` rule move and person action, signed calls, retries, hold on failure, `202` with checks back on the same host for up to 24 hours, rules on values and answers (`value.NAME`) with loop guards. Next: files when turned on, a portal screen |
 | chat-message | Post a short message to Slack or Microsoft Teams when a job is ready or held | planned | | Through an incoming webhook the operator made. A message only |
 | lambda | Call an AWS Lambda function in the operator's account and use its answer | planned | | The platform's role, never a saved key |
 | bundle-format | Bundle format v1.0: schemas, example bundle, validator, `bundle-validate` | built | `tests/test_bundle.py`, `tests/test_schema_check.py` | `BUNDLE_FORMAT.md` |
@@ -44,7 +50,7 @@ New features start as a row here, then an issue, then a failing test.
 | extract-pdf-image | Read PDF, TIFF, JPEG and PNG: a PDF's own text, OCR for scans and images, with positions and confidence | built | `tests/test_reading.py`, `tests/test_local_reader.py` (CI runs it in the image), `tests/test_runner.py`, `tests/test_main.py` | Poppler and Tesseract in the image, offline, each call time- and memory-limited (issue #9). `Name: value` labels become fields. `SMPLDOC_READER*` in `CONFIG.md` |
 | card | Classify each document and write its quick-read card: kind, category, parties, dates, totals, language, summary | built | `tests/test_card.py`, `tests/test_bundle_writer.py` | Offline rules in `domain/card.py`; unclear parts are left out, never guessed. `BUNDLE_FORMAT.md` |
 | index | Search cards; `reindex` rebuilds the index from storage | planned | | |
-| upgrade-guide | Upgrade and roll back with the commands that exist today; 60-second stop in the example compose files | built | `tests/test_upgrades_doc.py`, `tests/test_container.py` | `UPGRADES.md`, decision 0004 |
+| upgrade-guide | Upgrade and roll back with the commands that exist today; 60-second stop in the example compose files | built | `tests/test_upgrades_doc.py`, `tests/test_container.py` | `UPGRADES.md`, decision 0006 |
 | log-lanes | Log lines name their lane (engine, ui, lifecycle), part and, on a warning or error, a listed code; the job id is the trace; `SMPLDOC_LOG=debug` adds step timings | built | `tests/test_logs.py`, `tests/test_error_codes.py`, `tests/test_runner.py`, `tests/test_main.py` | `LOGGING.md`, `ERRORS.md`. A test reads every log call in the source |
 | component-health | `/health` per part, `smpldoc_component_up`, a pause on forwarding after 3 failures in a row, the portal started again if it stops, a line for admins in the portal | built | `tests/test_health.py`, `tests/test_supervise.py`, `tests/test_runner.py`, `tests/test_portal_web.py`, `tests/test_main.py` | `MONITORING.md`. Fed by the log lines; codes and states only |
 | feature-level | Versioned journal events and an operator-raised feature level, so rollback stays safe; a version stops at start (`SD-STORE-105`) on data a newer one wrote | built | `tests/test_feature_level.py`, `tests/test_journaled_store.py`, `tests/test_upgrades_doc.py` | `UPGRADES.md`. `feature-level [raise]`; every version reads level 1 today |

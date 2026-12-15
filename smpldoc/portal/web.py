@@ -26,6 +26,9 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 JOB_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 CSS_PATH = os.path.join(os.path.dirname(__file__), "portal.css")
+# The brand (docs/DESIGN.md): the icon and the wordmark outlined into a path, so the portal loads no font.
+ICON_PATH = os.path.join(os.path.dirname(__file__), "icon.svg")
+WORDMARK_PATH = os.path.join(os.path.dirname(__file__), "wordmark.svg")
 STATUSES = ("received", "extracting", "ready", "held", "failed", "done", "closed")
 BADGE = {"received": "neutral", "closed": "neutral", "extracting": "info", "ready": "accent", "done": "accent",
          "held": "warn", "failed": "danger"}
@@ -74,6 +77,10 @@ class Portal:
         self.session_cookie, self.form_cookie = f"{prefix}smpldoc", f"{prefix}smpldoc_form"
         with open(CSS_PATH, "rb") as f:
             self.css = f.read()
+        with open(ICON_PATH, "rb") as f:
+            self.icon = f.read()
+        with open(WORDMARK_PATH, encoding="utf-8") as f:
+            self.wordmark = f.read().strip()
 
     # ---- plumbing
     def handle(self, req: Request) -> Response:
@@ -126,6 +133,8 @@ class Portal:
         path = req.path
         if path == "/static/portal.css" and req.method in ("GET", "HEAD"):
             return Response(200, self.css, [("Content-Type", "text/css; charset=utf-8")])
+        if path == "/static/icon.svg" and req.method in ("GET", "HEAD"):
+            return Response(200, self.icon, [("Content-Type", "image/svg+xml")])
         if not self._host_ok(req.headers.get("host", "")):
             return self._page(403, "Not available here", self._wrong_host(), shell=False)
         if req.method not in ("GET", "HEAD", "POST"):
@@ -189,8 +198,11 @@ class Portal:
                    f'<button class="sd-button sd-button--quiet" type="submit">Sign out</button></form></div>')
         doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
                f'<meta name="viewport" content="width=device-width, initial-scale=1">'
-               f'<title>{e(title)} · smpldoc</title><link rel="stylesheet" href="/static/portal.css"></head>'
-               f'<body><header class="sd-top"><a class="sd-brand" href="/">smpldoc</a>{nav}</header>'
+               f'<title>{e(title)} · smpldoc</title><link rel="stylesheet" href="/static/portal.css">'
+               f'<link rel="icon" href="/static/icon.svg" type="image/svg+xml"></head>'
+               f'<body><header class="sd-top"><a class="sd-brand" href="/" aria-label="smpldoc home">'
+               f'<img class="sd-mark" src="/static/icon.svg" alt="" width="24" height="24">{self.wordmark}</a>'
+               f'{nav}</header>'
                f'<main class="sd-page"><h1>{e(title)}</h1>{self._health_notice(session if shell else None)}{body}</main></body></html>')
         return Response(status, doc.encode(), [("Content-Type", "text/html; charset=utf-8"), *headers])
 
