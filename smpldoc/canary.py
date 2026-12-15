@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from smpldoc.domain.canary import Switch, Verdict, judge
 
 FILE = "upgrade.json"
-UNRECORDED = "an earlier version"  # one that did not record itself (0.1.1 and older)
+UNRECORDED = "an earlier version"  # one that did not record itself (0.1.2 and older)
 CHECK_EVERY = timedelta(minutes=5)
 REMIND_EVERY = timedelta(hours=1)
 REMIND_FOR = timedelta(days=7)

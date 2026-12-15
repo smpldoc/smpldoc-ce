@@ -10,7 +10,7 @@ keeps this page and that list the same. How log lines are written: [LOGGING.md](
 - `warn` means it will be tried again, or it is expected now and then. `error` means it gave up, and
   says what it did instead: nothing is ever silently dropped.
 - Reporting a problem: copy the log lines with the code, the `version` and the `error` name. They hold
-  no mail content, so they are safe to paste into an issue. From the release after 0.1.1, `report`
+  no mail content, so they are safe to paste into an issue. From the release after 0.1.2, `report`
   makes one file with all of that and more ([UPGRADES.md](UPGRADES.md#report-a-problem)).
 
 ```bash

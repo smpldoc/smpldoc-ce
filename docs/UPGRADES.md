@@ -102,7 +102,7 @@ Run these from the folder that holds `compose.yaml`.
    [ERRORS.md](ERRORS.md), and filter by lane to see whether the engine or the portal is at fault
    ([LOGGING.md](LOGGING.md)). Send yourself a test document and watch it arrive.
 
-   From the release after 0.1.1, `status` also has an `upgrade` block: the container watches the first
+   From the release after 0.1.2, `status` also has an `upgrade` block: the container watches the first
    jobs after the switch for you (see [After the switch](#after-the-switch)).
 
 ## Upgrade: AWS, one machine built from the repository
@@ -121,7 +121,7 @@ Note the tag you came from (`git describe --tags`) before you check out the new 
 
 ## After the switch
 
-From the release after 0.1.1, the container watches the first jobs after every version switch, so a
+From the release after 0.1.2, the container watches the first jobs after every version switch, so a
 problem that only shows on your mail is caught early. It compares them with the jobs before the switch:
 
 ```mermaid
@@ -136,7 +136,7 @@ flowchart LR
 - A job is **bad** if it failed, or if it is still waiting to be read 30 minutes after it arrived.
 - The container notes the switch in `upgrade.json` in the data folder: the version, the one before it
   and since when. It is a local file, not an event in the journal, so older versions ignore it and going
-  back stays safe. Data from 0.1.1 or older counts as a switch from "an earlier version".
+  back stays safe. Data from 0.1.2 or older counts as a switch from "an earlier version".
   With bucket storage the note is on the container's own disk, so a new container on the same
   bucket also watches its first jobs. That is harmless: it only recommends.
 - Where you see it: `status` (the `upgrade` block, with counts), `/health` (the part `lifecycle.upgrade`),
@@ -144,7 +144,7 @@ flowchart LR
   for a week after the switch ([ERRORS.md](ERRORS.md#sd-upg-101)).
 - It only recommends. It never rolls back on its own: the container never changes its own image.
 - What it does not see: values read wrongly while jobs still succeed. Look at a few jobs yourself.
-  And after going back to 0.1.1 or older and up again, the first verdict stays, because those versions
+  And after going back to 0.1.2 or older and up again, the first verdict stays, because those versions
   do not note the switch.
 
 ## Roll back
@@ -167,7 +167,7 @@ was never confirmed.
 
 ## Report a problem
 
-From the release after 0.1.1, `report` writes one support file to attach to a bug report:
+From the release after 0.1.2, `report` writes one support file to attach to a bug report:
 
 ```bash
 docker compose run --rm smpldoc report > smpldoc-report.json
@@ -208,7 +208,7 @@ added a webhook ([INTEGRATIONS.md](INTEGRATIONS.md)) since.
 ## How upgrades are tested
 
 Every pull request runs the upgrade test (`scripts/upgrade_test.py`) in `_auto:deploy`. For each of the
-last three releases (today 0.1.0 and 0.1.1), on this machine only, with a stand-in relay and mail server:
+last three releases (today 0.1.0, 0.1.1 and 0.1.2), on this machine only, with a stand-in relay and mail server:
 
 ```mermaid
 flowchart LR
@@ -243,7 +243,7 @@ this order ([ROADMAP.md](ROADMAP.md)).
 | Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then (see [Feature level](UPGRADES.md#feature-level), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
 | `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules (step 4 above, [CONFIG.md](CONFIG.md)) | Built, in the release after 0.1.1 |
 | Upgrade test on every pull request | Upgrades data written by the last three releases, then rolls each back, and blocks the merge if anything changed ([How upgrades are tested](#how-upgrades-are-tested), [RELEASES.md](RELEASES.md)) | Built |
-| `report` and a canary | A redacted support file for a bug report, and a check on the first jobs after a switch that recommends a rollback ([After the switch](#after-the-switch), [Report a problem](#report-a-problem), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
+| `report` and a canary | A redacted support file for a bug report, and a check on the first jobs after a switch that recommends a rollback ([After the switch](#after-the-switch), [Report a problem](#report-a-problem), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.2 |
 
 Not planned: patching code while it runs, tools that pull and restart a container on their own, and a
 second container standing by. The decision record says why.
