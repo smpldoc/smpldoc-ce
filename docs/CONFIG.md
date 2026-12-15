@@ -38,6 +38,7 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_PORT` | `8080` | Listen port |
 | `SMPLDOC_PORTAL` | `local` | `local`: the portal answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`. `public`: only requests for `SMPLDOC_PUBLIC_URL`, with secure cookies and HSTS. `off`: health checks only ([decision 0003](decisions/0003-portal-access.md)) |
 | `SMPLDOC_PUBLIC_URL` | none, required for `public` | The https address your proxy serves the portal on, like `https://docs.example.com`. No path |
+| `SMPLDOC_LOG` | `info` | `debug` adds one log line per step that worked, with its timing. Never adds mail content ([LOGGING.md](LOGGING.md)) |
 | `SMPLDOC_METRICS` | `off` | `on` serves `/metrics` in the Prometheus text format on the same port: when mail was last collected, whether it worked, jobs handled and the relay's queue. Numbers and times only, never anything from mail ([MONITORING.md](MONITORING.md)) |
 | `SMPLDOC_HOOK_SECRET_FILE` | none | File holding the secret that signs every webhook call (`Smpldoc-Signature`, [INTEGRATIONS.md](INTEGRATIONS.md)). At least 16 characters: `openssl rand -hex 32`. Or `SMPLDOC_HOOK_SECRET`, not both. Unset: calls go out unsigned |
 
@@ -59,6 +60,7 @@ python -m smpldoc job acme JOB_ID          # one job: documents, values, step hi
 python -m smpldoc rules acme               # rules, forward targets and job moves: see ROUTING.md
 python -m smpldoc add-company acme "Acme"  # a company's mail address is acme@<your domain>
 python -m smpldoc journal-verify           # check the journal's hash chain; safe beside a running container
+python -m smpldoc preflight                # every upgrade check with this image, as JSON; reads only (UPGRADES.md)
 python -m smpldoc restore                  # rebuild the database from the journal (stop the container first)
 python -m smpldoc replay --to 120 then.db  # the state as of event 120, in a new file, for reading
 python -m smpldoc job-rewind acme JOB 120  # put one job back as it was at event 120 (a new event)

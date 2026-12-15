@@ -40,8 +40,61 @@ domain through a proxy (`SMPLDOC_PORTAL=public`), block `/metrics` at the proxy,
 | `smpldoc_cycle_seconds_total` | counter | Time spent in good cycles. `rate()` of it is the share of time the runner is busy ([SCALING.md](SCALING.md)) |
 | `smpldoc_cycles_total` | counter | Good cycles since the start |
 | `smpldoc_info{version}` | gauge | Always `1`; the label is the running version |
+| `smpldoc_component_up{component}` | gauge | `1` if the part works, `0` if it is degraded or down; parts that are off are left out (release after 0.1.1) |
 
 Counters start again at zero when the container restarts. Use `increase()` or `rate()` on them.
+
+## Health per part
+
+`GET /health` says which part of the container works and which does not, so an alert can say
+"forwarding is down" instead of "smpldoc is down". It is always on, answers on the same port with no
+sign-in, like `/healthz`, and holds part names, states, codes and times only: never a job, a company,
+an address or an error message. Built in the release after 0.1.1.
+
+```bash
+curl -s http://127.0.0.1:8080/health
+```
+
+```json
+{"status": "warn", "version": "0.1.2",
+ "checks": {
+  "engine.mail_in": [{"status": "pass", "componentType": "component", "observedValue": "ok"}],
+  "engine.deliver": [{"status": "warn", "componentType": "component", "observedValue": "degraded",
+                      "output": "SD-SEND-104", "time": "2026-12-14T10:02:11Z"}],
+  "ui.portal":      [{"status": "pass", "componentType": "component", "observedValue": "ok"}]}}
+```
+
+| Part | What it is | When it fails |
+|---|---|---|
+| `engine.mail_in` | Collecting mail from the relay or the inbox bucket | `degraded`: new mail waits at its source |
+| `engine.runner` | The loop that runs each collection | `down` |
+| `engine.extract` | Reading documents | `degraded`: other jobs carry on |
+| `engine.storage` | Bundles and saved results | `down`: nothing can be saved |
+| `engine.rules` | Routing rules | `degraded`: jobs wait for a person |
+| `engine.deliver` | Forwarding by email | `degraded`: forwards wait in the queue |
+| `engine.send` | Sending jobs to webhooks ([INTEGRATIONS.md](INTEGRATIONS.md)) | `degraded`: the job is held, or carries on, as the webhook's `on-fail` says |
+| `ui.portal` | The portal | `degraded`: the engine keeps working |
+
+- Each part is `ok`, `degraded`, `down`, `unknown` (it has not run yet) or `off` (not set up, such as
+  forwarding without a mail server). `output` is the code of the problem ([ERRORS.md](ERRORS.md)).
+- The page's `status` is `pass`, `warn` if a part is degraded, or `fail` if storage or the engine loop
+  is down. A `fail` answers `503`, so a load balancer or uptime check sees it.
+- A part comes back to `ok` as soon as it works again, or an hour after its last problem if it has not
+  run since. The shape follows the IETF draft for health check responses.
+- **Forwarding pauses itself.** After 3 forwards fail in a row, forwarding pauses for 5 minutes
+  (`SD-SEND-104`). Forwards made meanwhile wait in the queue instead of failing; then one try decides
+  whether to carry on. Collecting mail already slows down by itself when the source fails.
+- **The portal is started again** if its web server stops on an error (`SD-UI-202`); the engine is
+  not touched.
+- **Admins see it in the portal:** a line at the top of every page names each part that is not
+  working, with its code.
+
+With `SMPLDOC_METRICS=on`, `/metrics` also has `smpldoc_component_up{component="engine.deliver"}`:
+`1` if the part works, `0` if it is degraded or down. Alert on a part:
+
+```promql
+smpldoc_component_up == 0
+```
 
 ## Collect it
 

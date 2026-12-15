@@ -85,7 +85,7 @@ class Pace(unittest.TestCase):
         run_loop(Busy(), beat, 30, lambda s: waits.append(s) or len(waits) >= 2, logs.append)
         self.assertEqual(waits, [1800, 1800])  # no error backoff: being paced is normal
         self.assertTrue(beat.fresh(60))
-        self.assertEqual(logs[0], {"event": "relay_waiting", "seconds": 1800})
+        self.assertEqual(logs[0], {"lane": "engine", "component": "engine.mail_in", "event": "relay_waiting", "seconds": 1800})
 
     def test_an_absurd_wait_is_capped_at_an_hour_and_a_bit(self):
         waits = []

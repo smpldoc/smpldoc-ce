@@ -27,8 +27,9 @@ the node version it was built with, so a new version never changes an old workfl
 
 **a.** `smpldoc/features.json` is the registry. Ids match `docs/FEATURES.md`.
 
-- A version is MAJOR.MINOR.PATCH. A fix raises PATCH, new behaviour raises MINOR, and a change to stored
-  data, a setting or what is sent out raises MAJOR.
+- A version is MAJOR.MINOR.PATCH. A fix raises PATCH, new behaviour raises MINOR, and a change an older
+  version cannot handle raises MAJOR: stored data it cannot read, a setting removed or renamed, or a changed
+  shape of what is sent out. Editing the registry itself, to raise versions, needs no version of its own.
 - `scripts/check_features.py` checks that every file under `smpldoc/` and `deploy/`, the `Dockerfile` and
   `compose.yaml` has exactly one owner. On every pull request it checks that each changed feature has a
   higher version, and lists the changed features in the run summary. Dependency updates only get a
@@ -42,6 +43,9 @@ the node version it was built with, so a new version never changes an old workfl
 
 ## Consequences
 
+- Not the same as the **feature level** ([decision 0006](0006-upgrades-by-safe-restart.md)). Feature versions
+  describe the code in an image. The feature level is a property of a data folder: the newest shape of
+  stored data the operator allows, raised by hand so rollback stays safe.
 - A change to shared files (the runner, the store) raises those features too. That is deliberate: a
   change to the core shows as one.
 - The image version still follows decision 0001. Feature versions say what changed inside it.

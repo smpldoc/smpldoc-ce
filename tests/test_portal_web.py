@@ -196,6 +196,21 @@ class PortalTest(unittest.TestCase):
         self.assertNotIn('href="/admin"', self.member().get("/").text)
         self.assertIn('href="/admin"', self.admin().get("/").text)
 
+    def test_admins_see_which_part_is_not_working_and_members_do_not(self):
+        from smpldoc.health import Health
+        health = Health(off=("ui.portal",))
+        self.portal.health = health
+        admin, member = self.admin(), self.member()
+        self.assertNotIn("sd-health", admin.get("/").text, "nothing to say while every part works")
+        health.observe({"lane": "engine", "component": "engine.deliver", "event": "breaker.open", "level": "warn",
+                        "code": "SD-SEND-104"})
+        page = admin.get("/").text
+        self.assertIn('class="sd-notice sd-notice--warn sd-health"', page)
+        self.assertIn("Forwarding", page)
+        self.assertIn("SD-SEND-104", page)
+        self.assertIn("paused", page)
+        self.assertNotIn("sd-health", member.get("/").text)
+
     def test_an_admin_invites_a_person_who_sets_their_own_password(self):
         b = self.admin()
         b.form("/admin")

@@ -14,8 +14,8 @@ CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
 
 class Metrics:
-    def __init__(self, clock=time.time, version="", waiting=lambda: None, features=None):
-        self._clock, self._version, self._waiting = clock, version, waiting
+    def __init__(self, clock=time.time, version="", waiting=lambda: None, health=None, features=None):
+        self._clock, self._version, self._waiting, self._health = clock, version, waiting, health
         self._features = dict(features or {})
         self._lock = threading.Lock()
         self._attempt = self._success = self._next = 0.0
@@ -70,6 +70,10 @@ class Metrics:
                  [("", round(self._busy, 3))]),
                 ("smpldoc_cycles_total", "counter", "Good cycles since the start.", [("", self._cycles)]),
             ]
+            if self._health is not None:  # smpldoc/health.py: 1 if the part works, 0 if degraded or down
+                parts = [(p, s["status"]) for p, s in self._health.snapshot().items() if s["status"] != "off"]
+                out.append(("smpldoc_component_up", "gauge", "1 if the part works, 0 if it is degraded or down.",
+                            [(f'{{component="{p}"}}', int(s not in ("degraded", "down"))) for p, s in parts]))
             if isinstance(waiting, int) and waiting >= 0:
                 out.append(("smpldoc_relay_waiting_messages", "gauge",
                             "Emails waiting at the relay after the last collection.", [("", waiting)]))

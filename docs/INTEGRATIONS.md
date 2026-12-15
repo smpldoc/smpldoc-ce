@@ -121,7 +121,9 @@ again. Either guard leaves the job `ready` and says why in its history (`loop` o
 
 The job's error and history say which one happened (`HookUnreachable`, `HookRefused`, `HookBadAnswer`,
 `HookTimedOut`, `NoSuchHook`). Nothing the service answered is stored apart from the kept keys. Every send, answer and
-failure is a journal event, so it can be replayed ([DURABILITY.md](DURABILITY.md)).
+failure is a journal event, so it can be replayed ([DURABILITY.md](DURABILITY.md)). The log says
+`SD-HOOK-101` on each retry and `SD-HOOK-102` when it gives up ([ERRORS.md](ERRORS.md)), and
+`/health` shows webhooks as their own part, `engine.send` ([MONITORING.md](MONITORING.md)).
 
 ## Safety
 

@@ -59,13 +59,14 @@ def e(value) -> str:
 
 
 class Portal:
-    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None):
+    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None, health=None):
         if mode not in ("local", "public"):
             raise ValueError("portal mode is local or public")
         self.accounts, self.open_store, self.mode = accounts, open_store, mode
         self.relay = relay or (lambda: {"source": None, "linked": False, "relay_host": ""})
         self.log = log or (lambda fields: None)
         self.collect = collect  # smpldoc.collect.Collector when mail comes from a relay, else None
+        self.health = health  # smpldoc.health.Health: admins see which part is not working
         if mode == "public":
             parts = urlsplit(public_url or "")
             if parts.scheme != "https" or not parts.hostname or parts.path not in ("", "/") or parts.query:
@@ -86,7 +87,8 @@ class Portal:
         try:
             resp = self._handle(req)
         except Exception as exc:  # never show a traceback to a browser
-            self.log({"event": "portal.error", "error": type(exc).__name__})
+            self.log({"lane": "ui", "component": "ui.portal", "event": "portal.error", "level": "error", "code": "SD-UI-201",
+                      "error": type(exc).__name__})
             resp = self._page(500, "Something went wrong", '<p>The portal hit an error. The log has its name. Try again.</p>')
         resp.headers += [("Content-Security-Policy", CSP), ("X-Frame-Options", "DENY"),
                          ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"),
@@ -173,7 +175,7 @@ class Portal:
             return self._jobs(req, session)
         if path == "/collect" and req.method == "POST" and self.collect is not None:
             self.collect.ask()
-            self.log({"event": "portal.collect_now", "user": session.user.id})
+            self.log({"lane": "ui", "component": "ui.jobs", "event": "portal.collect_now", "user": session.user.id})
             return self._redirect("/")
         m = re.fullmatch(r"/jobs/([^/]+)/([^/]+)", path)
         if m:
@@ -201,8 +203,16 @@ class Portal:
                f'<body><header class="sd-top"><a class="sd-brand" href="/" aria-label="smpldoc home">'
                f'<img class="sd-mark" src="/static/icon.svg" alt="" width="24" height="24">{self.wordmark}</a>'
                f'{nav}</header>'
-               f'<main class="sd-page"><h1>{e(title)}</h1>{body}</main></body></html>')
+               f'<main class="sd-page"><h1>{e(title)}</h1>{self._health_notice(session if shell else None)}{body}</main></body></html>')
         return Response(status, doc.encode(), [("Content-Type", "text/html; charset=utf-8"), *headers])
+
+    def _health_notice(self, session):
+        """For admins: one line per part that is not working now, with its code (docs/ERRORS.md)."""
+        if session is None or session.user.role != "admin" or self.health is None:
+            return ""
+        rows = "".join(f"<li><strong>{e(label)}:</strong> {e(what)} ({e(code or '')})</li>" for label, code, what in self.health.problems())
+        return (f'<div class="sd-notice sd-notice--warn sd-health" role="status"><p>Something needs attention. The rest keeps '
+                f'working. Codes are explained in the docs (ERRORS.md).</p><ul>{rows}</ul></div>') if rows else ""
 
     @staticmethod
     def _csrf(token):
@@ -250,9 +260,9 @@ class Portal:
         try:
             token, user = self.accounts.sign_in(form.get("email", ""), form.get("password", ""))
         except AccountError as err:
-            self.log({"event": "portal.sign_in", "ok": False})
+            self.log({"lane": "ui", "component": "ui.auth", "event": "portal.sign_in", "ok": False, "level": "warn", "code": "SD-UI-101"})
             return self._sign_in_page(400, cookies, str(err), form.get("email", ""))
-        self.log({"event": "portal.sign_in", "ok": True, "user": user.id})
+        self.log({"lane": "ui", "component": "ui.auth", "event": "portal.sign_in", "ok": True, "user": user.id})
         return self._redirect("/", self._cookie(self.session_cookie, token, SESSION_SECONDS))
 
     def _setup(self, req, form, cookies):
@@ -267,7 +277,7 @@ class Portal:
                     self.accounts.finish_setup(form.get("code", ""), form.get("email", ""), form.get("name", ""),
                                                form.get("password", ""))
                     token, user = self.accounts.sign_in(form.get("email", ""), form.get("password", ""))
-                    self.log({"event": "portal.setup", "user": user.id})
+                    self.log({"lane": "ui", "component": "ui.auth", "event": "portal.setup", "user": user.id})
                     return self._redirect("/admin", self._cookie(self.session_cookie, token, SESSION_SECONDS))
                 except AccountError as err:
                     error = str(err)
@@ -384,7 +394,8 @@ class Portal:
             if req.method == "POST":
                 error = self._move(store, company, job, form.get("action", ""), form.get("target", ""))
                 if not error:
-                    self.log({"event": "portal.job_action", "user": session.user.id, "action": form.get("action")})
+                    self.log({"lane": "ui", "component": "ui.jobs", "event": "portal.job_action", "user": session.user.id,
+                              "action": form.get("action"), "trace": job.id, "company": company.id})
                     return self._redirect(f"/jobs/{slug}/{job_id}")
             docs = store.list_documents(company.id, job.id)
             values = store.list_field_values(company.id, job.id)
@@ -492,7 +503,7 @@ class Portal:
         try:
             if path == "/admin/people":
                 code = self.accounts.invite(email, form.get("name", ""), form.get("role", ""))
-                self.log({"event": "portal.invite", "by": session.user.id})
+                self.log({"lane": "ui", "component": "ui.people", "event": "portal.invite", "by": session.user.id})
                 return self._people(session, self._code_notice(email, code))
             if path == "/admin/people/code":
                 return self._people(session, self._code_notice(email, self.accounts.reset_code(email)))
@@ -506,7 +517,8 @@ class Portal:
                 return self._page(404, "Not found", "<p>There is no page here.</p>", session)
         except AccountError as err:
             return self._people(session, self._notice(str(err)), 400)
-        self.log({"event": "portal.people", "by": session.user.id, "change": path.rsplit("/", 1)[1]})
+        self.log({"lane": "ui", "component": "ui.people", "event": "portal.people", "by": session.user.id,
+                  "change": path.rsplit("/", 1)[1]})
         return self._redirect("/admin")
 
     def _targets(self, req, session, form, delete=False):

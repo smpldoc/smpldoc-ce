@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -9,19 +9,23 @@ import threading
 import time
 from datetime import datetime, timezone
 
+from smpldoc import __version__
 from smpldoc.adapters.fs_blob import FileBlob
 from smpldoc.adapters.fs_bundle_store import FileBundleStore
 from smpldoc.adapters.fs_bundle import BundleReadError, read_bundle_dir
 from smpldoc.adapters.plain_text import PlainTextExtractor
 from smpldoc.adapters.rules_guard import GuardedEvaluator
 from smpldoc.cli_admin import COMMANDS as ADMIN_COMMANDS, clean, run_admin
-from smpldoc.adapters.relay_pull import RelayBusy, RelayError
+from smpldoc.adapters.relay_pull import RelayAuthError, RelayBusy, RelayError
 from smpldoc.adapters.sqlite_store import SqliteStore
 from smpldoc.config import ConfigError, load
-from smpldoc.domain import bundle
+from smpldoc.domain import bundle, levels
+from smpldoc.domain.levels import JournalTooNew
 from smpldoc.domain.runner import Runner
 from smpldoc.exposure import ExposureError, check_exposure, probe_host, self_check
-from smpldoc.http_server import Heartbeat, Route, build_server, default_routes
+from smpldoc.health import Health, health_route
+from smpldoc.http_server import Heartbeat, Route, build_server, default_routes, supervise
+from smpldoc.logs import Log
 from smpldoc.collect import Collector
 from smpldoc.adapters.webhook_out import WebhookOut
 from smpldoc.mail_source import build_mail_in, build_mail_out
@@ -56,7 +60,7 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
                 beat.beat()
                 errors = 0
                 collect.record(ok=False, retry_after=busy.retry_after)
-                log({"event": "collect_now_used_up", "seconds": busy.retry_after})
+                log({"lane": "engine", "component": "engine.mail_in", "event": "collect_now_used_up", "seconds": busy.retry_after})
                 metrics.paced(busy.retry_after)
                 if wait(poll_seconds):
                     return
@@ -65,7 +69,7 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
             beat.beat()
             errors = 0
             seconds = min(max(busy.retry_after, 1), 3900)
-            log({"event": "relay_waiting", "seconds": seconds})
+            log({"lane": "engine", "component": "engine.mail_in", "event": "relay_waiting", "seconds": seconds})
             metrics.paced(seconds)
             if wait(seconds):
                 return
@@ -75,16 +79,22 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
             if now:
                 collect.record(ok=False)
             metrics.failed()
-            log({"event": "relay_error", "error": type(exc).__name__})
+            if isinstance(exc, RelayAuthError):
+                log({"lane": "engine", "component": "engine.mail_in", "event": "relay_error", "level": "error",
+                     "code": "SD-MAIL-102", "error": type(exc).__name__})
+            else:
+                log({"lane": "engine", "component": "engine.mail_in", "event": "relay_error", "level": "warn",
+                     "code": "SD-MAIL-101", "error": type(exc).__name__})
         except Exception as exc:  # the message may hold document text: log the class only
             errors += 1
             metrics.failed()
-            log({"event": "cycle_error", "error": type(exc).__name__})
+            log({"lane": "engine", "component": "engine.runner", "event": "cycle_error", "level": "error",
+                 "code": "SD-RUN-101", "error": type(exc).__name__})
         else:
             errors = 0
             beat.beat()
             metrics.collected(summary, timer() - started)
-            log({"event": "cycle", **{k: getattr(summary, k, 0) for k in COUNTS}})
+            log({"lane": "engine", "component": "engine.runner", "event": "cycle", **{k: getattr(summary, k, 0) for k in COUNTS}})
         if wait(poll_seconds * min(2 ** errors, 8) if errors else poll_seconds):
             return
 
@@ -196,6 +206,54 @@ def _replay(args, config, env, out, err) -> int:
     return 0
 
 
+def _preflight(env, out) -> int:
+    """docs/UPGRADES.md: check the data with this image before switching to it. Reads only."""
+    from smpldoc import preflight
+    try:
+        load(env)
+        problem = ""
+    except ConfigError as e:
+        problem = str(e)
+    try:
+        config = load(env, need_relay=False)
+    except ConfigError:
+        config = None
+    bundles = db = None
+    events = (lambda: ())
+    if config is not None:
+        db, events = os.path.join(config.data_dir, "smpldoc.db"), (lambda: _events(config, env))
+        if config.storage == "s3":
+            from smpldoc.adapters.s3_storage import S3BundleStore
+            bundles = S3BundleStore(_objects(config, env))
+        elif os.path.isdir(os.path.join(config.data_dir, "bundles")):  # never create it: preflight writes nothing
+            bundles = FileBundleStore(os.path.join(config.data_dir, "bundles"))
+    report = preflight.run(problem, config, events, bundles, db)
+    json.dump(report, out, indent=2)
+    out.write("\n")
+    return 1 if report["result"] == "fail" else 0
+
+
+def _feature_level(args, config, env, out, err) -> int:
+    """docs/UPGRADES.md: show the data folder's feature level, or raise it to the highest this version reads."""
+    if args not in ([], ["raise"]):
+        print("usage: feature-level [raise]", file=err)
+        return 2
+    store = _open(config, env=env)
+    try:
+        now, top = store.feature_level(), levels.MAX_LEVEL
+        if not args:
+            print(f"this data folder is at feature level {now}; this version reads up to {top}", file=out)
+        elif now >= top:
+            print(f"already at feature level {now}, the highest this version reads: nothing to raise", file=out)
+        else:
+            store.raise_feature_level(top)
+            print(f"raised to {top}. Older versions, which read up to {now}, now stop at start on this data folder; "
+                  "to go back to one, restore the backup you took before raising.", file=out)
+        return 0
+    finally:
+        store.close()
+
+
 def _status(config, env, out) -> int:
     """One JSON answer for a person or an AI assistant (docs/AI_SETUP.md): what is set up and the next
     step. Never prints a secret: only whether the relay token exists."""
@@ -210,10 +268,11 @@ def _status(config, env, out) -> int:
             admin = accounts.has_admin()
         finally:
             accounts.close()
-    mailboxes, jobs = [], {}
+    mailboxes, jobs, level = [], {}, 1
     if data_ok and os.path.exists(os.path.join(config.data_dir, "smpldoc.db")):
         db = SqliteStore(os.path.join(config.data_dir, "smpldoc.db"))  # read only: no journal needed
         try:
+            level = db.feature_level()
             for c in db.list_companies():
                 mailboxes.append(c.slug)
                 for j in db.list_jobs(c.id):
@@ -238,6 +297,7 @@ def _status(config, env, out) -> int:
                "portal": {"mode": config.portal, "admin_exists": admin, "port": config.port},
                "metrics": config.metrics, "reader": reader, "storage": config.storage,
                "running": running, "mailboxes": mailboxes, "jobs": jobs,
+               "feature_level": {"data": level, "image": levels.MAX_LEVEL},
                "next_steps": steps}, out, indent=2)
     out.write("\n")
     return 0
@@ -268,9 +328,10 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
     stop = stop or threading.Event()
     command, args = (argv[0], argv[1:]) if argv else ("run", [])
 
-    def log(fields):
-        err.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), **fields}) + "\n")
+    def write(line):
+        err.write(line)
         err.flush()
+    log = Log(write, version=__version__)  # docs/LOGGING.md; the level follows SMPLDOC_LOG once settings are read
 
     if command == "bundle-validate":
         return _bundle_validate(args, out, err)
@@ -291,6 +352,10 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             return _restore(load(env, need_relay=False), env, out, err)
         if command == "replay":
             return _replay(args, load(env, need_relay=False), env, out, err)
+        if command == "preflight":
+            return _preflight(env, out)
+        if command == "feature-level":
+            return _feature_level(args, load(env, need_relay=False), env, out, err)
         if command == "journal-verify":
             from smpldoc.domain.journal import verify
             ok, good, bad, why = verify(_events(load(env, need_relay=False), env))
@@ -368,21 +433,28 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ...]  (see docs/ROUTING.md, docs/INTEGRATIONS.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ...]  (see docs/ROUTING.md, docs/INTEGRATIONS.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
         print(f"config error: {e}", file=err)
         return 2
+    except JournalTooNew as e:  # a newer version wrote this data folder (docs/UPGRADES.md)
+        print(str(e), file=err)
+        return 3
 
+    mail_out = build_mail_out(config)
+    # Health per part (docs/MONITORING.md): fed by every log line, served at /health.
+    health = Health(version=__version__, off=[part for part, off in (("engine.deliver", mail_out is None),
+                                                                      ("ui.portal", config.portal == "off")) if off])
+    log = Log(write, version=__version__, level=config.log_level, observe=health.observe)
     beat = Heartbeat()
-    routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + list(extra_routes)
+    routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + [health_route(health)] + list(extra_routes)
     mail_in, metrics = build_mail_in(config, env), None
     if config.metrics:  # opt-in: numbers and times only (smpldoc/metrics.py)
-        from smpldoc import __version__
         from smpldoc.metrics import Metrics, metrics_route
         from smpldoc.features import versions
-        metrics = Metrics(version=__version__, waiting=lambda: getattr(mail_in, "waiting", None), features=versions())
+        metrics = Metrics(version=__version__, waiting=lambda: getattr(mail_in, "waiting", None), health=health, features=versions())
         routes.append(metrics_route(metrics))
     # The portal's own pages, probed like protected routes: signed out, they must refuse.
     probes = [Route("/", None, public=False), Route("/admin", None, public=False)] if config.portal != "off" else []
@@ -401,7 +473,13 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
     except BlockingIOError:
         print("another container is already running on this data folder", file=err)
         return 3
-    store = _open(config, actor="runner", env=env)
+    try:
+        store = _open(config, actor="runner", env=env)
+    except JournalTooNew as e:  # never guess at data a newer version wrote (docs/UPGRADES.md)
+        log({"lane": "lifecycle", "component": "lifecycle.container", "event": "refused", "level": "error",
+             "code": "SD-STORE-105", "event_seq": e.seq, "image_reads_up_to": levels.MAX_LEVEL})
+        print(f"Refusing to start: {e}", file=err)
+        return 3
     blob, bundles = _files(config, env)
     reader = None
     if config.reader == "local":
@@ -411,17 +489,19 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
     runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
-                    mail_out=build_mail_out(config), evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
-                    integration=WebhookOut(), hook_secret=config.hook_secret)
+                    mail_out=mail_out, evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
+                    integration=WebhookOut(), hook_secret=config.hook_secret, log=log)
     accounts = portal = None
     collect = Collector(stop) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":
         from smpldoc.portal.web import Portal
         accounts = open_accounts(config.data_dir)
         portal = Portal(accounts, lambda actor="portal": _open(config, actor=actor, env=env), mode=config.portal,
-                        public_url=config.public_url, relay=lambda: _relay_info(config), log=log, collect=collect)
+                        public_url=config.public_url, relay=lambda: _relay_info(config), log=log, collect=collect,
+                        health=health)
     server = build_server(config.bind, config.port, routes, portal=portal)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    # The portal's server in its own thread, started again if it stops on an error (SD-UI-202).
+    threading.Thread(target=lambda: supervise(server.serve_forever, log, stop.wait), daemon=True).start()
     try:
         try:
             self_check(f"http://{probe_host(config.bind)}:{server.server_address[1]}", routes + probes)
@@ -432,12 +512,13 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             for sig in (signal.SIGTERM, signal.SIGINT):
                 signal.signal(sig, lambda *_: stop.set())
         # Which programs read PDFs and images: their versions, "missing" (files are then skipped), or "off".
-        log({"event": "started", "bind": config.bind, "port": config.port, "portal": config.portal,
-             "reader": "off" if reader is None else reader.versions() or "missing"})
+        log({"lane": "lifecycle", "component": "lifecycle.container", "event": "started", "bind": config.bind, "port": config.port, "portal": config.portal,
+             "reader": "off" if reader is None else reader.versions() or "missing", "feature_level": store.feature_level()})
         if accounts is not None and not accounts.has_admin():
-            log({"event": "portal.setup_needed", "how": "run `setup` on this machine for a one-time code"})
+            log({"lane": "lifecycle", "component": "lifecycle.portal", "event": "portal.setup_needed",
+                 "how": "run `setup` on this machine for a one-time code"})
         run_loop(runner, beat, config.poll_seconds, collect.wait if collect else stop.wait, log, collect=collect, metrics=metrics)
-        log({"event": "stopped"})
+        log({"lane": "lifecycle", "component": "lifecycle.container", "event": "stopped"})
         return 0
     finally:
         server.shutdown()
