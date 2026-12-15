@@ -1,0 +1,288 @@
+{
+  "features": {
+    "entrypoint": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/__init__.py",
+        "smpldoc/__main__.py",
+        "smpldoc/main.py",
+        "smpldoc/mail_source.py",
+        "smpldoc/adapters/__init__.py",
+        "smpldoc/domain/__init__.py"
+      ]
+    },
+    "config": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/config.py"
+      ]
+    },
+    "health": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/http_server.py"
+      ]
+    },
+    "exposure-check": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/exposure.py"
+      ]
+    },
+    "runner": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/runner.py",
+        "smpldoc/domain/models.py",
+        "smpldoc/domain/ports.py",
+        "smpldoc/domain/errors.py",
+        "smpldoc/domain/ids.py",
+        "smpldoc/domain/intake.py"
+      ]
+    },
+    "mail-in-memory": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/memory.py"
+      ]
+    },
+    "mail-in-relay": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/relay_pull.py"
+      ]
+    },
+    "relay-link": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/link.py"
+      ]
+    },
+    "collect-now": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/collect.py"
+      ]
+    },
+    "mail-in-s3": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/s3_inbox.py"
+      ]
+    },
+    "aws-signing": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/sigv4.py"
+      ]
+    },
+    "aws-credentials": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/aws_creds.py"
+      ]
+    },
+    "store-sqlite": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/sqlite_store.py"
+      ]
+    },
+    "journal": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/journal.py",
+        "smpldoc/adapters/fs_journal.py"
+      ]
+    },
+    "journaled-store": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/journaled_store.py"
+      ]
+    },
+    "blob-fs": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/fs_blob.py"
+      ]
+    },
+    "blob-s3": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/s3_storage.py",
+        "smpldoc/adapters/s3_objects.py"
+      ]
+    },
+    "extract-plain-text": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/plain_text.py"
+      ]
+    },
+    "extract-pdf-image": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/reading.py",
+        "smpldoc/adapters/local_reader.py"
+      ]
+    },
+    "bundle-format": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/bundle.py",
+        "smpldoc/domain/schema_check.py",
+        "smpldoc/domain/schemas/bundle/*"
+      ]
+    },
+    "bundle-store": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/fs_bundle.py",
+        "smpldoc/adapters/fs_bundle_store.py"
+      ]
+    },
+    "bundle-write": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/bundle_writer.py"
+      ]
+    },
+    "card": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/card.py"
+      ]
+    },
+    "rules": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/rules.py",
+        "smpldoc/adapters/rules_guard.py"
+      ]
+    },
+    "job-moves": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/workflow.py"
+      ]
+    },
+    "cli-admin": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/cli_admin.py"
+      ]
+    },
+    "mail-out": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/adapters/smtp_out.py"
+      ]
+    },
+    "forward-targets": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/deliver.py"
+      ]
+    },
+    "webhook": {
+      "version": "0.2.0",
+      "status": "building",
+      "paths": [
+        "smpldoc/domain/hooks.py",
+        "smpldoc/adapters/webhook_out.py"
+      ]
+    },
+    "metrics": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/metrics.py"
+      ]
+    },
+    "load": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/load.py",
+        "smpldoc/load_cli.py"
+      ]
+    },
+    "portal": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/portal/__init__.py",
+        "smpldoc/portal/web.py",
+        "smpldoc/portal/portal.css",
+        "smpldoc/portal/icon.svg",
+        "smpldoc/portal/wordmark.svg"
+      ]
+    },
+    "portal-accounts": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/portal/accounts.py",
+        "smpldoc/portal/cli.py"
+      ]
+    },
+    "feature-versions": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/features.json",
+        "smpldoc/features.py"
+      ]
+    },
+    "container": {
+      "version": "0.1.0",
+      "status": "building",
+      "paths": [
+        "Dockerfile"
+      ]
+    },
+    "deploy-self-host": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "compose.yaml"
+      ]
+    },
+    "deploy-aws": {
+      "version": "0.1.0",
+      "status": "building",
+      "paths": [
+        "deploy/aws/*"
+      ]
+    }
+  }
+}

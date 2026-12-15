@@ -14,8 +14,9 @@ CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
 
 class Metrics:
-    def __init__(self, clock=time.time, version="", waiting=lambda: None):
+    def __init__(self, clock=time.time, version="", waiting=lambda: None, features=None):
         self._clock, self._version, self._waiting = clock, version, waiting
+        self._features = dict(features or {})
         self._lock = threading.Lock()
         self._attempt = self._success = self._next = 0.0
         self._ok = False
@@ -51,6 +52,8 @@ class Metrics:
             waiting = self._waiting()
             out = [
                 ("smpldoc_info", "gauge", "The running version.", [(f'{{version="{self._version}"}}', 1)]),
+                ("smpldoc_feature_info", "gauge", "Each feature's own version (docs/decisions/0004).",
+                 [(f'{{feature="{k}",version="{v}"}}', 1) for k, v in self._features.items()]),
                 ("smpldoc_last_collect_success_timestamp_seconds", "gauge",
                  "When mail was last collected without an error (0: not yet).", [("", self._success)]),
                 ("smpldoc_last_collect_attempt_timestamp_seconds", "gauge",

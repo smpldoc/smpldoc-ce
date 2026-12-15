@@ -70,7 +70,7 @@ class MetricsTest(unittest.TestCase):
         self.assertIn("smpldoc_next_collect_timestamp_seconds 1800000120", self.m.render())
 
     def test_the_relay_queue_shows_when_the_relay_said_it(self):
-        m = Metrics(clock=lambda: 0, version="1", waiting=lambda: 7)
+        m = Metrics(clock=lambda: 0, version="1", waiting=lambda: 7, features={"webhook": "0.2.0"})
         self.assertIn("smpldoc_relay_waiting_messages 7", m.render())
 
     def test_every_line_is_a_number_with_no_text_from_mail(self):
@@ -78,7 +78,7 @@ class MetricsTest(unittest.TestCase):
         for line in lines(self.m.render()):
             name, value = line.rsplit(" ", 1)
             float(value)
-            self.assertRegex(name, r'^smpldoc_[a-z_]+(\{(version|outcome)="[a-z0-9._]+"\})?$')
+            self.assertRegex(name, r'^smpldoc_[a-z_]+(\{((version|outcome)="[a-z0-9._]+"|feature="[a-z0-9-]+",version="[0-9.]+")\})?$')
 
 
 class RunLoopRecordsTest(unittest.TestCase):

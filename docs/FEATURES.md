@@ -2,7 +2,9 @@
 
 One row per feature, so features are outlined first and built over time. A feature is **built**
 only when its tests exist and pass. Statuses: `planned`, `building`, `built`.
-New features start as a row here, then an issue, then a failing test.
+New features start as a row here, then an issue, then a failing test. Each built or building feature
+with code has its own version and files in `smpldoc/features.json`
+([decision 0004](decisions/0004-features-versioned-on-their-own.md)).
 
 | Id | Feature | Status | Tests | Notes |
 |---|---|---|---|---|
@@ -23,6 +25,8 @@ New features start as a row here, then an issue, then a failing test.
 | aws-credentials | ECS task role, EC2 role (IMDSv2) or env keys | built | `tests/test_aws_creds.py` | Roles preferred |
 | load | `load` command and busy-time metrics: jobs a day, busiest hour, time per step, capacity, and an answer (as it is, batch more, plan workers) | built | `tests/test_load.py`, `tests/test_cli_admin.py`, `tests/test_metrics.py` | `SCALING.md`. Counts and times only |
 | workers | Read documents in worker processes, containers or AWS Lambda, with one controller writing the journal | planned | | `SCALING.md`: only when `load` says so |
+| cli-admin | Commands for rules, forward targets, webhooks and job moves | built | `tests/test_cli_admin.py` | `ROUTING.md`, `INTEGRATIONS.md` |
+| feature-versions | Each feature has its own version; a pull request that changes a feature's files must raise it | built | `scripts/test_check_features.py`, `tests/test_features.py` | `smpldoc/features.json`. Shown by `status` and `/metrics`. Decision 0004 |
 | cli-jobs | `jobs` and `job` commands to see results | built | `tests/test_main.py` | The same views as the portal, for scripts |
 | mail-in-imap | Read a mailbox | planned | | |
 | mail-out | Send a forward over SMTP (SES, Microsoft 365, Gmail, any) | built | `tests/test_mail_out.py` | TLS required. `ROUTING.md` |

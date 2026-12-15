@@ -232,7 +232,8 @@ def _status(config, env, out) -> int:
     running = _container_running(config.data_dir)
     if not running:
         steps.append("start the container (`docker compose up -d`)")
-    json.dump({"version": __version__,
+    from smpldoc.features import versions
+    json.dump({"version": __version__, "features": versions(),
                "mail": {"source": config.mail_source, "relay_host": info["relay_host"], "linked": info["linked"]},
                "portal": {"mode": config.portal, "admin_exists": admin, "port": config.port},
                "metrics": config.metrics, "reader": reader, "storage": config.storage,
@@ -380,7 +381,8 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
     if config.metrics:  # opt-in: numbers and times only (smpldoc/metrics.py)
         from smpldoc import __version__
         from smpldoc.metrics import Metrics, metrics_route
-        metrics = Metrics(version=__version__, waiting=lambda: getattr(mail_in, "waiting", None))
+        from smpldoc.features import versions
+        metrics = Metrics(version=__version__, waiting=lambda: getattr(mail_in, "waiting", None), features=versions())
         routes.append(metrics_route(metrics))
     # The portal's own pages, probed like protected routes: signed out, they must refuse.
     probes = [Route("/", None, public=False), Route("/admin", None, public=False)] if config.portal != "off" else []

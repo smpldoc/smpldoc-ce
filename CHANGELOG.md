@@ -30,6 +30,10 @@ All notable changes to this project are documented here. The format follows
   or plan for parallel work. `/metrics` adds the time spent in cycles, so `rate()` gives the busy share.
   Counts and times only. Guide: `docs/SCALING.md`.
 
+- **Feature versions.** Each feature in the image has its own version in `smpldoc/features.json`, shown by
+  `status` and on `/metrics` (`smpldoc_feature_info`). Every file belongs to one feature, and CI fails a
+  pull request that changes a feature without raising its version. Decision 0004.
+
 - **Search on the Jobs page.** Type words to find jobs by sender, subject, file name or a value read
   from the document. Every word must match; it works with the status tabs.
 - **Monitoring.** With `SMPLDOC_METRICS=on`, `/metrics` serves the Prometheus text format: when mail

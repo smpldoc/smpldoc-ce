@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2  # the commit before, to see which features a pull request changed
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -44,6 +45,13 @@ jobs:
           python -m coverage report
       - name: Repository rules (pins, permissions, secrets)
         run: python scripts/check_repo.py
+      # Each feature whose files changed must have a higher version in smpldoc/features.json (decision 0004).
+      # Dependency updates cannot edit the registry, so for them it only reports.
+      - name: Feature versions
+        if: github.event_name == 'pull_request'
+        env:
+          ADVISORY: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && '--advisory' || '' }}
+        run: python scripts/check_features.py --base HEAD^1 $ADVISORY
 
   container:
     runs-on: ubuntu-24.04
@@ -96,6 +104,7 @@ jobs:
           docker exec smpldoc python -m smpldoc add-company ci "CI Co"
           # The bundle schemas are data files: prove they ship in the image.
           docker exec smpldoc python -c "from smpldoc.domain import bundle; [bundle.schema(n) for n in ('manifest', 'text', 'layout', 'fields', 'card')]; print('bundle schemas ok')"
+          docker exec smpldoc python -c "from smpldoc.features import versions; assert versions()['runner']; print('feature versions ok')"
           # The rule guard runs a subprocess: prove it works as a non-root user on a read-only filesystem.
           docker exec smpldoc python -c "from smpldoc.adapters.rules_guard import GuardedEvaluator; from smpldoc.domain.models import Condition, Rule; from smpldoc.domain.rules import Facts; d = GuardedEvaluator(timeout=10)([Rule('r','c','n','hold','',True,(Condition('subject','x'),),'t')], Facts('a','b','x','y',())); assert d.kind == 'move', d; print('rule guard ok in the container')"
           # Spin down, spin up on the same volume: what was written must still be there.
