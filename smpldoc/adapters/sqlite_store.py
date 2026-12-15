@@ -4,6 +4,7 @@ This is a view (docs/DURABILITY.md): it changes only while the journal applies a
 (applying()), with the event's ids and time, and it remembers the last event applied. A write at any
 other time raises WriteOutsideJournal, so nothing can change state without a journal event."""
 import json
+import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -59,6 +60,49 @@ FINAL = ("ready", "held", "closed")
 
 def _now():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+# What the journal builds: compared by `preflight` with a fresh rebuild (docs/UPGRADES.md).
+VIEW_TABLES = ("company", "job", "document", "field_value", "event", "rule", "forward_target", "feature_state")
+
+
+def _snapshot(db):
+    """{table: (columns, rows in rowid order)} for every view table the database has."""
+    out = {}
+    for t in VIEW_TABLES:
+        cols = [r[1] for r in db.execute(f"PRAGMA table_info({t})")]
+        if cols:
+            out[t] = (cols, db.execute(f"SELECT {', '.join(cols)} FROM {t} ORDER BY rowid").fetchall())
+    return out
+
+
+def read_snapshot(path):
+    """(events applied, feature level, tables) of a database file, opened read only and read in one
+    transaction, so it is safe beside the running container. Older files have no feature_state: level 1."""
+    from urllib.parse import quote
+    db = sqlite3.connect(f"file:{quote(os.path.abspath(path))}?mode=ro", uri=True, timeout=10, isolation_level=None)
+    try:
+        db.execute("BEGIN")
+        applied = db.execute("SELECT applied FROM journal_state WHERE id = 1").fetchone()[0]
+        tables = _snapshot(db)
+        level = tables["feature_state"][1][0][0] if tables.get("feature_state", (0, []))[1] else 1
+        return applied, level, tables
+    finally:
+        db.close()
+
+
+def snapshot_differences(live, rebuilt):
+    """The tables whose rows differ, compared on the columns both have (an older file lacks newer ones)."""
+    differ = []
+    for t, (cols, rows) in live.items():
+        if t not in rebuilt:
+            continue
+        rcols, rrows = rebuilt[t]
+        both = [c for c in cols if c in rcols]
+        mine, theirs = [cols.index(c) for c in both], [rcols.index(c) for c in both]
+        if [tuple(r[i] for i in mine) for r in rows] != [tuple(r[i] for i in theirs) for r in rrows]:
+            differ.append(t)
+    return differ
 
 
 class WriteOutsideJournal(RuntimeError):
@@ -134,6 +178,9 @@ class SqliteStore:
 
     def applied(self):
         return self.db.execute("SELECT applied FROM journal_state WHERE id = 1").fetchone()[0]
+
+    def snapshot(self):
+        return _snapshot(self.db)
 
     def feature_level(self):
         """docs/UPGRADES.md: 1 until the operator raises it."""

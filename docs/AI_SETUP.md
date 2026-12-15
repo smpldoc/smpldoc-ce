@@ -64,7 +64,7 @@ Ask what the person wants to happen to each kind of document, then use these. Ea
 | Send documents on to another address (accounts payable, a bookkeeper) | SMTP settings in [CONFIG.md](CONFIG.md), then `target-add <mailbox> <name> <address>` |
 | Route by sender, subject or a value read from the document | `rule-add <mailbox> ...` (see ROUTING.md for conditions and actions), then `rules <mailbox>` |
 | Other people use the portal | `user-add EMAIL NAME member` (or `admin`); it prints a code to pass on |
-| Move to a new release, or back | Follow [UPGRADES.md](UPGRADES.md) step by step; show each command first, and stop if `cosign verify`, `check-config` or `journal-verify` fails |
+| Move to a new release, or back | Follow [UPGRADES.md](UPGRADES.md) step by step; show each command first, and stop if `cosign verify` or `preflight` fails (`check-config` and `journal-verify` on versions up to 0.1.1) |
 | An alert when mail stops arriving | `SMPLDOC_METRICS=on` and the scrape job in [MONITORING.md](MONITORING.md) |
 | Keep everything in a bucket instead of on the machine | `SMPLDOC_STORAGE=s3` in [CONFIG.md](CONFIG.md) |
 | Read documents in other languages | `SMPLDOC_READER_LANGUAGES` in CONFIG.md |

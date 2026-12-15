@@ -37,6 +37,11 @@ All notable changes to this project are documented here. The format follows
   version keeps writing what the version before it reads until then, so rolling back stays safe. A
   version that meets data a newer one wrote stops at start with `SD-STORE-105` instead of misreading
   it. Every version reads level 1 today; `status` shows the level. Guide: `docs/UPGRADES.md`.
+- **`preflight` command.** One read-only check of your data with a new image before you switch to it:
+  settings, the journal, the feature level, a rebuild of the database compared with yours, the
+  newest 200 bundles, the reader programs and your rules. It prints JSON with what to do next and
+  exits `1` if anything fails. It takes no lock and writes nothing, so it runs beside the old
+  container. The upgrade guide uses it in place of `check-config` and `journal-verify`.
 
 ### Changed
 

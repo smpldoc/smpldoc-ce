@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -203,6 +203,33 @@ def _replay(args, config, env, out, err) -> int:
     return 0
 
 
+def _preflight(env, out) -> int:
+    """docs/UPGRADES.md: check the data with this image before switching to it. Reads only."""
+    from smpldoc import preflight
+    try:
+        load(env)
+        problem = ""
+    except ConfigError as e:
+        problem = str(e)
+    try:
+        config = load(env, need_relay=False)
+    except ConfigError:
+        config = None
+    bundles = db = None
+    events = (lambda: ())
+    if config is not None:
+        db, events = os.path.join(config.data_dir, "smpldoc.db"), (lambda: _events(config, env))
+        if config.storage == "s3":
+            from smpldoc.adapters.s3_storage import S3BundleStore
+            bundles = S3BundleStore(_objects(config, env))
+        elif os.path.isdir(os.path.join(config.data_dir, "bundles")):  # never create it: preflight writes nothing
+            bundles = FileBundleStore(os.path.join(config.data_dir, "bundles"))
+    report = preflight.run(problem, config, events, bundles, db)
+    json.dump(report, out, indent=2)
+    out.write("\n")
+    return 1 if report["result"] == "fail" else 0
+
+
 def _feature_level(args, config, env, out, err) -> int:
     """docs/UPGRADES.md: show the data folder's feature level, or raise it to the highest this version reads."""
     if args not in ([], ["raise"]):
@@ -321,6 +348,8 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             return _restore(load(env, need_relay=False), env, out, err)
         if command == "replay":
             return _replay(args, load(env, need_relay=False), env, out, err)
+        if command == "preflight":
+            return _preflight(env, out)
         if command == "feature-level":
             return _feature_level(args, load(env, need_relay=False), env, out, err)
         if command == "journal-verify":
@@ -390,7 +419,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:

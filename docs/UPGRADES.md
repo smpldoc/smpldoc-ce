@@ -24,7 +24,7 @@ The container never updates itself. You choose when to upgrade, and which signed
 ## Before you start
 
 1. Read the release notes on the [releases page](https://github.com/smpldoc/smpldoc-ce/releases). If
-   they say the release changes the journal, a rollback needs your backup (see "Roll back").
+   they ask you to raise the feature level, do that later, not as part of the switch (see "Feature level").
 2. Take a backup the way you normally do ([SELF_HOST.md](SELF_HOST.md), "Keep it running"). With
    bucket storage, keep bucket versioning on.
 
@@ -57,16 +57,28 @@ Run these from the folder that holds `compose.yaml`.
    docker compose pull
    ```
 
-4. **Check it against your data before switching.** These run the new image beside the old container
-   and change nothing:
+4. **Check it against your data before switching.** This runs the new image beside the old
+   container. It takes no lock and changes nothing:
 
    ```bash
-   docker compose run --rm smpldoc check-config
-   docker compose run --rm smpldoc journal-verify
+   docker compose run --rm smpldoc preflight
    ```
 
-   `check-config` fails on a setting the new version does not know. `journal-verify` reads every
-   event with the new code. If either fails, put the old `image:` line back and stop.
+   It prints one JSON report with a result for each check, and `next` says what to do:
+
+   | Check | What it does with the new image |
+   |---|---|
+   | `settings` | Fails on a setting the new version does not know |
+   | `journal` | Reads every event and checks the hash chain |
+   | `feature_level` | Fails if your data was written by a newer version (`SD-STORE-105`) |
+   | `rebuild` | Rebuilds the database from the journal in memory and compares it with yours |
+   | `bundles` | Validates the newest 200 stored bundles |
+   | `reader` | Warns if the PDF and image programs are missing |
+   | `rules` | Fails on a routing rule the new version would refuse |
+
+   It exits `1` if any check fails. Then put the old `image:` line back and stop: nothing has
+   changed. A warning does not stop an upgrade; read it first. Versions up to 0.1.1 have no
+   `preflight`: there, run `check-config` and `journal-verify` instead.
 
 5. **Switch.** The old container finishes its current batch, stops, and the new one starts on the same
    data. The example compose files give it 60 seconds (`stop_grace_period`) to finish a long reading
@@ -98,8 +110,7 @@ the same checks and switch:
 ```bash
 git fetch --tags && git checkout v<new version>
 docker compose -f deploy/aws/compose.yaml build
-docker compose -f deploy/aws/compose.yaml run --rm smpldoc check-config
-docker compose -f deploy/aws/compose.yaml run --rm smpldoc journal-verify
+docker compose -f deploy/aws/compose.yaml run --rm smpldoc preflight
 docker compose -f deploy/aws/compose.yaml up -d
 ```
 
@@ -155,7 +166,7 @@ this order ([ROADMAP.md](ROADMAP.md)).
 | Log lanes and error codes | Every log line says `engine`, `ui` or `lifecycle`, which part, and a stable error code with a page saying what to do ([LOGGING.md](LOGGING.md), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
 | Health per part, `/health` | Reports each part (mail in, reading, rules, sending, storage, portal) as ok, degraded or down, pauses forwarding after repeated failures, and starts the portal again if it stops ([MONITORING.md](MONITORING.md)) | Built, in the release after 0.1.1 |
 | Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then (see [Feature level](UPGRADES.md#feature-level), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
-| `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules | Planned |
+| `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules (step 4 above, [CONFIG.md](CONFIG.md)) | Built, in the release after 0.1.1 |
 | Upgrade test on every pull request | Upgrades data written by the last three releases, then rolls each back, and blocks the merge if anything changed | Planned |
 | `report` and a canary | A redacted support file for a bug report, and a check on the first jobs after a switch that recommends a rollback | Planned |
 

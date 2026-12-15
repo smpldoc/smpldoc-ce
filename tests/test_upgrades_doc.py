@@ -33,10 +33,14 @@ class UpgradeGuideTest(unittest.TestCase):
             self.assertIn(command, USAGE, f"{command} is not a command of this version")
 
     def test_planned_parts_are_marked_planned(self):
-        for planned in ("preflight",):
-            for line in GUIDE.splitlines():
-                if planned in line and line.startswith("|"):
-                    self.assertIn("planned", line.lower(), f"{planned} is described as built: {line}")
+        for planned in ("Upgrade test on every pull request", "`report` and a canary"):
+            line = next(line for line in GUIDE.splitlines() if line.startswith(f"| {planned}"))
+            self.assertIn("planned", line.lower(), f"{planned} is described as built: {line}")
+
+    def test_preflight_runs_before_the_switch_in_both_paths(self):
+        for switch in ("**Switch.**", "compose.yaml up -d"):
+            at = GUIDE.index(switch)
+            self.assertLess(GUIDE.rindex("run --rm smpldoc preflight", 0, at), at)
 
     def test_the_feature_level_section_shows_the_command_and_its_limit(self):
         self.assertIn("## Feature level", GUIDE)
