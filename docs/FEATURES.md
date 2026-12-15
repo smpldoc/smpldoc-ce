@@ -21,6 +21,8 @@ New features start as a row here, then an issue, then a failing test.
 | mail-in-s3 | Read mail SES wrote to a bucket | built | `tests/test_s3_inbox.py` | `DEPLOY_AWS.md`. Trusts only SES's own verdict header |
 | aws-signing | SigV4 on the standard library | built | `tests/test_sigv4.py` | AWS's examples, plus a botocore cross-check |
 | aws-credentials | ECS task role, EC2 role (IMDSv2) or env keys | built | `tests/test_aws_creds.py` | Roles preferred |
+| load | `load` command and busy-time metrics: jobs a day, busiest hour, time per step, capacity, and an answer (as it is, batch more, plan workers) | built | `tests/test_load.py`, `tests/test_cli_admin.py`, `tests/test_metrics.py` | `SCALING.md`. Counts and times only |
+| workers | Read documents in worker processes, containers or AWS Lambda, with one controller writing the journal | planned | | `SCALING.md`: only when `load` says so |
 | cli-jobs | `jobs` and `job` commands to see results | built | `tests/test_main.py` | The same views as the portal, for scripts |
 | mail-in-imap | Read a mailbox | planned | | |
 | mail-out | Send a forward over SMTP (SES, Microsoft 365, Gmail, any) | built | `tests/test_mail_out.py` | TLS required. `ROUTING.md` |

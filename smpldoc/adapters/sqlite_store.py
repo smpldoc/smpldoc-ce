@@ -328,6 +328,11 @@ class SqliteStore:
         return [Event(*r) for r in self.db.execute(
             "SELECT company_id, job_id, step, outcome, attempt, detail, at FROM event WHERE company_id = ? AND job_id = ? ORDER BY seq", (company_id, job_id))]
 
+    def list_event_times(self, company_id, since):
+        return [tuple(r) for r in self.db.execute(
+            "SELECT e.job_id, e.step, e.outcome, e.at FROM event e JOIN job j ON j.id = e.job_id AND j.company_id = e.company_id"
+            " WHERE e.company_id = ? AND j.created_at >= ? ORDER BY e.seq", (company_id, since))]
+
     # ---- rules ---------------------------------------------------------------------------
     @_journaled
     def add_rule(self, company_id, name, action, target, conditions, enabled=True):

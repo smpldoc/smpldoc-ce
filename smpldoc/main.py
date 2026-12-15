@@ -6,6 +6,7 @@ import re
 import signal
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 
 from smpldoc.adapters.fs_blob import FileBlob
@@ -32,12 +33,12 @@ COUNTS = ("completed", "failed", "held", "skipped", "rejected", "deferred", "del
 
 
 class _NoMetrics:
-    def collected(self, summary): pass
+    def collected(self, summary, seconds=0.0): pass
     def failed(self): pass
     def paced(self, seconds): pass
 
 
-def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None):
+def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, timer=time.monotonic):
     """Run cycles until `wait(seconds)` says stop. A crash (BaseException) is never swallowed.
     `collect` (smpldoc.collect.Collector) carries "collect now" asks from the portal; `metrics`
     (smpldoc.metrics.Metrics) records each collection for the /metrics page."""
@@ -45,6 +46,7 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None):
     errors = 0
     while True:
         now = collect.take() if collect else False
+        started = timer()
         try:
             summary = runner.run_once(collect_now=True) if now else runner.run_once()
             if now:
@@ -81,7 +83,7 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None):
         else:
             errors = 0
             beat.beat()
-            metrics.collected(summary)
+            metrics.collected(summary, timer() - started)
             log({"event": "cycle", **{k: getattr(summary, k, 0) for k in COUNTS}})
         if wait(poll_seconds * min(2 ** errors, 8) if errors else poll_seconds):
             return
@@ -312,6 +314,15 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             return 0
         if command in PEOPLE_COMMANDS:
             return run_people(command, args, load(env, need_relay=False).data_dir, out, err)
+        if command == "load":
+            from smpldoc.load_cli import RELAY_LEASE, RELAY_PACE, run_load
+            config = load(env, need_relay=False)
+            store = _open(config, env=env)
+            try:
+                return run_load(args, store, config.poll_seconds, config.batch, out, err,
+                                pace=RELAY_PACE if config.relay_url else 0, lease=RELAY_LEASE if config.relay_url else None)
+            finally:
+                store.close()
         if command in ADMIN_COMMANDS:
             store = _open(load(env, need_relay=False), env=env)
             try:
@@ -356,7 +367,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | hooks | job-action ...]  (see docs/ROUTING.md, docs/INTEGRATIONS.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ...]  (see docs/ROUTING.md, docs/INTEGRATIONS.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:

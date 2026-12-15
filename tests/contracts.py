@@ -74,6 +74,19 @@ class StoreContract:
         self.assertFalse(self.store.complete_job(self.b.id, job.id, []))
         self.assertEqual(self.store.get_job(self.a.id, job.id).status, "received")
 
+    def test_event_times_list_one_companys_recent_jobs_steps_in_order(self):
+        j1, _ = self.job(self.a, "s1")
+        j2, _ = self.job(self.a, "s2")
+        other, _ = self.job(self.b, "s3")
+        for job, company in ((j1, self.a), (j2, self.a), (other, self.b)):
+            self.store.add_event(company.id, job.id, "ingest", "ok")
+            self.store.add_event(company.id, job.id, "extract", "ok", 1, "a note that is not listed")
+        got = self.store.list_event_times(self.a.id, "2000-01-01T00:00:00+00:00")
+        self.assertEqual([(g[0], g[1], g[2]) for g in got],
+                         [(j1.id, "ingest", "ok"), (j1.id, "extract", "ok"), (j2.id, "ingest", "ok"), (j2.id, "extract", "ok")])
+        self.assertTrue(all(len(g) == 4 and g[3][:2] == "20" for g in got))  # job, step, outcome, time: no detail
+        self.assertEqual(self.store.list_event_times(self.a.id, "2999-01-01T00:00:00+00:00"), [])
+
     def test_list_jobs_filters_by_status(self):
         j1, _ = self.job(self.a, "s1")
         self.job(self.a, "s2", status="held")

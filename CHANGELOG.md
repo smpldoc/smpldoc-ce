@@ -24,6 +24,12 @@ All notable changes to this project are documented here. The format follows
   answer arrives: close, hold, forward, or send it to the next webhook. Guards stop a job looping
   between webhooks.
 
+- **`load` command: how busy is this container?** It reads the step history and prints jobs a day, the
+  busiest hour, the time per step and per job, how many jobs one container can take in and finish in an
+  hour, and one of three answers: leave it, take more per pull (`SMPLDOC_BATCH`, within the relay's lease),
+  or plan for parallel work. `/metrics` adds the time spent in cycles, so `rate()` gives the busy share.
+  Counts and times only. Guide: `docs/SCALING.md`.
+
 - **Search on the Jobs page.** Type words to find jobs by sender, subject, file name or a value read
   from the document. Every word must match; it works with the status tabs.
 - **Monitoring.** With `SMPLDOC_METRICS=on`, `/metrics` serves the Prometheus text format: when mail
