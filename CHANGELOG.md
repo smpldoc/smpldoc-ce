@@ -82,6 +82,11 @@ All notable changes to this project are documented here. The format follows
 - The example compose files give the container 60 seconds to stop (`stop_grace_period`), so an upgrade
   lets a long reading step finish before the new version starts.
 
+### Fixed
+
+- **Job table on mid-size screens.** On the Jobs page, a status badge such as "closed" no longer breaks
+  across two lines, and the received time stays on one line. Long senders and subjects wrap instead.
+
 ### Documentation
 
 - **Upgrades.** `docs/UPGRADES.md`: how to check a new release against your data before switching,
