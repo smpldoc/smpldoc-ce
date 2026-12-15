@@ -30,7 +30,7 @@ request. Never edit `reference/` by hand.
   imperative summary, then why. No chat or session links, no tool trailers, no personal notes.
 - Update `CHANGELOG.md` and the docs when behaviour changes.
 - Every file of the app belongs to one feature in `smpldoc/features.json`. Raise a feature's version when its
-  files change (fix: patch, new behaviour: minor, stored data or settings: major). Keep a pull request to
+  files change (fix: patch, new behaviour: minor, a change an older version cannot handle: major). Keep a pull request to
   one feature where you can (`docs/decisions/0004-features-versioned-on-their-own.md`).
 
 ## Checks (the same as CI)

@@ -38,17 +38,30 @@ class RunSummary:
     waiting: int = 0  # webhook calls a slow service accepted (202) and smpldoc checks back on
 
 
+# Each step's codes (domain/codes.py): (retried, failed on every attempt). docs/ERRORS.md explains them.
+STEP_CODES = {"extract": ("SD-READ-101", "SD-READ-102"), "bundle": ("SD-STORE-101", "SD-STORE-102"),
+              "finish": ("SD-STORE-103", "SD-STORE-104"), "rules": ("SD-RULE-101", "SD-RULE-102"),
+              "deliver": ("SD-SEND-101", "SD-SEND-102"), "send": ("SD-HOOK-101", "SD-HOOK-102")}
+
+
 class Runner:
     def __init__(self, mail_in, store, blob, extractor, *, bundles=None, reader=None, mail_out=None, evaluate=None,
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
-                 max_forward_files=32, integration=None, hook_secret=None, clock=time.time):
+                 max_forward_files=32, integration=None, hook_secret=None, log=None, clock=time.time, pause_after=3,
+                 pause_seconds=300):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
         self.mail_out, self.evaluate = mail_out, evaluate or rules_mod.evaluate
         self.sleep, self.max_attempts, self.base_delay, self.batch = sleep, max_attempts, base_delay, batch
         self.max_forward_bytes, self.max_forward_files = max_forward_bytes, max_forward_files
-        self.integration, self.hook_secret, self.clock = integration, hook_secret, clock  # webhooks
+        # log: takes one dict per line (smpldoc/logs.py, docs/LOGGING.md). The job id is the trace.
+        self.log, self.clock = log or (lambda fields: None), clock
+        # The sending breaker: after `pause_after` forwards fail in a row, forwarding pauses for `pause_seconds`.
+        # Forwards made meanwhile stay queued instead of failing; then one try decides whether to resume.
+        self.pause_after, self.pause_seconds = pause_after, pause_seconds
+        self._send_failures, self._paused_until = 0, None
+        self.integration, self.hook_secret = integration, hook_secret  # webhooks
         self._checks = {}  # job id -> (checks done, next check time) for slow webhooks; a restart checks at once
 
     def run_once(self, collect_now: bool = False) -> RunSummary:
@@ -192,12 +205,17 @@ class Runner:
     # ---- deliver --------------------------------------------------------------------------
     def _deliver(self, job, summary: RunSummary) -> None:
         def fail(name):
+            self.log({"lane": "engine", "component": "engine.deliver", "event": "step.failed", "level": "error",
+                      "code": "SD-SEND-103", "trace": job.id, "company": job.company_id, "step": "deliver",
+                      "span": "deliver#1", "error": name})
             self.store.add_event(job.company_id, job.id, "deliver", "failed", 1, name)
             self.store.settle_delivery(job.company_id, job.id, False, name)
             summary.delivery_failed += 1
 
         if self.mail_out is None:
             return fail("NotConfigured")
+        if self._paused_until is not None and self.clock() < self._paused_until:
+            return  # forwarding is paused (SD-SEND-104): the forward waits in the queue
         target = self.store.get_target(job.company_id, job.forward_target)
         try:
             if target is None:
@@ -210,9 +228,17 @@ class Runner:
         except StepFailed as failure:
             self.store.settle_delivery(job.company_id, job.id, False, str(failure))
             summary.delivery_failed += 1
+            self._send_failures += 1
+            if self._paused_until is not None or self._send_failures >= self.pause_after:
+                self._paused_until = self.clock() + self.pause_seconds
+                self.log({"lane": "engine", "component": "engine.deliver", "event": "breaker.open", "level": "warn",
+                          "code": "SD-SEND-104", "failures": self._send_failures, "seconds": self.pause_seconds})
             return
         self.store.settle_delivery(job.company_id, job.id, True)
         summary.delivered += 1
+        if self._paused_until is not None:
+            self.log({"lane": "engine", "component": "engine.deliver", "event": "breaker.closed", "failures": self._send_failures})
+        self._send_failures, self._paused_until = 0, None
 
     def _compose(self, job, target):
         docs = self.store.list_documents(job.company_id, job.id)
@@ -336,16 +362,26 @@ class Runner:
 
     # ---- retries --------------------------------------------------------------------------
     def _retry(self, job, step, action, detail=lambda result: "", outcome=lambda result: "ok"):
+        retry_code, failed_code = STEP_CODES[step]
+        where = {"trace": job.id, "company": job.company_id, "step": step}
         for attempt in range(1, self.max_attempts + 1):
+            started = self.clock()
             try:
                 result = action()
             except Exception as exc:  # a crash (BaseException) is deliberately not caught
                 name = type(exc).__name__  # the message may hold document text: never store it
+                ms = int((self.clock() - started) * 1000)
                 if attempt == self.max_attempts or getattr(exc, "permanent", False):
+                    self.log({"lane": "engine", "component": f"engine.{step}", **where, "event": "step.failed", "level": "error", "code": failed_code,
+                              "span": f"{step}#{attempt}", "attempt": attempt, "ms": ms, "error": name})
                     self.store.add_event(job.company_id, job.id, step, "failed", attempt, name)
                     raise StepFailed(name) from None
+                self.log({"lane": "engine", "component": f"engine.{step}", **where, "event": "step.retry", "level": "warn", "code": retry_code,
+                          "span": f"{step}#{attempt}", "attempt": attempt, "ms": ms, "error": name})
                 self.store.add_event(job.company_id, job.id, step, "retry", attempt, name)
                 self.sleep(self.base_delay * 2 ** (attempt - 1))
             else:
+                self.log({"lane": "engine", "component": f"engine.{step}", **where, "event": "step.ok", "level": "debug",
+                          "outcome": outcome(result), "span": f"{step}#{attempt}", "attempt": attempt, "ms": int((self.clock() - started) * 1000)})
                 self.store.add_event(job.company_id, job.id, step, outcome(result), attempt, detail(result))
                 return result

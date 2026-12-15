@@ -11,9 +11,12 @@ finished that part is.
 | [DEPLOY_AWS.md](DEPLOY_AWS.md) | Deploy on AWS: SES, a private bucket, one machine, no stored keys |
 | [CONFIG.md](CONFIG.md) | Every setting, its default and what it means |
 | [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and the commands that manage them |
+| [UPGRADES.md](UPGRADES.md) | Move to a new release and back: check it, switch, roll back, and what is being built to make it safer |
+| [LOGGING.md](LOGGING.md) | The log: engine, ui and lifecycle lanes, one trace per job, and what a line never holds |
+| [ERRORS.md](ERRORS.md) | Every error code in the log: what happened and what to do |
 | [INTEGRATIONS.md](INTEGRATIONS.md) | Send a job to a webhook (n8n, Zapier, Make, your own API), wait for the answer and keep it |
 | [SCALING.md](SCALING.md) | How much one container takes: the `load` command, batching or queue processing, and the plan for workers |
-| [MONITORING.md](MONITORING.md) | Watch it from Prometheus or Grafana: when mail was last collected, and alerts when it stops |
+| [MONITORING.md](MONITORING.md) | Health per part at `/health`, and watching it from Prometheus or Grafana: when mail was last collected, and alerts when it stops |
 | [AI_SETUP.md](AI_SETUP.md) | For an AI assistant helping someone set it up: the steps, the commands and the safety rules |
 
 ## Build on it
@@ -32,7 +35,7 @@ finished that part is.
 | [FEATURES.md](FEATURES.md) | One row per feature, with its status and tests; each feature's version is in `smpldoc/features.json` |
 | [ROADMAP.md](ROADMAP.md) | What comes next, in order |
 | [RELEASES.md](RELEASES.md) | How a release is made and signed, and how to check one before you run it |
-| [decisions/](decisions/) | Short records of decisions: versions, how releases are made, feature versions, how the image is built |
+| [decisions/](decisions/) | Short records of decisions: versions, how releases are made, portal access, upgrades, feature versions, how the image is built |
 | [DESIGN.md](DESIGN.md) | How the portal looks, and the brand: icon, logo and wordmark |
 
 ## About the project

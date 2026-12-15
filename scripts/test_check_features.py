@@ -58,8 +58,15 @@ class BumpTest(unittest.TestCase):
         head = registry(runner=("1.0.0", "smpldoc/domain/runner.py"), webhook=("0.2.1", "smpldoc/domain/hooks.py"))
         rows, problems = cf.bumps(self.base, head, ["smpldoc/domain/runner.py", "smpldoc/domain/hooks.py", "docs/x.md"])
         self.assertEqual(problems, ["runner: smpldoc/domain/runner.py changed, so its version must go up from 1.0.0"
-                                    " (a fix: 1.0.1, new behaviour: 1.1.0, a change to stored data or settings: 2.0.0)"])
+                                    " (a fix: 1.0.1, new behaviour: 1.1.0, a change an older version cannot handle: 2.0.0)"])
         self.assertIn(("webhook", "0.2.0", "0.2.1", 1), rows)
+
+    def test_raising_versions_in_the_registry_is_not_itself_a_change_to_a_feature(self):
+        base = registry(runner=("1.0.0", "smpldoc/domain/runner.py"), versions=("1.0.0", "smpldoc/features.json"))
+        head = registry(runner=("1.1.0", "smpldoc/domain/runner.py"), versions=("1.0.0", "smpldoc/features.json"))
+        rows, problems = cf.bumps(base, head, ["smpldoc/domain/runner.py", "smpldoc/features.json"])
+        self.assertEqual(problems, [])
+        self.assertEqual(rows, [("runner", "1.0.0", "1.1.0", 1)])
 
     def test_versions_compare_as_numbers(self):
         head = registry(runner=("1.0.10", "smpldoc/domain/runner.py"), webhook=("0.2.0", "smpldoc/domain/hooks.py"))

@@ -5,7 +5,8 @@ that feature a new version (docs/decisions/0004-features-versioned-on-their-own.
     python scripts/check_features.py --base origin/main # also: every changed feature has a higher version
 
 The registry is smpldoc/features.json. A version is MAJOR.MINOR.PATCH: a fix raises PATCH, new behaviour
-raises MINOR, a change to stored data, settings or what is sent out raises MAJOR. With `--advisory` the
+raises MINOR, and a change an older version cannot handle (stored data it cannot read, a setting removed or
+renamed, a changed shape of what is sent out) raises MAJOR. With `--advisory` the
 check reports and never fails (for dependency updates, which cannot edit the registry).
 
 Standard library only. Exit code 1 lists every problem, 2 is bad usage.
@@ -91,7 +92,7 @@ def bumps(base, head, changed):
     """(feature, old version, new version, files changed) for each changed feature, and the problems."""
     touched = {}
     for path in changed:
-        if not path.startswith(OWNED):
+        if not path.startswith(OWNED) or path == REGISTRY:  # raising versions is bookkeeping, not a change
             continue
         names = _owners_of(head, path) or (_owners_of(base, path) if base else [])
         for name in names:
@@ -110,7 +111,7 @@ def bumps(base, head, changed):
             major, minor, patch = semver(was)
             problems.append(f"{name}: {touched[name][0]} changed, so its version must go up from {was}"
                             f" (a fix: {major}.{minor}.{patch + 1}, new behaviour: {major}.{minor + 1}.0,"
-                            f" a change to stored data or settings: {major + 1}.0.0)")
+                            f" a change an older version cannot handle: {major + 1}.0.0)")
     return rows, problems
 
 

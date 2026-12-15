@@ -65,6 +65,11 @@ class ComposeTest(unittest.TestCase):
         self.assertRegex(COMPOSE, r"(?m)^\s*- smpldoc-data:/data\s*$")
         self.assertIn("secrets/", (ROOT / ".gitignore").read_text())
 
+    def test_a_stop_leaves_time_to_finish_the_current_step(self):
+        # docs/UPGRADES.md: an upgrade stops the old container. Docker's 10-second default can cut off a
+        # long OCR step; the journal makes that safe, but finishing it is a cleaner handover.
+        self.assertRegex(COMPOSE, r"(?m)^\s+stop_grace_period: 60s$")
+
     def test_the_relay_address_is_required_never_defaulted(self):
         # No outbound call except to a service the operator configured.
         self.assertIn("${SMPLDOC_RELAY_URL:?", COMPOSE)
@@ -87,6 +92,9 @@ class AwsComposeTest(unittest.TestCase):
     def test_no_aws_keys_anywhere_it_uses_the_role(self):
         self.assertNotRegex(AWS_COMPOSE, r"AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN)\s*[:=]")
         self.assertIn("SMPLDOC_MAIL_SOURCE: s3", AWS_COMPOSE)
+
+    def test_a_stop_leaves_time_to_finish_the_current_step(self):
+        self.assertRegex(AWS_COMPOSE, r"(?m)^\s+stop_grace_period: 60s$")
 
     def test_the_port_is_loopback_only(self):
         for port in re.findall(r"(?m)^\s*-\s*\"?([^\s\"]*\d+:\d+)\"?\s*$", AWS_COMPOSE):

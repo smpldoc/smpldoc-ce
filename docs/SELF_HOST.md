@@ -110,8 +110,9 @@ SMTP and forward targets ([ROUTING.md](ROUTING.md)).
 
 ## Keep it running
 
-- **Updates:** nothing updates itself. For a new release, take the digest from its release notes, check
-  it as in step 2, put it in `compose.yaml`, then `docker compose pull` and `docker compose up -d`.
+- **Updates:** nothing updates itself. For a new release, follow [UPGRADES.md](UPGRADES.md): save the
+  digest you run now, check the new one as in step 2, put it in `compose.yaml`, pull, run
+  `check-config` and `journal-verify` with it, then `docker compose up -d`. It also says how to roll back.
 - **Backups:** everything is in the `smpldoc-data` volume. Back it up, or keep the journal and
   documents in a bucket instead (`SMPLDOC_STORAGE=s3` in [CONFIG.md](CONFIG.md)) so the machine holds
   nothing you need.

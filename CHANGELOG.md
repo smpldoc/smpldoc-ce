@@ -43,6 +43,32 @@ All notable changes to this project are documented here. The format follows
   mailboxes, jobs) and the next step. Made for a person or an AI assistant helping with setup
   (`docs/AI_SETUP.md`). It never prints a secret.
 
+- **Log lanes and error codes.** Every log line names its lane (`engine`, `ui` or `lifecycle`) and the
+  part that wrote it, so an engine fault and a portal fault never look alike. Every warning and error
+  carries a code such as `SD-SEND-102`, explained in `docs/ERRORS.md`. Lines about a job carry its id
+  as `trace`, and each step's retries and failures are logged with their attempt and duration.
+  `SMPLDOC_LOG=debug` adds a line per step that worked. Lines never hold mail content, and a test
+  reads every log call in the source to keep it that way. Guide: `docs/LOGGING.md`.
+
+- **Health per part.** `/health` says which part works and which does not: collecting mail, the
+  engine loop, reading, storage, rules, forwarding and the portal, each with the code of its last
+  problem. It answers `503` only when storage or the engine loop is down. With metrics on,
+  `smpldoc_component_up` has the same per part. Admins see a line in the portal naming each part
+  that needs attention. Codes and states only, never mail content. Guide: `docs/MONITORING.md`.
+- **Forwarding pauses itself** after 3 failures in a row, for 5 minutes (`SD-SEND-104`): forwards made
+  meanwhile wait in the queue instead of failing.
+- **The portal is started again** if its web server stops on an error (`SD-UI-202`).
+- **Feature level.** Every journal event records the version of its shape, and every data folder has
+  a feature level that only the operator raises (`feature-level`, `feature-level raise`). A new
+  version keeps writing what the version before it reads until then, so rolling back stays safe. A
+  version that meets data a newer one wrote stops at start with `SD-STORE-105` instead of misreading
+  it. Every version reads level 1 today; `status` shows the level. Guide: `docs/UPGRADES.md`.
+- **`preflight` command.** One read-only check of your data with a new image before you switch to it:
+  settings, the journal, the feature level, a rebuild of the database compared with yours, the
+  newest 200 bundles, the reader programs and your rules. It prints JSON with what to do next and
+  exits `1` if anything fails. It takes no lock and writes nothing, so it runs beside the old
+  container. The upgrade guide uses it in place of `check-config` and `journal-verify`.
+
 ### Changed
 
 - **The example compose files start a small init process first** (`init: true`). It passes stop signals
@@ -50,7 +76,17 @@ All notable changes to this project are documented here. The format follows
   image's size, layers, packages, known vulnerabilities and seconds to healthy. Decision 0005 compares
   the build with current guidance and with how n8n builds its image.
 - **The portal is always light**, also on devices set to dark, so it looks the same for everyone.
+- Log lines carry `lane`, `component` and `version`, and their time is to the millisecond. Event names
+  are unchanged.
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.1 image by its digest.
+- The example compose files give the container 60 seconds to stop (`stop_grace_period`), so an upgrade
+  lets a long reading step finish before the new version starts.
+
+### Documentation
+
+- **Upgrades.** `docs/UPGRADES.md`: how to check a new release against your data before switching,
+  switch, and roll back, and the parts being built to make that safer. Decision 0006 records that an
+  upgrade is a checked restart, never a live code swap.
 
 ## [0.1.1] - 2026-12-12
 

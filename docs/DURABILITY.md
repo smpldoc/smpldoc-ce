@@ -38,7 +38,7 @@ same idea as a workflow engine's event history, built from plain files, with not
   "type": "job.created",
   "company": "c_0193...",
   "actor": "runner",
-  "data": { "...": "everything needed to apply it, including the ids it creates" },
+  "data": { "v": 1, "...": "everything needed to apply it, including the ids it creates" },
   "prev": "9d1c...",
   "hash": "4ab2..."
 }
@@ -48,6 +48,8 @@ same idea as a workflow engine's event history, built from plain files, with not
 - `at` and every id the event creates are decided once, written into the event, and reused when the
   event is replayed, so a replay produces exactly the same state.
 - `actor` says who caused it: `runner`, `cli`, a person's sign-in, or `replay`.
+- `data.v` is the version of the event's shape (none means 1). A version stops at an event it cannot
+  read, with `SD-STORE-105`, instead of guessing ([UPGRADES.md](UPGRADES.md#feature-level)).
 - `hash` is the SHA-256 of the event without `hash`, in canonical JSON. `prev` is the previous hash.
 
 ## Writing a change
