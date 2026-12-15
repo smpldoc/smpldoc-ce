@@ -31,6 +31,7 @@ WRITES = {
     "add_target": "target.added",
     "delete_target": "target.deleted",
     "settle_send": "job.send_settled",
+    "wait_send": "job.send_waiting",
     "add_hook": "hook.added",
     "delete_hook": "hook.deleted",
 }
@@ -52,6 +53,8 @@ def _decode(method, args):
         args["rule_conflict"] = tuple(args["rule_conflict"])
     elif method == "settle_send":
         args["values"] = [NewValue(**v) for v in args["values"]]
+        if "conflict" in args:
+            args["conflict"] = tuple(args["conflict"])
     elif method == "add_rule":
         args["conditions"] = [Condition(**c) for c in args["conditions"]]
     return args
@@ -120,7 +123,8 @@ class JournaledStore:
         finally:
             then.close()
         return self.restore_job(company_id, job_id, job.status, job.error, job.rule_conflict, job.forward_target,
-                                [NewValue(v.document_id, v.name, v.value) for v in values], to_seq=seq, send_hook=job.send_hook)
+                                [NewValue(v.document_id, v.name, v.value) for v in values], to_seq=seq, send_hook=job.send_hook,
+                                send_poll=job.send_poll, send_deadline=job.send_deadline)
 
     def _write(self, method, company, args):
         with self._lock, self.journal.writing():
@@ -164,17 +168,27 @@ class JournaledStore:
             args["send_hook"] = send_hook
         return self._write("move_job", company_id, args)
 
-    def restore_job(self, company_id, job_id, status, error, rule_conflict, forward_target, values, to_seq=0, send_hook=""):
+    def restore_job(self, company_id, job_id, status, error, rule_conflict, forward_target, values, to_seq=0, send_hook="",
+                    send_poll="", send_deadline=0):
         args = {"company_id": company_id, "job_id": job_id, "status": status, "error": error,
                 "rule_conflict": list(rule_conflict), "forward_target": forward_target,
                 "values": [asdict(v) for v in values], "to_seq": to_seq}
-        if send_hook:
-            args["send_hook"] = send_hook
+        for key, value in (("send_hook", send_hook), ("send_poll", send_poll), ("send_deadline", send_deadline)):
+            if value:
+                args[key] = value
         return self._write("restore_job", company_id, args)
 
-    def settle_send(self, company_id, job_id, ok, values=(), status="ready", error=""):
-        return self._write("settle_send", company_id, {"company_id": company_id, "job_id": job_id, "ok": ok,
-                                                       "values": [asdict(v) for v in values], "status": status, "error": error})
+    def wait_send(self, company_id, job_id, poll_url, deadline):
+        return self._write("wait_send", company_id, {"company_id": company_id, "job_id": job_id, "poll_url": poll_url,
+                                                     "deadline": int(deadline)})
+
+    def settle_send(self, company_id, job_id, ok, values=(), status="ready", error="", conflict=(), forward_target="", send_hook=""):
+        args = {"company_id": company_id, "job_id": job_id, "ok": ok, "values": [asdict(v) for v in values],
+                "status": status, "error": error}
+        for key, value in (("conflict", list(conflict)), ("forward_target", forward_target), ("send_hook", send_hook)):
+            if value:
+                args[key] = value
+        return self._write("settle_send", company_id, args)
 
     def add_hook(self, company_id, name, url, fields=(), keep=(), wait="10s", on_fail="hold"):
         return self._write("add_hook", company_id, {"company_id": company_id, "name": name, "url": url, "fields": list(fields),

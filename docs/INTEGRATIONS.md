@@ -5,9 +5,7 @@ workflow tool, with nothing new to learn or run: you name a webhook once, then a
 jobs to it. Every setting is a choice from a short list. There are no templates and no code.
 
 **Status: the webhook is building.** What works today is below. Next:
-- a slow service answers `202` and smpldoc checks back for up to 24 hours
 - sending the files, when you turn that on
-- rules that read the answer
 - a portal screen
 
 Slack or Teams messages and AWS Lambda follow ([FEATURES.md](FEATURES.md)).
@@ -28,7 +26,7 @@ python -m smpldoc hook-delete acme approvals
 | Setting | Choices | Default | What it does |
 |---|---|---|---|
 | `fields=` | value names, comma-separated | every value | Which of the job's values to send |
-| `wait=` | `none`, `10s`, `1m` | `10s` | How long a call may take. `none` sends without reading the answer |
+| `wait=` | `none`, `10s`, `1m`, `5m`, `24h` | `10s` | How long to wait for the answer in all. One call may take up to a minute; a slow service can answer `202` and be checked back on ([below](#slow-services)). `none` sends without reading the answer |
 | `keep=` | answer keys, comma-separated; a dot reaches inside (`result.status`) | nothing | Which parts of the answer become job values, named `<webhook>.<key>` |
 | `on-fail=` | `hold`, `carry-on` | `hold` | When no good answer comes: hold the job for a person, or leave it ready |
 
@@ -71,7 +69,44 @@ Any `2xx` is success. With `keep=` and a wait other than `none`, the answer must
 listed become job values: `{"status": "approved", "result": {"ref": 7}}` with `keep=status,result.ref`
 gives `approvals.status = approved` and `approvals.result.ref = 7`. Only text, numbers and true/false are kept,
 cut to 1,000 characters. A missing key is skipped. Sending again replaces that webhook's earlier answer.
-The job stays `ready`, with the answer next to the values read from its documents.
+The job stays `ready`, with the answer next to the values read from its documents, unless a rule moves it
+([below](#rules-on-the-answer)).
+
+## Slow services
+
+A service that needs longer than one call can answer `202 Accepted` with the address where its answer will
+be: a `Location` header, or `"status_url"` in a JSON body. A relative address is read against the webhook's
+address. smpldoc then:
+
+- marks the job as waiting (`jobs` shows `[waiting on: approvals]`) and goes on with other jobs;
+- checks the address with a `GET` after 10s, 30s, 1m, 2m, 5m, 10m, then every 15 minutes, or after the
+  service's `Retry-After` (kept between 10 seconds and an hour);
+- treats another `202`, or a busy or unreachable service, as "not yet" and checks again later;
+- reads any other `2xx` as the answer, exactly like a direct one;
+- gives up when the `wait=` time runs out (`HookTimedOut`), and applies the `on-fail` choice.
+
+The status address **must be on the webhook's own host** (the same scheme, host and port). An answer
+pointing anywhere else is refused (`HookBadAnswer`), so a service can never send smpldoc to an address you
+did not name. A `202` without an address, or to a webhook with `wait=none`, is read like any other `2xx`. Each check carries `Smpldoc-Job` and, with a secret, a `Smpldoc-Signature` over `<unix time>.`
+followed by the status address. After a restart, waiting jobs are checked at once, then on the same steps.
+
+## Rules on the answer
+
+A rule condition can read any value with `value.NAME`: one read from the documents (`value.invoice`) or
+one kept from an answer (`value.approvals.status`).
+
+```bash
+python -m smpldoc rule-add acme "Approve invoices" send:approvals subject=invoice
+python -m smpldoc rule-add acme "Approved" forward:accounts 'value.approvals.status=^approved$'
+python -m smpldoc rule-add acme "Rejected" hold 'value.approvals.status=^rejected$'
+```
+
+When an answer arrives, only the rules with a condition on that webhook's answers (`value.approvals.…`) run,
+so the rule that sent the job does not send it again. Their move is made with the answer, in one step:
+`close`, `hold`, `review`, `forward:TARGET`, or `send:OTHER` to pass the job to the next webhook. Two
+matching rules that disagree flag the job `[needs review]`, as for new mail. Two guards keep a chain short:
+a rule cannot send the job back to the webhook that just answered, and after 10 answers a job is not sent on
+again. Either guard leaves the job `ready` and says why in its history (`loop` or `limit`).
 
 ## When it fails
 
@@ -80,15 +115,17 @@ The job stays `ready`, with the answer next to the values read from its document
 | Not reachable, timed out, `408`, `425`, `429`, `5xx` | 3 tries with back-off | The `on-fail` choice |
 | `4xx`, or a redirect (never followed) | No | The `on-fail` choice |
 | Answer over 256 KB, or not a JSON object when keys are kept | No | The `on-fail` choice |
+| A status address on another host, or not a usable address | No | The `on-fail` choice |
+| No final answer within the `wait=` time | Checked back until then | The `on-fail` choice |
 | The webhook was deleted | No | The job stays ready |
 
 The job's error and history say which one happened (`HookUnreachable`, `HookRefused`, `HookBadAnswer`,
-`NoSuchHook`). Nothing the service answered is stored apart from the kept keys. Every send, answer and
+`HookTimedOut`, `NoSuchHook`). Nothing the service answered is stored apart from the kept keys. Every send, answer and
 failure is a journal event, so it can be replayed ([DURABILITY.md](DURABILITY.md)).
 
 ## Safety
 
-- Outbound only: smpldoc calls out and waits. It opens no port for the answer.
-- TLS is verified and redirects are never followed.
+- Outbound only: smpldoc calls out and waits, or checks back. It opens no port for the answer.
+- TLS is verified and redirects are never followed. Checks back go only to the webhook's own host.
 - Only the addresses you named are called. This is the one kind of outbound call besides mail and storage,
   and you configure it ([SECURITY.md](../SECURITY.md)).

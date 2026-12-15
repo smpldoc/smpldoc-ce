@@ -142,6 +142,22 @@ class AdminCliTest(unittest.TestCase):
         self.assertEqual(self.run_cli("job-action", "acme", job3.id, "send", "approvals")[0], 1, "a forward is queued")
         self.assertEqual(self.store.get_job(self.company.id, job3.id).send_hook, "")
 
+    def test_rules_can_read_values_and_answers(self):
+        self.run_cli("hook-add", "acme", "approvals", "https://hooks.example.test/in", "keep=status", "wait=24h")
+        self.run_cli("target-add", "acme", "accounts", "ap@example.com")
+        code, out, err = self.run_cli("rule-add", "acme", "Approved", "forward:accounts", "value.approvals.status=^approved$")
+        self.assertEqual(code, 0, err)
+        _, out, _ = self.run_cli("rules", "acme")
+        self.assertIn("value.approvals.status~^approved$", out)
+        self.assertIn("wait 24h", self.run_cli("hooks", "acme")[1])
+
+    def test_a_job_waiting_on_a_slow_webhook_says_so(self):
+        self.run_cli("hook-add", "acme", "approvals", "https://hooks.example.test/in", "wait=24h")
+        job = self.ready_job(send_hook="approvals")
+        self.store.wait_send(self.company.id, job.id, "https://hooks.example.test/s/1", 1_700_086_400)
+        _, out, _ = self.run_cli("jobs", "acme")
+        self.assertIn("waiting on: approvals", out)
+
     def test_a_conflict_can_be_resolved_to_a_send(self):
         self.run_cli("hook-add", "acme", "approvals", "https://hooks.example.test/in")
         a = self.store.add_rule(self.company.id, "A", "send", "approvals", [])

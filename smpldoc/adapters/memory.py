@@ -90,17 +90,32 @@ class MemoryMailOut:
 
 
 class MemoryWebhook:
-    """Records each webhook call and answers from `answers` in turn (the last repeats). `fail_with` holds
-    errors to raise first, one per call."""
+    """Records each webhook call and answers from `answers` in turn (the last repeats); a bare bytes answer is
+    a 200. `fail_with` holds errors to raise first, one per call. Checks of a status address are recorded
+    in `poll_calls` and answered from `polls` the same way (an error in it is raised)."""
 
     def __init__(self, answers=(b"{}",)):
         self.calls, self.answers, self.fail_with = [], list(answers), []
+        self.poll_calls, self.polls = [], [b"{}"]
+
+    @staticmethod
+    def _next(queue):
+        from smpldoc.domain.models import HookAnswer
+
+        a = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(a, BaseException):
+            raise a
+        return HookAnswer(200, a) if isinstance(a, bytes) else a
 
     def call(self, url, body, headers, timeout):
         self.calls.append({"url": url, "body": body, "headers": dict(headers), "timeout": timeout})
         if self.fail_with:
             raise self.fail_with.pop(0)
-        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        return self._next(self.answers)
+
+    def poll(self, url, headers, timeout):
+        self.poll_calls.append({"url": url, "headers": dict(headers), "timeout": timeout})
+        return self._next(self.polls)
 
 
 class MemoryJournal:
