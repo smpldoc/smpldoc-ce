@@ -68,6 +68,7 @@ status` and `/metrics` show them for a running container, so two images can be c
 | No committed secret, personal address or private link | `scripts/check_repo.py` (CI), GitHub secret scanning |
 | Code scanning (CodeQL) and OpenSSF Scorecard | GitHub code scanning, `scorecard.yml` |
 | Image scanned for high and critical vulnerabilities on every pull request | `_auto:deploy` |
+| Data from each of the last three releases upgrades, rolls back and reads the same | `scripts/upgrade_test.py` in `_auto:deploy` |
 | Dependency updates wait a week after publication, then arrive in small reviewed pull requests | `.github/dependabot.yml` |
 | Release safety steps cannot be removed unnoticed | `tests/test_release_workflow.py` |
 

@@ -158,6 +158,32 @@ not know about feature levels, so once a later release raises yours, do not roll
 also do not know webhooks: going back to 0.1.1 needs the backup you took before upgrading if you
 added a webhook ([INTEGRATIONS.md](INTEGRATIONS.md)) since.
 
+## How upgrades are tested
+
+Every pull request runs the upgrade test (`scripts/upgrade_test.py`) in `_auto:deploy`. For each of the
+last three releases (today 0.1.0 and 0.1.1), on this machine only, with a stand-in relay and mail server:
+
+```mermaid
+flowchart LR
+  M[Release makes data:<br>ready, held, closed,<br>forwarded jobs] --> U[New code:<br>preflight, journal-verify,<br>collects and forwards]
+  U --> R[Roll back:<br>release collects again]
+  R --> A[New code:<br>preflight again]
+  U -. old jobs unchanged .-> M
+  R -. old jobs read exactly as before .-> M
+```
+
+1. **Make data** with the release: two companies, rules, a forward target, and jobs that end ready,
+   held, closed and forwarded.
+2. **Upgrade.** The new code passes `preflight` and `journal-verify`, reads every job with the same
+   status, collects one more message and forwards it, and changes no old job.
+3. **Roll back.** The release checks the journal, collects again, and reads every old job exactly as it
+   did before the upgrade, plus the job the new code made.
+4. **Upgrade again.** The new code's `preflight` passes once more.
+
+Any difference fails the check, so a change that breaks an upgrade or a rollback cannot be merged. The
+test does what this guide says is safe: it adds no webhook and does not raise the feature level. Run it
+from a clone with `python scripts/upgrade_test.py` (`--tags N` for more or fewer releases).
+
 ## What is being built
 
 These make the same upgrade safer and more visible. Each is one pull request with tests first, in
@@ -169,7 +195,7 @@ this order ([ROADMAP.md](ROADMAP.md)).
 | Health per part, `/health` | Reports each part (mail in, reading, rules, sending, storage, portal) as ok, degraded or down, pauses forwarding after repeated failures, and starts the portal again if it stops ([MONITORING.md](MONITORING.md)) | Built, in the release after 0.1.1 |
 | Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then (see [Feature level](UPGRADES.md#feature-level), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
 | `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules (step 4 above, [CONFIG.md](CONFIG.md)) | Built, in the release after 0.1.1 |
-| Upgrade test on every pull request | Upgrades data written by the last three releases, then rolls each back, and blocks the merge if anything changed | Planned |
+| Upgrade test on every pull request | Upgrades data written by the last three releases, then rolls each back, and blocks the merge if anything changed ([How upgrades are tested](#how-upgrades-are-tested), [RELEASES.md](RELEASES.md)) | Built |
 | `report` and a canary | A redacted support file for a bug report, and a check on the first jobs after a switch that recommends a rollback | Planned |
 
 Not planned: patching code while it runs, tools that pull and restart a container on their own, and a

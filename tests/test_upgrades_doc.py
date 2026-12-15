@@ -33,9 +33,16 @@ class UpgradeGuideTest(unittest.TestCase):
             self.assertIn(command, USAGE, f"{command} is not a command of this version")
 
     def test_planned_parts_are_marked_planned(self):
-        for planned in ("Upgrade test on every pull request", "`report` and a canary"):
+        for planned in ("`report` and a canary",):
             line = next(line for line in GUIDE.splitlines() if line.startswith(f"| {planned}"))
             self.assertIn("planned", line.lower(), f"{planned} is described as built: {line}")
+
+    def test_the_upgrade_test_is_built_and_says_what_it_checks(self):
+        line = next(line for line in GUIDE.splitlines() if line.startswith("| Upgrade test on every pull request"))
+        self.assertIn("| Built", line)
+        self.assertIn("## How upgrades are tested", GUIDE)
+        self.assertIn("scripts/upgrade_test.py", GUIDE)
+        self.assertTrue((ROOT / "scripts" / "upgrade_test.py").exists())
 
     def test_preflight_runs_before_the_switch_in_both_paths(self):
         for switch in ("**Switch.**", "compose.yaml up -d"):

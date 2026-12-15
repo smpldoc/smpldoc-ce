@@ -88,7 +88,7 @@ upgrade is a short, checked restart of the signed image. One pull request each, 
 3. **Event versions and a feature level** (built): a version on each journal event; new kinds are
    written only after the operator raises the feature level, so rollback is safe until then.
 4. **`preflight`** (built): one read-only check of the operator's data with the new image, as JSON.
-5. **Upgrade test in `_auto:deploy`:** data written by each of the last three releases is upgraded,
+5. **Upgrade test in `_auto:deploy`** (built): data written by each of the last three releases is upgraded,
    checked, rolled back and checked again on every pull request.
 6. **`report` and a canary:** a redacted support file, and a check on the first jobs after a switch.
 

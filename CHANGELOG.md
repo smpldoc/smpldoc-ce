@@ -68,6 +68,10 @@ All notable changes to this project are documented here. The format follows
   newest 200 bundles, the reader programs and your rules. It prints JSON with what to do next and
   exits `1` if anything fails. It takes no lock and writes nothing, so it runs beside the old
   container. The upgrade guide uses it in place of `check-config` and `journal-verify`.
+- **Upgrade test on every pull request.** Data made by each of the last three releases is upgraded to
+  the new code, used, rolled back and used again, with a stand-in relay and mail server. The check
+  fails if any old job reads differently, so a change that breaks an upgrade or a rollback cannot be
+  merged. See `docs/UPGRADES.md`, How upgrades are tested.
 
 ### Changed
 
