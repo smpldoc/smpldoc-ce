@@ -102,6 +102,9 @@ Run these from the folder that holds `compose.yaml`.
    [ERRORS.md](ERRORS.md), and filter by lane to see whether the engine or the portal is at fault
    ([LOGGING.md](LOGGING.md)). Send yourself a test document and watch it arrive.
 
+   From the release after 0.1.1, `status` also has an `upgrade` block: the container watches the first
+   jobs after the switch for you (see [After the switch](#after-the-switch)).
+
 ## Upgrade: AWS, one machine built from the repository
 
 [DEPLOY_AWS.md](DEPLOY_AWS.md) builds the image on the instance. Check out the release tag, then run
@@ -116,9 +119,37 @@ docker compose -f deploy/aws/compose.yaml up -d
 
 Note the tag you came from (`git describe --tags`) before you check out the new one.
 
+## After the switch
+
+From the release after 0.1.1, the container watches the first jobs after every version switch, so a
+problem that only shows on your mail is caught early. It compares them with the jobs before the switch:
+
+```mermaid
+flowchart LR
+  B[The 100 jobs<br>before the switch] --> C{Since the switch:<br>3 or more bad, and<br>double the share before,<br>and 10 points more?}
+  A[The first 20 jobs,<br>or 24 hours,<br>after the switch] --> C
+  C -->|yes| R[rollback recommended:<br>SD-UPG-101]
+  C -->|no, window full| P[passed]
+  C -->|no, still filling| W[watching]
+```
+
+- A job is **bad** if it failed, or if it is still waiting to be read 30 minutes after it arrived.
+- The container notes the switch in `upgrade.json` in the data folder: the version, the one before it
+  and since when. It is a local file, not an event in the journal, so older versions ignore it and going
+  back stays safe. Data from 0.1.1 or older counts as a switch from "an earlier version".
+  With bucket storage the note is on the container's own disk, so a new container on the same
+  bucket also watches its first jobs. That is harmless: it only recommends.
+- Where you see it: `status` (the `upgrade` block, with counts), `/health` (the part `lifecycle.upgrade`),
+  the status line admins see in the portal, and a `SD-UPG-101` warning in the log, repeated each hour
+  for a week after the switch ([ERRORS.md](ERRORS.md#sd-upg-101)).
+- It only recommends. It never rolls back on its own: the container never changes its own image.
+- What it does not see: values read wrongly while jobs still succeed. Look at a few jobs yourself.
+  And after going back to 0.1.1 or older and up again, the first verdict stays, because those versions
+  do not note the switch.
+
 ## Roll back
 
-Go back as soon as the new version misbehaves.
+Go back as soon as the new version misbehaves, or when the canary recommends it.
 
 1. Put the value of `SMPLDOC_IMAGE_PREVIOUS` from `.env` back on the `image:` line of `compose.yaml`
    (on AWS: `git checkout` the tag you came from, then `build`).
@@ -133,6 +164,22 @@ If you have raised it, an older version stops at start with `SD-STORE-105` inste
 your data. Restore the backup you took before raising, or start the newer version again. Mail
 collected since then is not lost: it is in the journal, and the relay hands out again anything that
 was never confirmed.
+
+## Report a problem
+
+From the release after 0.1.1, `report` writes one support file to attach to a bug report:
+
+```bash
+docker compose run --rm smpldoc report > smpldoc-report.json
+docker compose logs --since 24h --no-log-prefix smpldoc | docker compose run --rm -T smpldoc report --logs - > smpldoc-report.json
+```
+
+It holds the versions of the container and its features, which settings are set (values only for
+choices and numbers, like `SMPLDOC_STORAGE` or `SMPLDOC_BATCH`), counts of companies, jobs and steps,
+the preflight results, the canary's verdict and, with `--logs`, the last 500 log lines with only their
+safe fields (time, level, lane, part, event, code, error name, counts). It is built from that list, so
+nothing from mail, no company or person, no address or host, and no token or password is in it. It
+reads only, like `preflight`. Read it before you attach it: it is plain JSON.
 
 ## Feature level
 
@@ -196,7 +243,7 @@ this order ([ROADMAP.md](ROADMAP.md)).
 | Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then (see [Feature level](UPGRADES.md#feature-level), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
 | `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules (step 4 above, [CONFIG.md](CONFIG.md)) | Built, in the release after 0.1.1 |
 | Upgrade test on every pull request | Upgrades data written by the last three releases, then rolls each back, and blocks the merge if anything changed ([How upgrades are tested](#how-upgrades-are-tested), [RELEASES.md](RELEASES.md)) | Built |
-| `report` and a canary | A redacted support file for a bug report, and a check on the first jobs after a switch that recommends a rollback | Planned |
+| `report` and a canary | A redacted support file for a bug report, and a check on the first jobs after a switch that recommends a rollback ([After the switch](#after-the-switch), [Report a problem](#report-a-problem), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
 
 Not planned: patching code while it runs, tools that pull and restart a container on their own, and a
 second container standing by. The decision record says why.

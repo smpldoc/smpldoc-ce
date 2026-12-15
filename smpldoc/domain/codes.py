@@ -3,7 +3,7 @@
 A code names a kind of problem, never one occurrence. It is never reused for something else: a code
 that is no longer raised stays listed in docs/ERRORS.md as retired. Areas: MAIL (collecting mail),
 RUN (the collection cycle), READ (reading documents), STORE (bundles and saved results), RULE (routing
-rules), SEND (forwarding), UI (the portal). Each entry is (level, what happened, what to do).
+rules), SEND (forwarding), UI (the portal), UPG (after an upgrade). Each entry is (level, what happened, what to do).
 """
 
 CODES = {
@@ -60,4 +60,7 @@ CODES = {
     "SD-UI-202": ("error", "The portal's web server stopped on an error and was started again.",
                   "Nothing to do if it happens once: the engine kept working. If it repeats, report it with the error "
                   "name and the version."),
+    "SD-UPG-101": ("warn", "Since the last upgrade, jobs fail or stall clearly more often than before it.",
+                   "Roll back to the previous image (UPGRADES.md, Roll back). Then run report and attach the file to a "
+                   "bug report. Repeated each hour for a week after the switch."),
 }

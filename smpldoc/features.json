@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "built",
       "paths": [
         "smpldoc/__init__.py",
@@ -256,7 +256,7 @@
       ]
     },
     "feature-versions": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "built",
       "paths": [
         "smpldoc/features.json",
@@ -285,7 +285,7 @@
       ]
     },
     "log-lanes": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/logs.py",
@@ -293,7 +293,7 @@
       ]
     },
     "component-health": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/health.py"
@@ -311,6 +311,21 @@
       "status": "built",
       "paths": [
         "smpldoc/preflight.py"
+      ]
+    },
+    "canary": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/canary.py",
+        "smpldoc/domain/canary.py"
+      ]
+    },
+    "support-report": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/report.py"
       ]
     }
   }

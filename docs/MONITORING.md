@@ -74,6 +74,7 @@ curl -s http://127.0.0.1:8080/health
 | `engine.deliver` | Forwarding by email | `degraded`: forwards wait in the queue |
 | `engine.send` | Sending jobs to webhooks ([INTEGRATIONS.md](INTEGRATIONS.md)) | `degraded`: the job is held, or carries on, as the webhook's `on-fail` says |
 | `ui.portal` | The portal | `degraded`: the engine keeps working |
+| `lifecycle.upgrade` | The first jobs after the last upgrade ([UPGRADES.md](UPGRADES.md#after-the-switch)) | `degraded` (`SD-UPG-101`): roll back. The engine keeps working |
 
 - Each part is `ok`, `degraded`, `down`, `unknown` (it has not run yet) or `off` (not set up, such as
   forwarding without a mail server). `output` is the code of the problem ([ERRORS.md](ERRORS.md)).

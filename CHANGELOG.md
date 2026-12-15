@@ -72,6 +72,15 @@ All notable changes to this project are documented here. The format follows
   the new code, used, rolled back and used again, with a stand-in relay and mail server. The check
   fails if any old job reads differently, so a change that breaks an upgrade or a rollback cannot be
   merged. See `docs/UPGRADES.md`, How upgrades are tested.
+- **A canary after every upgrade.** The container notes each version switch in the data folder, then
+  compares the first 20 jobs (or 24 hours) after it with the 100 jobs before it. When jobs fail or stall
+  clearly more often, it recommends a rollback: in `status`, in `/health` (`lifecycle.upgrade`), in the
+  portal's status line for admins, and as `SD-UPG-101` in the log. It never rolls back on its own. See
+  `docs/UPGRADES.md`, After the switch.
+- **`report` command.** One support file for a bug report: versions, which settings are set, counts,
+  the preflight results, the canary, and with `--logs -` the last 500 lines of `docker compose logs`
+  cut down to their safe fields. Built from an allowlist, so nothing from mail and no secret is in it.
+  See `docs/UPGRADES.md`, Report a problem.
 
 ### Changed
 

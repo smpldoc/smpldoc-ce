@@ -36,7 +36,7 @@ class HealthTest(unittest.TestCase):
         health = Health(clock=self.clock, off=("engine.deliver",))
         snap = health.snapshot()
         self.assertEqual(set(snap), {"engine.mail_in", "engine.runner", "engine.extract", "engine.storage",
-                                     "engine.rules", "engine.deliver", "engine.send", "ui.portal"})
+                                     "engine.rules", "engine.deliver", "engine.send", "ui.portal", "lifecycle.upgrade"})
         self.assertEqual(snap["engine.deliver"]["status"], "off")
         self.assertEqual(snap["engine.extract"]["status"], "unknown")
         self.assertEqual(health.overall(), "pass")

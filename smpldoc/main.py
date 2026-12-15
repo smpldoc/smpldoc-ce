@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -42,10 +42,11 @@ class _NoMetrics:
     def paced(self, seconds): pass
 
 
-def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, timer=time.monotonic):
+def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, timer=time.monotonic, after_cycle=None):
     """Run cycles until `wait(seconds)` says stop. A crash (BaseException) is never swallowed.
     `collect` (smpldoc.collect.Collector) carries "collect now" asks from the portal; `metrics`
-    (smpldoc.metrics.Metrics) records each collection for the /metrics page."""
+    (smpldoc.metrics.Metrics) records each collection for the /metrics page; `after_cycle` runs after
+    each cycle that worked (the canary's watch, smpldoc/canary.py)."""
     metrics = metrics or _NoMetrics()
     errors = 0
     while True:
@@ -95,6 +96,8 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
             beat.beat()
             metrics.collected(summary, timer() - started)
             log({"lane": "engine", "component": "engine.runner", "event": "cycle", **{k: getattr(summary, k, 0) for k in COUNTS}})
+            if after_cycle is not None:
+                after_cycle()
         if wait(poll_seconds * min(2 ** errors, 8) if errors else poll_seconds):
             return
 
@@ -208,6 +211,13 @@ def _replay(args, config, env, out, err) -> int:
 
 def _preflight(env, out) -> int:
     """docs/UPGRADES.md: check the data with this image before switching to it. Reads only."""
+    report = _preflight_report(env)
+    json.dump(report, out, indent=2)
+    out.write("\n")
+    return 1 if report["result"] == "fail" else 0
+
+
+def _preflight_report(env):
     from smpldoc import preflight
     try:
         load(env)
@@ -227,10 +237,48 @@ def _preflight(env, out) -> int:
             bundles = S3BundleStore(_objects(config, env))
         elif os.path.isdir(os.path.join(config.data_dir, "bundles")):  # never create it: preflight writes nothing
             bundles = FileBundleStore(os.path.join(config.data_dir, "bundles"))
-    report = preflight.run(problem, config, events, bundles, db)
-    json.dump(report, out, indent=2)
+    return preflight.run(problem, config, events, bundles, db)
+
+
+def _report(args, env, out, err, stdin) -> int:
+    """docs/UPGRADES.md, "Report a problem": a redacted support file. Reads only."""
+    import sqlite3
+    from smpldoc import canary, report
+    from smpldoc.domain.canary import judge
+    try:
+        source = report.parse_args(args)
+    except report.ReportUsage as e:
+        print(str(e), file=err)
+        return 2
+    logs = None
+    if source is not None:
+        try:
+            if source == "-":
+                logs = report.read_logs(stdin or sys.stdin)
+            else:
+                with open(source, encoding="utf-8", errors="replace") as f:
+                    logs = report.read_logs(f)
+        except OSError as e:
+            print(f"cannot read the log file: {e.strerror}", file=err)
+            return 1
+    try:
+        config = load(env, need_relay=False)
+    except ConfigError:
+        config = None
+    switch, states, running = None, [], False
+    if config is not None and os.path.isdir(config.data_dir):
+        switch, running = canary.read_switch(config.data_dir), _container_running(config.data_dir)
+        db = os.path.join(config.data_dir, "smpldoc.db")
+        if os.path.exists(db):
+            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                states = con.execute("SELECT created_at, status FROM job").fetchall()
+            finally:
+                con.close()
+    upgrade = canary.describe(switch, judge(switch, states, datetime.now(timezone.utc)))
+    json.dump(report.build(env, config, _preflight_report(env), upgrade, running, logs), out, indent=2)
     out.write("\n")
-    return 1 if report["result"] == "fail" else 0
+    return 0
 
 
 def _feature_level(args, config, env, out, err) -> int:
@@ -268,7 +316,10 @@ def _status(config, env, out) -> int:
             admin = accounts.has_admin()
         finally:
             accounts.close()
+    from smpldoc import canary
     mailboxes, jobs, level = [], {}, 1
+    switch = canary.read_switch(config.data_dir) if data_ok else None
+    verdict = canary.Verdict("none")
     if data_ok and os.path.exists(os.path.join(config.data_dir, "smpldoc.db")):
         db = SqliteStore(os.path.join(config.data_dir, "smpldoc.db"))  # read only: no journal needed
         try:
@@ -277,6 +328,7 @@ def _status(config, env, out) -> int:
                 mailboxes.append(c.slug)
                 for j in db.list_jobs(c.id):
                     jobs[j.status] = jobs.get(j.status, 0) + 1
+            verdict = canary.assess(config.data_dir, db)
         finally:
             db.close()
     reader = "off" if config.reader == "off" else (
@@ -288,6 +340,8 @@ def _status(config, env, out) -> int:
         steps.append("run `link` and approve the code it shows at the relay's sign-up page")
     if config.portal != "off" and not admin:
         steps.append("run `setup` for a one-time code, then open the portal and make the first admin")
+    if verdict.state == "rollback":
+        steps.append(verdict.next)
     running = _container_running(config.data_dir)
     if not running:
         steps.append("start the container (`docker compose up -d`)")
@@ -298,6 +352,7 @@ def _status(config, env, out) -> int:
                "metrics": config.metrics, "reader": reader, "storage": config.storage,
                "running": running, "mailboxes": mailboxes, "jobs": jobs,
                "feature_level": {"data": level, "image": levels.MAX_LEVEL},
+               "upgrade": canary.describe(switch, verdict),
                "next_steps": steps}, out, indent=2)
     out.write("\n")
     return 0
@@ -322,7 +377,7 @@ def _bundle_validate(args, out, err) -> int:
     return 0
 
 
-def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
+def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdin=None):
     env = os.environ if env is None else env
     out, err = out or sys.stdout, err or sys.stderr
     stop = stop or threading.Event()
@@ -354,6 +409,8 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             return _replay(args, load(env, need_relay=False), env, out, err)
         if command == "preflight":
             return _preflight(env, out)
+        if command == "report":
+            return _report(args, env, out, err, stdin)
         if command == "feature-level":
             return _feature_level(args, load(env, need_relay=False), env, out, err)
         if command == "journal-verify":
@@ -433,7 +490,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ...]  (see docs/ROUTING.md, docs/INTEGRATIONS.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ...]  (see docs/ROUTING.md, docs/INTEGRATIONS.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
@@ -480,6 +537,12 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
              "code": "SD-STORE-105", "event_seq": e.seq, "image_reads_up_to": levels.MAX_LEVEL})
         print(f"Refusing to start: {e}", file=err)
         return 3
+    # The canary (docs/UPGRADES.md, "After the switch"): note a version switch, then watch the first jobs.
+    from smpldoc import canary
+    switch, switched = canary.record_start(config.data_dir, __version__,
+                                           has_jobs=any(store.list_jobs(c.id) for c in store.list_companies()))
+    watch = canary.Watch(lambda: canary.assess(config.data_dir, store), log,
+                         switched=datetime.fromisoformat(switch.since) if switch.previous else None)
     blob, bundles = _files(config, env)
     reader = None
     if config.reader == "local":
@@ -514,10 +577,14 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
         # Which programs read PDFs and images: their versions, "missing" (files are then skipped), or "off".
         log({"lane": "lifecycle", "component": "lifecycle.container", "event": "started", "bind": config.bind, "port": config.port, "portal": config.portal,
              "reader": "off" if reader is None else reader.versions() or "missing", "feature_level": store.feature_level()})
+        if switched and switch.previous:
+            log({"lane": "lifecycle", "component": "lifecycle.upgrade", "event": "switched", "from_version": switch.previous,
+                 "to_version": switch.version})
         if accounts is not None and not accounts.has_admin():
             log({"lane": "lifecycle", "component": "lifecycle.portal", "event": "portal.setup_needed",
                  "how": "run `setup` on this machine for a one-time code"})
-        run_loop(runner, beat, config.poll_seconds, collect.wait if collect else stop.wait, log, collect=collect, metrics=metrics)
+        run_loop(runner, beat, config.poll_seconds, collect.wait if collect else stop.wait, log, collect=collect, metrics=metrics,
+                 after_cycle=watch.tick)
         log({"lane": "lifecycle", "component": "lifecycle.container", "event": "stopped"})
         return 0
     finally:
