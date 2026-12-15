@@ -355,6 +355,16 @@ class PortalTest(unittest.TestCase):
         self.assertIn("color-scheme: light;", css)
         self.assertNotIn("prefers-color-scheme: dark", css)
 
+    def test_badges_and_times_in_tables_stay_on_one_line(self):
+        # Table cells may break long senders and subjects anywhere; a status word ("close" / "d") or a
+        # time split over two lines is hard to read, so those two never wrap.
+        css = Browser(self.portal).get("/static/portal.css").text
+        rule = lambda sel: re.search(r"(?m)^" + re.escape(sel) + r" \{([^}]*)\}", css)
+        for sel in (".sd-table .sd-badge", ".sd-table td.sd-mono"):
+            found = rule(sel)
+            self.assertIsNotNone(found, f"no rule for {sel}")
+            self.assertIn("white-space: nowrap", found.group(1), f"{sel} can wrap")
+
     # ---- public mode
     def test_public_mode_needs_an_https_address(self):
         with self.assertRaises(ValueError):
