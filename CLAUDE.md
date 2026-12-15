@@ -38,6 +38,7 @@ request. Never edit `reference/` by hand.
 ```bash
 python -B -m unittest discover -s scripts
 python -B -m unittest discover -s tests -t .
+python -B scripts/upgrade_test.py
 python scripts/check_repo.py
 python scripts/check_features.py --base origin/main
 ```

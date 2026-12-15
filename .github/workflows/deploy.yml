@@ -21,12 +21,15 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2  # the commit before, to see which features a pull request changed
+          # All history and the release tags: the commit before shows which features a pull request
+          # changed, and the upgrade test unpacks the last releases from their tags.
+          fetch-depth: 0
+          fetch-tags: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -43,6 +46,10 @@ jobs:
           python -B -m coverage run -m unittest discover -s tests -t .
           python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
           python -m coverage report
+      # Data written by each of the last three releases is upgraded to this code, used, rolled back
+      # and used again; any old job that reads differently fails the check (docs/UPGRADES.md).
+      - name: Upgrade test (last three releases)
+        run: python -B scripts/upgrade_test.py
       - name: Repository rules (pins, permissions, secrets)
         run: python scripts/check_repo.py
       # Each feature whose files changed must have a higher version in smpldoc/features.json (decision 0004).
