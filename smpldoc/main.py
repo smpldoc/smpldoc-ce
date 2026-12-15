@@ -333,7 +333,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
                     for j in store.list_jobs(company.id):
                         print(f"{j.id}  {j.status:<10}  {j.created_at[:19]}  {_clean(j.subject, 60)}" + (f"  [{_clean(j.error, 40)}]" if j.error else "")
                               + ("  [needs review]" if j.rule_conflict else "") + (f"  [forward queued: {_clean(j.forward_target, 41)}]" if j.forward_target else "")
-                              + (f"  [send queued: {_clean(j.send_hook, 41)}]" if j.send_hook else ""), file=out)
+                              + (f"  [{'waiting on' if j.send_poll else 'send queued'}: {_clean(j.send_hook, 41)}]" if j.send_hook else ""), file=out)
                     return 0
                 job = store.get_job(company.id, args[1])
                 if job is None:

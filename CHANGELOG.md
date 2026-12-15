@@ -14,6 +14,11 @@ All notable changes to this project are documented here. The format follows
   `SMPLDOC_HOOK_SECRET_FILE` is set, carry an idempotency key, are retried when the service is busy, and
   hold the job for a person if no good answer comes. Works with n8n, Zapier, Make or your own API.
   Guide: `docs/INTEGRATIONS.md`.
+- **Slow webhooks and rules on answers.** A webhook can answer `202` with a status address on its own
+  host; smpldoc checks back without blocking other jobs, for up to 24 hours (`wait=5m` or `wait=24h`).
+  Rules can read any value with `value.NAME`, including a webhook's answer, and move the job on when the
+  answer arrives: close, hold, forward, or send it to the next webhook. Guards stop a job looping
+  between webhooks.
 
 - **Search on the Jobs page.** Type words to find jobs by sender, subject, file name or a value read
   from the document. Every word must match; it works with the status tabs.

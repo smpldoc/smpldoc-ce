@@ -17,14 +17,27 @@ class WebhookOutTest(unittest.TestCase):
     def test_posts_the_body_and_headers_and_returns_the_answer(self):
         hook = self.receiver((200, b'{"status":"approved"}'))
         got = WebhookOut().call(hook.url, b'{"a":1}', {"Content-Type": "application/json", "Smpldoc-Job": "J1"}, 5)
-        self.assertEqual(got, b'{"status":"approved"}')
+        self.assertEqual((got.status, got.body), (200, b'{"status":"approved"}'))
         (call,) = hook.calls
-        self.assertEqual((call["path"], call["body"]), ("/hook", b'{"a":1}'))
+        self.assertEqual((call["method"], call["path"], call["body"]), ("POST", "/hook", b'{"a":1}'))
         self.assertEqual(call["headers"]["Smpldoc-Job"], "J1")
 
     def test_any_2xx_is_success_even_with_an_empty_answer(self):
-        hook = self.receiver((202, b""))
-        self.assertEqual(WebhookOut().call(hook.url, b"{}", {}, 5), b"")
+        hook = self.receiver((204, b""))
+        self.assertEqual(WebhookOut().call(hook.url, b"{}", {}, 5).body, b"")
+
+    def test_a_202_brings_its_status_address_and_retry_after(self):
+        hook = self.receiver((202, b"", {"Location": "/status/7", "Retry-After": "30"}))
+        got = WebhookOut().call(hook.url, b"{}", {}, 5)
+        self.assertEqual((got.status, got.location, got.retry_after), (202, "/status/7", "30"))
+
+    def test_a_check_is_a_get_with_no_body(self):
+        hook = self.receiver((200, b'{"status":"done"}'))
+        got = WebhookOut().poll(hook.url + "/status/7", {"Smpldoc-Job": "J1"}, 5)
+        self.assertEqual((got.status, got.body), (200, b'{"status":"done"}'))
+        (call,) = hook.calls
+        self.assertEqual((call["method"], call["path"], call["body"]), ("GET", "/hook/status/7", b""))
+        self.assertEqual(call["headers"]["Smpldoc-Job"], "J1")
 
     def test_a_refusal_is_permanent(self):
         for status in (400, 401, 403, 404, 410, 422):

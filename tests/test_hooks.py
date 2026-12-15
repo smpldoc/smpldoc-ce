@@ -6,8 +6,8 @@ import json
 import unittest
 
 from smpldoc.domain.errors import HookBadAnswer, HookError
-from smpldoc.domain.hooks import (MAX_ANSWER_VALUE, WAITS, build_body, read_answer, request_headers, sign,
-                                  validate_hook)
+from smpldoc.domain.hooks import (CALL_LIMIT, MAX_ANSWER_VALUE, WAITS, build_body, call_timeout, next_poll_delay,
+                                  poll_headers, read_answer, request_headers, sign, status_address, validate_hook)
 from smpldoc.domain.models import Document, FieldValue, Hook, Job
 
 JOB = Job("J1", "c1", "mid:1", "ready", "Billing <billing@vendor.test>", "March invoice", "rk", "",
@@ -30,7 +30,7 @@ class ValidateTest(unittest.TestCase):
                          ("approvals", "https://hooks.example.test/in", (), (), "10s", "hold"))
 
     def test_every_setting_is_a_choice_from_a_short_list(self):
-        self.assertEqual(set(WAITS), {"none", "10s", "1m"})
+        self.assertEqual(WAITS, {"none": 10, "10s": 10, "1m": 60, "5m": 300, "24h": 86_400})
         got = validate_hook("n8n", "https://n8n.example.test/webhook/abc?x=1", fields=["invoice", "total"],
                             keep=["status", "result.ref"], wait="1m", on_fail="carry-on")
         self.assertEqual(got, ("n8n", "https://n8n.example.test/webhook/abc?x=1", ("invoice", "total"),
@@ -45,7 +45,7 @@ class ValidateTest(unittest.TestCase):
                dict(url="ftp://hooks.example.test/"), dict(url="https://user:pw@hooks.example.test/"),
                dict(url="https:///no-host"), dict(url="https://hooks.example.test/a#frag"),
                dict(url="https://hooks.example.test/a b"), dict(url="https://hooks.example.test/\r\nX: y"),
-               dict(url="https://x.test/" + "a" * 2001), dict(wait="5m"), dict(on_fail="retry"),
+               dict(url="https://x.test/" + "a" * 2001), dict(wait="2h"), dict(on_fail="retry"),
                dict(keep=["bad key"]), dict(keep=["a.b.c.d.e.f"]), dict(keep=[f"k{i}" for i in range(21)]),
                dict(fields=["a,b"]), dict(fields=["x\ny"]), dict(fields=[""])]
         for change in bad:
@@ -54,6 +54,48 @@ class ValidateTest(unittest.TestCase):
             with self.assertRaises(HookError, msg=str(change)) as caught:
                 validate_hook(**args)
             self.assertTrue(str(caught.exception), "the reason is empty")
+
+
+class WaitTest(unittest.TestCase):
+    """The wait is the whole time smpldoc waits for an answer. One call never takes longer than CALL_LIMIT:
+    a slow service answers 202 with a status address and smpldoc checks back (docs/INTEGRATIONS.md)."""
+
+    def test_one_call_is_short_whatever_the_wait(self):
+        self.assertEqual(CALL_LIMIT, 60)
+        self.assertEqual({w: call_timeout(hook(wait=w)) for w in WAITS}, {"none": 10, "10s": 10, "1m": 60, "5m": 60, "24h": 60})
+
+    def test_checks_back_slowly_and_honours_retry_after_within_limits(self):
+        self.assertEqual([next_poll_delay(n, None) for n in range(8)], [10, 30, 60, 120, 300, 600, 900, 900])
+        self.assertEqual(next_poll_delay(0, "45"), 45)
+        self.assertEqual(next_poll_delay(0, "1"), 10, "never faster than every 10 seconds")
+        self.assertEqual(next_poll_delay(0, "999999"), 3600, "never slower than every hour")
+        self.assertEqual(next_poll_delay(2, "soon"), 60, "an unreadable Retry-After is ignored")
+
+
+class StatusAddressTest(unittest.TestCase):
+    H = hook(url="https://hooks.example.test/in", wait="24h")
+
+    def test_from_the_location_header_or_the_body_resolved_against_the_webhook(self):
+        self.assertEqual(status_address(self.H, "/jobs/7", b""), "https://hooks.example.test/jobs/7")
+        self.assertEqual(status_address(self.H, "https://hooks.example.test/s/1", b""), "https://hooks.example.test/s/1")
+        self.assertEqual(status_address(self.H, None, b'{"status_url": "/s/2"}'), "https://hooks.example.test/s/2")
+
+    def test_none_given_is_none(self):
+        self.assertIsNone(status_address(self.H, None, b""))
+        self.assertIsNone(status_address(self.H, None, b"not json"))
+        self.assertIsNone(status_address(self.H, None, b'{"status_url": 7}'))
+
+    def test_only_on_the_webhook_s_own_host_so_an_answer_cannot_send_us_elsewhere(self):
+        for where in ("https://evil.example.test/s/1", "http://hooks.example.test/s/1", "https://hooks.example.test:8443/s",
+                      "//evil.example.test/x", "https://user@hooks.example.test/s"):
+            with self.assertRaises(HookBadAnswer, msg=where):
+                status_address(self.H, where, b"")
+
+    def test_a_check_is_signed_over_the_status_address(self):
+        h = poll_headers(JOB, "https://hooks.example.test/s/1", b"s" * 32, 1700000000)
+        self.assertEqual(h["Smpldoc-Signature"], sign(b"s" * 32, 1700000000, b"https://hooks.example.test/s/1"))
+        self.assertEqual(h["Smpldoc-Job"], "J1")
+        self.assertNotIn("Smpldoc-Signature", poll_headers(JOB, "https://hooks.example.test/s/1", None, 1700000000))
 
 
 class BodyTest(unittest.TestCase):

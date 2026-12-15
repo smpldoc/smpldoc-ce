@@ -2,7 +2,7 @@
 Every adapter must pass the shared contract tests in tests/contracts.py."""
 from typing import ContextManager, Iterator, Mapping, Optional, Protocol, Sequence
 
-from .models import (Company, Document, Event, FieldValue, Hook, Inbound, Job, NewDocument, NewValue, OutgoingMail, Rule, Target)
+from .models import (Company, Document, Event, FieldValue, Hook, HookAnswer, Inbound, Job, NewDocument, NewValue, OutgoingMail, Rule, Target)
 from .reading import Reading
 
 
@@ -30,9 +30,12 @@ class MailOut(Protocol):
 class Integration(Protocol):
     """A 3rd-party call (docs/INTEGRATIONS.md). Only to an address an operator named."""
 
-    def call(self, url: str, body: bytes, headers: Mapping[str, str], timeout: float) -> bytes:
-        """POST the body and return the answer's bytes. Raises HookRefused (permanent), HookUnreachable
+    def call(self, url: str, body: bytes, headers: Mapping[str, str], timeout: float) -> HookAnswer:
+        """POST the body and return the 2xx answer. Raises HookRefused (permanent), HookUnreachable
         (worth a retry) or HookBadAnswer (too large)."""
+
+    def poll(self, url: str, headers: Mapping[str, str], timeout: float) -> HookAnswer:
+        """GET a status address a 202 gave. 202 again means still working. Raises as call does."""
 
 
 class Blob(Protocol):
@@ -117,10 +120,14 @@ class Store(Protocol):
     def settle_delivery(self, company_id: str, job_id: str, ok: bool, error: str = "") -> bool: ...
     def list_to_send(self) -> list[Job]:
         """Ready jobs with a queued webhook call, across companies, for the runner."""
+    def wait_send(self, company_id: str, job_id: str, poll_url: str, deadline: int) -> bool:
+        """A queued call was accepted (202): remember where to check and until when. False if none queued."""
     def settle_send(self, company_id: str, job_id: str, ok: bool, values: Sequence[NewValue] = (),
-                    status: str = "ready", error: str = "") -> bool:
+                    status: str = "ready", error: str = "", conflict: Sequence[str] = (), forward_target: str = "",
+                    send_hook: str = "") -> bool:
         """Clear the queued call and set the job ready or held with an error. On success the answer's
-        values replace any earlier answer from the same webhook. False if nothing was queued."""
+        values replace any earlier answer from the same webhook, and the answer's rules may close the job,
+        flag a conflict, or queue a forward or the next webhook. False if nothing was queued."""
     def add_rule(self, company_id: str, name: str, action: str, target: str, conditions: Sequence, enabled: bool = True) -> Rule: ...
     def list_rules(self, company_id: str, enabled_only: bool = False) -> list[Rule]: ...
     def get_rule(self, company_id: str, rule_id: str) -> Optional[Rule]: ...

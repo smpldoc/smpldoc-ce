@@ -19,6 +19,10 @@ ACTIONS = ("review", "hold", "close", "forward", "send")
 MAX_PATTERN, MAX_CONDITIONS = 200, 10
 MAX_BODY, MAX_FIELD = 20_000, 1_000
 TARGET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+# value.NAME: any value with that name, read from a document or kept from a webhook's answer
+# (approvals.status). Names are the ones the extractors and webhooks give, without control characters or =.
+VALUE_FIELD = re.compile(r"value\.[^\x00-\x1f\x7f=]{1,80}")
+MAX_VALUES = 500
 
 
 @dataclass(frozen=True)
@@ -28,6 +32,7 @@ class Facts:
     subject: str
     body: str
     attachments: tuple  # ((filename, mime), ...)
+    values: tuple = ()  # ((name, value), ...): read from documents and kept from webhook answers
 
 
 @dataclass(frozen=True)
@@ -105,8 +110,8 @@ def validate_rule(name, action, conditions, target=""):
     out = []
     for i, c in enumerate(conditions, 1):
         field, pattern = (c.field, c.pattern) if isinstance(c, Condition) else c
-        if field not in FIELDS:
-            raise RuleError(f"condition {i}: field must be one of {', '.join(FIELDS)}")
+        if field not in FIELDS and not VALUE_FIELD.fullmatch(field or ""):
+            raise RuleError(f"condition {i}: field must be one of {', '.join(FIELDS)}, or value.NAME")
         if not pattern:
             raise RuleError(f"condition {i}: a pattern is required")
         if len(pattern) > MAX_PATTERN:
@@ -132,6 +137,9 @@ def _values(field: str, f: Facts) -> list:
         return [cap(f.subject, MAX_FIELD)]
     if field == "body":
         return [cap(f.body, MAX_BODY)]
+    if field.startswith("value."):
+        name = field[len("value."):]
+        return [cap(v, MAX_FIELD) for n, v in f.values[:MAX_VALUES] if n == name]
     if field == "filename":
         return [cap(name, MAX_FIELD) for name, _ in f.attachments if name]
     out = []  # format: each attachment offers its mime type and its extension, so "pdf" and "application/pdf" both work
@@ -154,6 +162,13 @@ def _matches(rule: Rule, facts: Facts) -> bool:
     return True
 
 
+def answer_rules(rules: Iterable[Rule], hook_name: str) -> list:
+    """The rules that read a webhook's answer: at least one condition on value.<webhook>.KEY. Only these run
+    after that webhook answers, so the rules that sent the job there do not send it again."""
+    prefix = f"value.{hook_name}."
+    return [r for r in rules if any(c.field.startswith(prefix) for c in r.conditions)]
+
+
 def evaluate(rules: Iterable[Rule], facts: Facts) -> Decision:
     hits = [r for r in rules if _matches(r, facts)]
     if not hits:
@@ -172,7 +187,7 @@ def to_json(rules: Sequence[Rule], facts: Facts) -> str:
         "rules": [{"id": r.id, "action": r.action, "target": r.target, "enabled": r.enabled,
                    "conditions": [[c.field, c.pattern] for c in r.conditions]} for r in rules],
         "facts": {"sender": facts.sender, "recipient": facts.recipient, "subject": facts.subject, "body": facts.body,
-                  "attachments": [list(a) for a in facts.attachments]}})
+                  "attachments": [list(a) for a in facts.attachments], "values": [list(v) for v in facts.values]}})
 
 
 def evaluate_json(text: str) -> str:
@@ -180,7 +195,8 @@ def evaluate_json(text: str) -> str:
     rules = [Rule(r["id"], "", "", r["action"], r["target"], r["enabled"], tuple(Condition(f, p) for f, p in r["conditions"]), "")
              for r in raw["rules"]]
     f = raw["facts"]
-    d = evaluate(rules, Facts(f["sender"], f["recipient"], f["subject"], f["body"], tuple(tuple(a) for a in f["attachments"])))
+    d = evaluate(rules, Facts(f["sender"], f["recipient"], f["subject"], f["body"], tuple(tuple(a) for a in f["attachments"]),
+                              tuple(tuple(v) for v in f.get("values", ()))))
     return json.dumps({"kind": d.kind, "action": d.action, "target": d.target, "matched": list(d.matched)})
 
 

@@ -10,15 +10,20 @@ import ipaddress
 import json
 import re
 from typing import Optional, Sequence
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from smpldoc import USER_AGENT
 
 from .errors import HookBadAnswer, HookError
 from .models import Hook
 
-# How long a call may take, by the operator's choice of wait. "none": the answer is not read.
-WAITS = {"none": 10, "10s": 10, "1m": 60}
+# The whole time smpldoc waits for an answer, by the operator's choice. "none": the answer is not read.
+# One call never takes longer than CALL_LIMIT: a slower service answers 202 with a status address, and
+# smpldoc checks back there on a slowing schedule until the wait runs out. The runner never blocks for long.
+WAITS = {"none": 10, "10s": 10, "1m": 60, "5m": 300, "24h": 86_400}
+CALL_LIMIT = 60
+POLL_DELAYS = (10, 30, 60, 120, 300, 600, 900)
+POLL_MIN, POLL_MAX = 10, 3600
 ON_FAIL = ("hold", "carry-on")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 KEY = re.compile(r"[A-Za-z0-9_-]{1,40}(\.[A-Za-z0-9_-]{1,40}){0,3}")
@@ -138,3 +143,51 @@ def read_answer(hook: Hook, data: bytes) -> list:
         if value is not None:
             out.append((f"{hook.name}.{key}", value))
     return out
+
+
+def call_timeout(hook: Hook) -> int:
+    return min(WAITS[hook.wait], CALL_LIMIT)
+
+
+def next_poll_delay(checks_done: int, retry_after: Optional[str]) -> int:
+    """Seconds until the next check of a status address: the service's Retry-After when it sent a number,
+    kept between 10 seconds and an hour, otherwise 10s, 30s, 1m, 2m, 5m, 10m, then every 15 minutes."""
+    if retry_after and retry_after.strip().isdigit():
+        return max(POLL_MIN, min(POLL_MAX, int(retry_after.strip())))
+    return POLL_DELAYS[min(checks_done, len(POLL_DELAYS) - 1)]
+
+
+def _origin(url):
+    u = urlsplit(url)
+    return u.scheme, (u.hostname or "").lower(), u.port
+
+
+def status_address(hook: Hook, location: Optional[str], body: bytes) -> Optional[str]:
+    """Where a slow webhook's answer will be: the 202's Location header, else "status_url" in its JSON body,
+    resolved against the webhook's address. It must be on the webhook's own host (same scheme, host and
+    port), so an answer can never send smpldoc anywhere the operator did not name. None if none was given."""
+    where = location
+    if not where:
+        try:
+            parsed = json.loads(body.decode("utf-8")) if body else None
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            parsed = None
+        where = parsed.get("status_url") if isinstance(parsed, dict) else None
+        if not isinstance(where, str):
+            return None
+    url = urljoin(hook.url, where.strip())
+    try:
+        check_url(url)
+    except HookError:
+        raise HookBadAnswer("the status address is not a usable address") from None
+    if _origin(url) != _origin(hook.url):
+        raise HookBadAnswer("the status address is not on the webhook's own host")
+    return url
+
+
+def poll_headers(job, url: str, secret: Optional[bytes], now: int) -> dict:
+    """Headers for one check of a status address. The signature covers "<unix time>." + the address."""
+    headers = {"User-Agent": USER_AGENT, "Smpldoc-Job": job.id}
+    if secret:
+        headers["Smpldoc-Signature"] = sign(secret, now, url.encode("utf-8"))
+    return headers
