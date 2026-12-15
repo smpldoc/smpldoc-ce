@@ -38,7 +38,9 @@ p { margin: 0 0 12px; }
 /* shell */
 .sd-top { display: flex; align-items: center; gap: 24px; padding: 12px 24px; border-bottom: 1px solid var(--line);
   background: var(--surface-raised); flex-wrap: wrap; }
-.sd-brand { font-weight: 700; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
+.sd-brand { display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
+.sd-mark { display: block; width: 24px; height: 24px; }
+.sd-wordmark { display: block; height: 18px; width: auto; }
 .sd-nav { display: flex; gap: 16px; flex: 1; }
 .sd-nav a { color: var(--ink-muted); text-decoration: none; padding: 4px 0; }
 .sd-nav a:hover { color: var(--ink); }

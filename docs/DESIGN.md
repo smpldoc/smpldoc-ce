@@ -15,6 +15,35 @@ follows. Checked in a browser in light, dark and at 390px wide; every text pair 
 - Every job state is shown as a word in a badge, never as colour alone.
 - Sentence case, "you", no emoji, no exclamation marks. Errors say what happened, then what to do.
 
+## Brand
+
+**The icon** is a green tile with a page, its corner folded, two lines of text and an arrow: a
+document is read, then sent on. The tile is the accent green `#1d6b58`, the page is `surface`
+`#f7f7f4`, the fold is `#b9d8cc`. The tile corner is about 22.5% of its width, like a phone app icon.
+Below 48px a simpler drawing is used (one line, thicker strokes) so it stays sharp in a browser tab.
+
+**The wordmark** is "smpldoc", always lowercase, set in Inter Display SemiBold at -0.01em and outlined
+into a path. It looks the same on every device and loads no font. It takes the text colour, so it
+works in both themes. The logo is the icon to the left of the wordmark, the icon as tall as the
+wordmark plus a little, with a gap of 30% of the icon.
+
+**Text** in the portal stays the reader's system font: San Francisco on Apple devices, Roboto on
+Android and ChromeOS, Segoe UI on Windows. Only the wordmark is fixed.
+
+Don't recolour, stretch, outline or add effects to the icon or the wordmark, and don't set the name
+in another typeface. Write the name as `smpldoc` in text, also at the start of a sentence.
+
+| File | Use |
+| --- | --- |
+| `smpldoc/portal/icon.svg` | Portal tab icon and header icon (the small drawing) |
+| `smpldoc/portal/wordmark.svg` | Portal header wordmark, inlined in each page |
+| `docs/assets/brand/mark.svg`, `icon-512.png` | The icon at large sizes |
+| `docs/assets/brand/logo-light.svg`, `logo-dark.svg` | The logo on light and dark backgrounds (README) |
+| `docs/assets/brand/avatar-500.png` | Square, full-bleed icon for avatars (GitHub organisation) |
+| `docs/assets/brand/social-preview.png` | 1200x630 card for link previews (GitHub repository) |
+
+The website at smpldoc.com uses the same files.
+
 ## Tokens
 
 | Token | Light | Dark | Use |

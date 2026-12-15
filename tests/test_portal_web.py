@@ -314,6 +314,26 @@ class PortalTest(unittest.TestCase):
             self.assertNotRegex(r.text, r"(?i)(src|href)=\"https?://|@import|url\(\s*['\"]?https?:")
             self.assertNotIn("<script", r.text)
 
+    # ---- brand (docs/DESIGN.md, Brand)
+    def test_the_icon_is_served_from_the_portal_itself(self):
+        b = Browser(self.portal)
+        icon = b.get("/static/icon.svg")
+        self.assertEqual(icon.status, 200)
+        self.assertEqual(header(icon, "content-type"), ["image/svg+xml"])
+        self.assertIn("#1d6b58", icon.text)
+        # Drawn, not typed: no font, no script, nothing fetched.
+        self.assertNotRegex(icon.text, r"<text|<script|font-family|href=")
+        self.assertIn("default-src 'none'", header(icon, "content-security-policy")[0])
+
+    def test_every_page_shows_the_icon_and_the_wordmark(self):
+        for r in (Browser(self.portal).get("/sign-in"), self.admin().get("/")):
+            self.assertIn('<link rel="icon" href="/static/icon.svg" type="image/svg+xml">', r.text)
+            brand = re.search(r'<a class="sd-brand" href="/" aria-label="smpldoc home">(.*?)</a>', r.text, re.S)
+            self.assertIsNotNone(brand, "the header has no brand link")
+            self.assertIn('<img class="sd-mark" src="/static/icon.svg" alt="" width="24" height="24">', brand.group(1))
+            self.assertRegex(brand.group(1), r'<svg class="sd-wordmark" viewBox="[^"]+" aria-hidden="true"[^>]*>'
+                                             r'<path [^>]*fill="currentColor"')
+
     # ---- public mode
     def test_public_mode_needs_an_https_address(self):
         with self.assertRaises(ValueError):
