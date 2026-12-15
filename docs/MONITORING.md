@@ -40,7 +40,7 @@ domain through a proxy (`SMPLDOC_PORTAL=public`), block `/metrics` at the proxy,
 | `smpldoc_cycle_seconds_total` | counter | Time spent in good cycles. `rate()` of it is the share of time the runner is busy ([SCALING.md](SCALING.md)) |
 | `smpldoc_cycles_total` | counter | Good cycles since the start |
 | `smpldoc_info{version}` | gauge | Always `1`; the label is the running version |
-| `smpldoc_component_up{component}` | gauge | `1` if the part works, `0` if it is degraded or down; parts that are off are left out (release after 0.1.1) |
+| `smpldoc_component_up{component}` | gauge | `1` if the part works, `0` if it is degraded or down; parts that are off are left out (0.1.2 and later) |
 
 Counters start again at zero when the container restarts. Use `increase()` or `rate()` on them.
 
@@ -49,7 +49,7 @@ Counters start again at zero when the container restarts. Use `increase()` or `r
 `GET /health` says which part of the container works and which does not, so an alert can say
 "forwarding is down" instead of "smpldoc is down". It is always on, answers on the same port with no
 sign-in, like `/healthz`, and holds part names, states, codes and times only: never a job, a company,
-an address or an error message. Built in the release after 0.1.1.
+an address or an error message. Built in 0.1.2 and later.
 
 ```bash
 curl -s http://127.0.0.1:8080/health
