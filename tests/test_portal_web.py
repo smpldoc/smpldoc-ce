@@ -355,6 +355,15 @@ class PortalTest(unittest.TestCase):
         self.assertIn("color-scheme: light;", css)
         self.assertNotIn("prefers-color-scheme: dark", css)
 
+    def test_status_badges_and_dates_stay_on_one_line(self):
+        # A long subject or sender squeezed "closed" into "close" / "d" and split the Received date at
+        # about 1200px wide. Badges and mono date cells never wrap; Subject and From take the wrapping.
+        css = re.sub(r"/\*.*?\*/", "", Browser(self.portal).get("/static/portal.css").text, flags=re.S)
+        rules = {sel.strip(): body for sels, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) for sel in sels.split(",")}
+        for selector in (".sd-badge", ".sd-table td.sd-mono"):
+            self.assertIn(selector, rules, f"portal.css has no {selector} rule")
+            self.assertIn("white-space: nowrap", rules[selector], selector)
+
     # ---- public mode
     def test_public_mode_needs_an_https_address(self):
         with self.assertRaises(ValueError):
