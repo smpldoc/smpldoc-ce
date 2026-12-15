@@ -382,7 +382,7 @@ class Portal:
             store.close()
         actions = allowed_actions(job.status)
         buttons = "".join(f'<button class="sd-button sd-button--secondary" type="submit" name="action" value="{a}">'
-                          f'{ACTION_LABEL[a]}</button>' for a in actions if a != "forward")
+                          f'{ACTION_LABEL[a]}</button>' for a in actions if a not in ("forward", "send"))  # send: a command for now
         forward = ""
         if "forward" in actions and targets:
             options = "".join(f'<option value="{e(t.name)}">{e(t.name)} ({e(t.address)})</option>' for t in targets)

@@ -98,6 +98,59 @@ class AdminCliTest(unittest.TestCase):
         self.assertEqual(self.run_cli("job-action", "acme", job.id, "forward", "ghost")[0], 1)
         self.assertEqual(self.run_cli("job-action", "acme", job.id, "forward")[0], 1)
 
+    # ---- webhooks
+    def test_webhooks_can_be_added_listed_and_deleted(self):
+        code, out, _ = self.run_cli("hook-add", "acme", "approvals", "https://hooks.example.test/in",
+                                    "keep=status,result.ref", "fields=total", "wait=1m", "on-fail=carry-on")
+        self.assertEqual(code, 0, out)
+        code, out, _ = self.run_cli("hooks", "acme")
+        self.assertEqual(code, 0)
+        for word in ("approvals", "https://hooks.example.test/in", "wait 1m", "on fail carry-on", "send total",
+                     "keep status,result.ref"):
+            self.assertIn(word, out)
+        h = self.store.get_hook(self.company.id, "approvals")
+        self.assertEqual((h.keep, h.fields), (("status", "result.ref"), ("total",)))
+        self.assertEqual(self.run_cli("hook-add", "acme", "approvals", "https://other.example.test/")[0], 1)
+        self.assertEqual(self.run_cli("hook-add", "acme", "plain", "http://hooks.example.test/")[0], 1)
+        self.assertEqual(self.run_cli("hook-add", "acme", "odd", "https://x.test/", "colour=blue")[0], 1)
+        self.assertEqual(self.run_cli("hook-add", "acme", "lonely")[0], 1, "a URL is needed")
+        self.assertEqual(self.run_cli("hook-delete", "acme")[0], 1)
+        self.assertEqual(self.run_cli("hook-delete", "acme", "approvals")[0], 0)
+        self.assertEqual(self.run_cli("hook-delete", "acme", "approvals")[0], 1)
+
+    def test_a_send_rule_needs_a_webhook_that_exists(self):
+        self.assertEqual(self.run_cli("rule-add", "acme", "Approve", "send:approvals", "subject=invoice")[0], 1)
+        self.run_cli("hook-add", "acme", "approvals", "https://hooks.example.test/in")
+        self.assertEqual(self.run_cli("rule-add", "acme", "Approve", "send:approvals", "subject=invoice")[0], 0)
+        (rule,) = self.store.list_rules(self.company.id)
+        self.assertEqual((rule.action, rule.target), ("send", "approvals"))
+
+    def test_send_queues_the_job_for_the_service(self):
+        self.run_cli("hook-add", "acme", "approvals", "https://hooks.example.test/in")
+        job = self.ready_job()
+        code, out, _ = self.run_cli("job-action", "acme", job.id, "send", "approvals")
+        self.assertEqual(code, 0)
+        self.assertIn("queued", out)
+        self.assertEqual(self.store.get_job(self.company.id, job.id).send_hook, "approvals")
+        _, out, _ = self.run_cli("jobs", "acme")
+        self.assertIn("send queued: approvals", out)
+        self.assertEqual(self.run_cli("job-action", "acme", job.id, "send", "approvals")[0], 1, "already queued")
+        job2 = self.ready_job("s2")
+        self.assertEqual(self.run_cli("job-action", "acme", job2.id, "send", "ghost")[0], 1)
+        self.assertEqual(self.run_cli("job-action", "acme", job2.id, "send")[0], 1)
+        job3 = self.ready_job("s3", forward_target="accounts")
+        self.assertEqual(self.run_cli("job-action", "acme", job3.id, "send", "approvals")[0], 1, "a forward is queued")
+        self.assertEqual(self.store.get_job(self.company.id, job3.id).send_hook, "")
+
+    def test_a_conflict_can_be_resolved_to_a_send(self):
+        self.run_cli("hook-add", "acme", "approvals", "https://hooks.example.test/in")
+        a = self.store.add_rule(self.company.id, "A", "send", "approvals", [])
+        b = self.store.add_rule(self.company.id, "B", "close", "", [])
+        job = self.ready_job(conflict=(a.id, b.id))
+        self.assertEqual(self.run_cli("resolve", "acme", job.id, a.id)[0], 0)
+        got = self.store.get_job(self.company.id, job.id)
+        self.assertEqual((got.status, got.send_hook, got.rule_conflict), ("ready", "approvals", ()))
+
     def test_reprocess_sends_the_job_back_to_extract(self):
         job = self.ready_job()
         self.assertEqual(self.run_cli("job-action", "acme", job.id, "reprocess")[0], 0)

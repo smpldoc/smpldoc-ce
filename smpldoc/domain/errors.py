@@ -26,3 +26,37 @@ class SendError(SmpldocError):
     def __init__(self, message="", permanent=False):
         super().__init__(message)
         self.permanent = permanent
+
+
+class HookError(SmpldocError):
+    """A webhook setting is not acceptable. The message says why and is safe to show."""
+
+
+class IntegrationError(SmpldocError):
+    """A 3rd-party call did not work. `permanent` means retrying will not help. The message never holds
+    what the service answered."""
+
+    permanent = False
+
+    def __init__(self, message="", permanent=None):
+        super().__init__(message)
+        if permanent is not None:
+            self.permanent = permanent
+
+
+class HookRefused(IntegrationError):
+    """The service said no (a 4xx answer, or a redirect, which is never followed)."""
+
+    permanent = True
+
+
+class HookUnreachable(IntegrationError):
+    """The service could not be reached, took too long, was busy or broke (timeouts, 408, 429, 5xx)."""
+
+    permanent = False
+
+
+class HookBadAnswer(IntegrationError):
+    """The answer was too large, or not the JSON object the webhook was set to read."""
+
+    permanent = True

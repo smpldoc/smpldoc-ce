@@ -119,6 +119,18 @@ class MailOutConfigTest(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load({**BASE, **SMTP, "SMPLDOC_SMTP_PASSWORD_FILE": path})
 
+    def test_the_webhook_signing_secret_comes_from_a_file_and_is_never_shown(self):
+        self.assertIsNone(load(BASE).hook_secret)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "hook")
+            with open(path, "w") as f:
+                f.write("a-long-enough-signing-secret\n")
+            c = load({**BASE, "SMPLDOC_HOOK_SECRET_FILE": path})
+            self.assertEqual(c.hook_secret, b"a-long-enough-signing-secret")
+            self.assertNotIn("signing-secret", repr(c))
+        with self.assertRaises(ConfigError):
+            load({**BASE, "SMPLDOC_HOOK_SECRET": "short"})
+
     def test_bad_mail_out_settings_are_refused(self):
         bad = [("SMPLDOC_SMTP_SECURITY", "none"), ("SMPLDOC_SMTP_SECURITY", "carrier-pigeon"), ("SMPLDOC_SMTP_PORT", "0"),
                ("SMPLDOC_MAIL_FROM", "not an address"), ("SMPLDOC_SMTP_HOST", "bad host!"), ("SMPLDOC_MAX_FORWARD_BYTES", "0")]

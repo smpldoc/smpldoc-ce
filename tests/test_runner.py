@@ -3,11 +3,11 @@ import json
 import unittest
 from email.message import EmailMessage
 
-from smpldoc.adapters.memory import MemoryBlob, MemoryBundleStore, MemoryMailIn, MemoryMailOut
+from smpldoc.adapters.memory import MemoryBlob, MemoryBundleStore, MemoryMailIn, MemoryMailOut, MemoryWebhook
 from smpldoc.adapters.plain_text import PlainTextExtractor
 from tests.contracts import journaled
 from smpldoc.domain import bundle
-from smpldoc.domain.errors import ExtractError
+from smpldoc.domain.errors import ExtractError, HookRefused, HookUnreachable
 from smpldoc.domain.models import Condition
 from smpldoc.domain.intake import safe_filename, slug_from_recipient
 from smpldoc.domain.runner import Runner
@@ -365,6 +365,114 @@ class Forwarding(RunnerCase):
         self.runner(mail_out=self.out).run_once()
         self.assertEqual((self.only_job().status, len(self.out.sent)), ("done", 1))
 
+
+
+class Sending(RunnerCase):
+    """3rd-party integrations, webhook (docs/INTEGRATIONS.md): send a job out, wait, keep the answer."""
+
+    def setUp(self):
+        super().setUp()
+        self.hook = MemoryWebhook([b'{"status": "approved", "ref": 7}'])
+        self.store.add_hook(self.acme.id, "approvals", "https://hooks.example.test/in", keep=["status", "ref"])
+
+    def run_one(self, subject="March Invoice", **kw):
+        self.deliver(mail(subject=subject))
+        kw.setdefault("integration", self.hook)
+        self.runner(hook_secret=b"s" * 32, clock=lambda: 1700000000, **kw).run_once()
+        return self.only_job()
+
+    def values(self, job):
+        return {v.name: v.value for v in self.store.list_field_values(self.acme.id, job.id)}
+
+    def test_a_send_rule_calls_the_webhook_and_keeps_the_answer(self):
+        self.rule("Approve invoices", "send", ("subject", "invoice"), target="approvals")
+        job = self.run_one()
+        self.assertEqual((job.status, job.send_hook, job.error), ("ready", "", ""))
+        self.assertEqual(self.steps(job)[-2:], [("finish", "ok"), ("send", "ok")])
+        self.assertEqual(self.values(job), {"invoice": "42", "total": "9.50", "approvals.status": "approved", "approvals.ref": "7"})
+        (call,) = self.hook.calls
+        self.assertEqual((call["url"], call["timeout"]), ("https://hooks.example.test/in", 10))
+        body = json.loads(call["body"])
+        self.assertEqual((body["job"]["id"], body["values"]), (job.id, {"invoice": "42", "total": "9.50"}))
+        self.assertTrue(call["headers"]["Smpldoc-Signature"].startswith("t=1700000000,v1="))
+
+    def test_the_step_event_counts_what_was_kept_and_holds_no_answer_text(self):
+        self.rule("Approve invoices", "send", ("subject", "invoice"), target="approvals")
+        job = self.run_one()
+        detail = [e.detail for e in self.store.list_events(self.acme.id, job.id) if e.step == "send"]
+        self.assertEqual(detail, ["2 values kept"])
+
+    def test_busy_services_are_retried_with_backoff(self):
+        self.rule("Approve invoices", "send", ("subject", "invoice"), target="approvals")
+        self.hook.fail_with = [HookUnreachable("busy"), HookUnreachable("busy")]
+        job = self.run_one()
+        self.assertEqual([s for s in self.steps(job) if s[0] == "send"], [("send", "retry"), ("send", "retry"), ("send", "ok")])
+        self.assertEqual(self.sleeps, [1.0, 2.0])
+        self.assertEqual(self.values(job)["approvals.status"], "approved")
+
+    def test_a_refusal_holds_the_job_for_a_person_by_default(self):
+        self.rule("Approve invoices", "send", ("subject", "invoice"), target="approvals")
+        self.hook.fail_with = [HookRefused("no")]
+        job = self.run_one()
+        self.assertEqual((job.status, job.send_hook, job.error), ("held", "", "HookRefused"))
+        self.assertEqual([s for s in self.steps(job) if s[0] == "send"], [("send", "failed")])
+        self.assertNotIn("approvals.status", self.values(job))
+
+    def test_an_operator_can_choose_to_carry_on_without_an_answer(self):
+        self.store.add_hook(self.acme.id, "audit", "https://audit.example.test/", keep=["x"], on_fail="carry-on")
+        self.rule("Audit", "send", ("subject", "invoice"), target="audit")
+        self.hook.fail_with = [HookRefused("no")]
+        job = self.run_one()
+        self.assertEqual((job.status, job.error), ("ready", "HookRefused"))
+
+    def test_a_bad_answer_is_a_failure_and_keeps_nothing(self):
+        self.rule("Approve invoices", "send", ("subject", "invoice"), target="approvals")
+        job = self.run_one(integration=MemoryWebhook([b"<html>not json</html>"]))
+        self.assertEqual((job.status, job.error), ("held", "HookBadAnswer"))
+
+    def test_without_waiting_the_answer_is_not_read(self):
+        self.store.add_hook(self.acme.id, "notify", "https://n.example.test/", keep=["status"], wait="none")
+        self.rule("Notify", "send", ("subject", "invoice"), target="notify")
+        job = self.run_one(integration=MemoryWebhook([b"ignored"]))
+        self.assertEqual((job.status, job.error), ("ready", ""))
+        self.assertNotIn("notify.status", self.values(job))
+
+    def test_a_deleted_webhook_or_no_adapter_is_a_clear_failure(self):
+        self.rule("Approve invoices", "send", ("subject", "invoice"), target="approvals")
+        job = self.run_one(integration=None)
+        self.assertEqual((job.status, job.send_hook, job.error), ("held", "", "NotConfigured"))
+        self.store.delete_hook(self.acme.id, "approvals")
+        self.store.move_job(self.acme.id, job.id, ["held"], "ready", send_hook="approvals")
+        self.runner(integration=self.hook).run_once()
+        job = self.store.get_job(self.acme.id, job.id)
+        self.assertEqual((job.status, job.error), ("ready", "NoSuchHook"))
+        self.assertEqual(self.hook.calls, [])
+
+    def test_a_send_a_person_queued_goes_out_on_the_next_cycle(self):
+        job = self.run_one()
+        self.assertEqual(self.hook.calls, [])
+        self.store.move_job(self.acme.id, job.id, ["ready"], "ready", send_hook="approvals")
+        summary = self.runner(integration=self.hook).run_once()
+        self.assertEqual((summary.sent, summary.send_failed), (1, 0))
+        self.assertEqual(self.values(self.store.get_job(self.acme.id, job.id))["approvals.status"], "approved")
+
+    def test_a_crash_while_sending_is_picked_up_and_sent_again(self):
+        self.rule("Approve invoices", "send", ("subject", "invoice"), target="approvals")
+
+        class Dies(MemoryWebhook):
+            def call(self, url, body, headers, timeout):
+                super().call(url, body, headers, timeout)
+                raise Crash()
+
+        dies = Dies([b"{}"])
+        with self.assertRaises(Crash):
+            self.run_one(integration=dies)
+        self.assertEqual(self.only_job().send_hook, "approvals", "the send is still queued")
+        self.runner(integration=self.hook).run_once()
+        job = self.only_job()
+        self.assertEqual((job.status, job.send_hook), ("ready", ""))
+        self.assertEqual(dies.calls[0]["headers"]["Idempotency-Key"], self.hook.calls[0]["headers"]["Idempotency-Key"],
+                         "the repeat carries the same key, so the service can tell")
 
 
 class FlakyBundles(MemoryBundleStore):

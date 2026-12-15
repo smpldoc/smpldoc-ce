@@ -13,7 +13,8 @@ release workflow; check a release before you run it ([docs/RELEASES.md](docs/REL
 
 - **Send your documents to us.** Documents and extracted values stay in storage you own.
 - **Phone home.** No usage data, no analytics, no update check. The container makes no outbound
-  call except to a service you configured (your mail source, your AI service, your mail sender).
+  call except to a service you configured (your mail source, your AI service, your mail sender,
+  a webhook you named).
 - **Update itself.** You choose when to upgrade.
 - **Open a port for mail.** Mail arrives because the container reads a bucket or mailbox.
 - **Run code from a message.** Attachments and mail bodies are data. They are parsed, never

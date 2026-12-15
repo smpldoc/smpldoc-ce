@@ -11,7 +11,7 @@ from smpldoc.domain.journal import verify
 from smpldoc.domain.journaled_store import JournaledStore, NotJournaled
 from smpldoc.domain.models import Condition, NewDocument, NewValue
 
-TABLES = ("company", "job", "document", "field_value", "event", "rule", "forward_target")
+TABLES = ("company", "job", "document", "field_value", "event", "rule", "forward_target", "webhook")
 
 
 def dump(view):
@@ -56,6 +56,15 @@ class EveryWriteIsAnEvent(unittest.TestCase):
                                         "target.added", "rule.added", "rule.enabled_set", "job.moved", "job.delivery_settled"])
         self.assertEqual(verify(self.journal.read())[:2], (True, 10))
 
+    def test_webhooks_and_sends_are_events_too(self):
+        acme, job = busy_day(self.store)
+        before = len(self.types())
+        self.store.add_hook(acme.id, "approvals", "https://hooks.acme.test/in", keep=["status"])
+        self.store.move_job(acme.id, job.id, ["done"], "ready", send_hook="approvals")
+        self.store.settle_send(acme.id, job.id, True, [NewValue("", "approvals.status", "approved")])
+        self.store.delete_hook(acme.id, "approvals")
+        self.assertEqual(self.types()[before:], ["hook.added", "job.moved", "job.send_settled", "hook.deleted"])
+
     def test_a_refused_or_repeated_change_writes_no_event(self):
         acme, job = busy_day(self.store)
         before = len(self.types())
@@ -84,7 +93,10 @@ class TheDatabaseIsAView(unittest.TestCase):
     def test_replaying_the_journal_rebuilds_exactly_the_same_database(self):
         journal = MemoryJournal()
         first = JournaledStore(SqliteStore(":memory:"), journal)
-        busy_day(first)
+        acme, job = busy_day(first)
+        first.add_hook(acme.id, "approvals", "https://hooks.acme.test/in", keep=["status"], wait="1m")
+        first.move_job(acme.id, job.id, ["done"], "ready", send_hook="approvals")
+        first.settle_send(acme.id, job.id, True, [NewValue("", "approvals.status", "approved")])
         rebuilt = JournaledStore(SqliteStore(":memory:"), journal)  # empty view: catches up from the journal
         self.assertEqual(dump(rebuilt.view), dump(first.view))
         self.assertEqual(rebuilt.view.applied(), journal.last()["seq"])

@@ -17,7 +17,7 @@ KNOWN = {"SMPLDOC_DATA_DIR", "SMPLDOC_RELAY_URL", "SMPLDOC_RELAY_TOKEN", "SMPLDO
          "SMPLDOC_SMTP_PASSWORD_FILE", "SMPLDOC_MAIL_FROM", "SMPLDOC_MAX_FORWARD_BYTES",
          "SMPLDOC_STORAGE", "SMPLDOC_STORAGE_BUCKET", "SMPLDOC_STORAGE_REGION", "SMPLDOC_STORAGE_PREFIX", "SMPLDOC_STORAGE_ENDPOINT",
          "SMPLDOC_READER", "SMPLDOC_READER_LANGUAGES", "SMPLDOC_READER_MAX_PAGES",
-         "SMPLDOC_PORTAL", "SMPLDOC_PUBLIC_URL", "SMPLDOC_METRICS"}
+         "SMPLDOC_PORTAL", "SMPLDOC_PUBLIC_URL", "SMPLDOC_METRICS", "SMPLDOC_HOOK_SECRET", "SMPLDOC_HOOK_SECRET_FILE"}
 SMTP_HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
@@ -72,6 +72,8 @@ class Config:
     public_url: Optional[str] = None
     # /metrics in the Prometheus text format (docs/MONITORING.md): off unless SMPLDOC_METRICS=on.
     metrics: bool = False
+    # Signs every webhook call (docs/INTEGRATIONS.md). Unset: calls go out unsigned.
+    hook_secret: Optional[bytes] = field(default=None, repr=False)
 
 
 def _number(env, name, default, low, high, kind):
@@ -209,7 +211,11 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
     reader = env.get("SMPLDOC_READER", "local")
     if reader not in ("local", "off"):
         raise ConfigError("SMPLDOC_READER must be local or off")
+    hook_secret = _secret(env, "SMPLDOC_HOOK_SECRET")
+    if hook_secret is not None and len(hook_secret) < 16:
+        raise ConfigError("SMPLDOC_HOOK_SECRET must be at least 16 characters: make one with `openssl rand -hex 32`")
     return Config(
+        hook_secret=hook_secret.encode() if hook_secret else None,
         reader=reader, reader_languages=_checked(env, "SMPLDOC_READER_LANGUAGES", "eng", LANGUAGES, "language list like eng+deu"),
         reader_max_pages=_number(env, "SMPLDOC_READER_MAX_PAGES", 100, 1, 2000, int),
         storage=storage, storage_bucket=st_bucket, storage_region=st_region, storage_prefix=st_prefix, storage_endpoint=st_endpoint,
