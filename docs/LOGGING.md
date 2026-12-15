@@ -4,7 +4,7 @@ How the container writes its log, so you can tell an engine fault from a portal 
 through every step, and report a problem without sharing any mail. Codes: [ERRORS.md](ERRORS.md).
 
 **How finished this is:** built and tested (`tests/test_logs.py`, `tests/test_error_codes.py`), in
-the release after 0.1.1. It is step 1 of safe upgrades ([UPGRADES.md](UPGRADES.md)).
+0.1.2 and later. It is step 1 of safe upgrades ([UPGRADES.md](UPGRADES.md)).
 
 ## Where the log goes
 
