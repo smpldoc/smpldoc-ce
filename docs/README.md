@@ -14,6 +14,7 @@ finished that part is.
 | [UPGRADES.md](UPGRADES.md) | Move to a new release and back: check it, switch, roll back, and what is being built to make it safer |
 | [LOGGING.md](LOGGING.md) | The log: engine, ui and lifecycle lanes, one trace per job, and what a line never holds |
 | [ERRORS.md](ERRORS.md) | Every error code in the log: what happened and what to do |
+| [INTEGRATIONS.md](INTEGRATIONS.md) | Send a job to a webhook (n8n, Zapier, Make, your own API), wait for the answer and keep it |
 | [MONITORING.md](MONITORING.md) | Health per part at `/health`, and watching it from Prometheus or Grafana: when mail was last collected, and alerts when it stops |
 | [AI_SETUP.md](AI_SETUP.md) | For an AI assistant helping someone set it up: the steps, the commands and the safety rules |
 

@@ -26,6 +26,7 @@ from smpldoc.health import Health, health_route
 from smpldoc.http_server import Heartbeat, Route, build_server, default_routes, supervise
 from smpldoc.logs import Log
 from smpldoc.collect import Collector
+from smpldoc.adapters.webhook_out import WebhookOut
 from smpldoc.mail_source import build_mail_in, build_mail_out
 from smpldoc.portal.cli import COMMANDS as PEOPLE_COMMANDS, open_accounts, run_people
 
@@ -396,7 +397,8 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
                 if command == "jobs":
                     for j in store.list_jobs(company.id):
                         print(f"{j.id}  {j.status:<10}  {j.created_at[:19]}  {_clean(j.subject, 60)}" + (f"  [{_clean(j.error, 40)}]" if j.error else "")
-                              + ("  [needs review]" if j.rule_conflict else "") + (f"  [forward queued: {_clean(j.forward_target, 41)}]" if j.forward_target else ""), file=out)
+                              + ("  [needs review]" if j.rule_conflict else "") + (f"  [forward queued: {_clean(j.forward_target, 41)}]" if j.forward_target else "")
+                              + (f"  [send queued: {_clean(j.send_hook, 41)}]" if j.send_hook else ""), file=out)
                     return 0
                 job = store.get_job(company.id, args[1])
                 if job is None:
@@ -419,7 +421,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | job-action ...]  (see docs/ROUTING.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | rules | targets | hooks | job-action ...]  (see docs/ROUTING.md, docs/INTEGRATIONS.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
@@ -475,7 +477,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=()):
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
                     mail_out=mail_out, evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
-                    log=log)
+                    integration=WebhookOut(), hook_secret=config.hook_secret, log=log)
     accounts = portal = None
     collect = Collector(stop) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":

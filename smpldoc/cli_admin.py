@@ -1,4 +1,4 @@
-"""Operator commands for rules, forward targets and job moves (a portal comes later). Everything printed
+"""Operator commands for rules, forward targets, webhooks and job moves (a portal comes later). Everything printed
 that came from mail or from a rule is cleaned of terminal control characters."""
 import re
 
@@ -7,7 +7,9 @@ from smpldoc.domain.rules import ACTIONS, validate_rule
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
 
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-COMMANDS = {"rules", "rule-add", "rule-enable", "rule-disable", "rule-delete", "targets", "target-add", "target-delete", "job-action", "resolve", "job-rewind"}
+COMMANDS = {"rules", "rule-add", "rule-enable", "rule-disable", "rule-delete", "targets", "target-add", "target-delete",
+            "hooks", "hook-add", "hook-delete", "job-action", "resolve", "job-rewind"}
+HOOK_SETTINGS = {"fields": "fields", "keep": "keep", "wait": "wait", "on-fail": "on_fail"}
 
 
 def clean(text, limit=200):
@@ -67,6 +69,36 @@ def run_admin(command, args, store, out, err) -> int:
         say(f"target {clean(rest[0], 41)} deleted (rules that forward to it will fail until you add it back)")
         return 0
 
+    # ---- webhooks (docs/INTEGRATIONS.md)
+    if command == "hooks":
+        for h in store.list_hooks(cid):
+            say(f"{clean(h.name, 41)}  {clean(h.url, 2000)}  wait {h.wait}  on fail {h.on_fail}"
+                + (f"  send {','.join(clean(f, 60) for f in h.fields)}" if h.fields else "  send all values")
+                + (f"  keep {','.join(h.keep)}" if h.keep else ""))
+        return 0
+    if command == "hook-add":
+        if len(rest) < 2:
+            return fail("usage: hook-add COMPANY NAME URL [fields=A,B] [keep=KEY,KEY] [wait=none|10s|1m] [on-fail=hold|carry-on]")
+        settings = {}
+        for item in rest[2:]:
+            key, eq, value = item.partition("=")
+            if not eq or key not in HOOK_SETTINGS:
+                return fail(f"a setting is one of {', '.join(k + '=' for k in HOOK_SETTINGS)}, not {clean(item, 40)!r}")
+            settings[HOOK_SETTINGS[key]] = [v for v in value.split(",") if v] if key in ("fields", "keep") else value
+        try:
+            store.add_hook(cid, rest[0], rest[1], **settings)
+        except ValueError as e:
+            return fail(str(e))
+        say(f"webhook {rest[0]} added")
+        return 0
+    if command == "hook-delete":
+        if len(rest) != 1:
+            return fail("usage: hook-delete COMPANY NAME")
+        if not store.delete_hook(cid, rest[0]):
+            return fail("no such webhook")
+        say(f"webhook {clean(rest[0], 41)} deleted (rules that send to it will fail until you add it back)")
+        return 0
+
     # ---- rules
     if command == "rules":
         for r in store.list_rules(cid):
@@ -76,7 +108,8 @@ def run_admin(command, args, store, out, err) -> int:
         return 0
     if command == "rule-add":
         if len(rest) < 3:
-            return fail(f"usage: rule-add COMPANY NAME ACTION FIELD=REGEX ...   (ACTION: {', '.join(a for a in ACTIONS if a != 'forward')}, or forward:TARGET)")
+            return fail(f"usage: rule-add COMPANY NAME ACTION FIELD=REGEX ...   (ACTION: {', '.join(a for a in ACTIONS if a not in ('forward', 'send'))}, "
+                        "forward:TARGET or send:WEBHOOK)")
         name, action_arg, raw = rest[0], rest[1], rest[2:]
         action, _, target = action_arg.partition(":")
         conditions = []
@@ -89,6 +122,8 @@ def run_admin(command, args, store, out, err) -> int:
             name, action, target, conds = validate_rule(name, action, conditions, target)
             if action == "forward" and store.get_target(cid, target) is None:
                 return fail(f"no forward target named {target!r}: add it with target-add first")
+            if action == "send" and store.get_hook(cid, target) is None:
+                return fail(f"no webhook named {target!r}: add it with hook-add first")
             rule = store.add_rule(cid, name, action, target, conds)
         except (RuleError, ValueError) as e:
             return fail(str(e))
@@ -121,6 +156,14 @@ def run_admin(command, args, store, out, err) -> int:
             ok = store.move_job(cid, job.id, [job.status], to, forward_target=target)
             say("queued for delivery: the running service sends it within its poll interval" if ok else "the job changed; look again")
             return 0 if ok else 1
+        if action == "send":
+            if store.get_hook(cid, target) is None:
+                return fail(f"no webhook named {clean(target, 41)!r}")
+            if job.send_hook or job.forward_target:
+                return fail("this job already has a forward or a send queued: wait for it to finish")
+            ok = store.move_job(cid, job.id, [job.status], to, send_hook=target)
+            say("queued: the running service calls the webhook within its poll interval" if ok else "the job changed; look again")
+            return 0 if ok else 1
         ok = store.move_job(cid, job.id, [job.status], to)
         say(f"job is now {to}" if ok else "the job changed; look again")
         return 0 if ok else 1
@@ -129,8 +172,8 @@ def run_admin(command, args, store, out, err) -> int:
         if len(rest) < 2:
             return fail("usage: job-action COMPANY JOB_ID ACTION [TARGET]")
         action = rest[1]
-        if action == "forward" and len(rest) != 3:
-            return fail("usage: job-action COMPANY JOB_ID forward TARGET")
+        if action in ("forward", "send") and len(rest) != 3:
+            return fail(f"usage: job-action COMPANY JOB_ID {action} {'TARGET' if action == 'forward' else 'WEBHOOK'}")
         return apply(action, rest[2] if len(rest) > 2 else "")
     if command == "resolve":
         if len(rest) != 2 or not job.rule_conflict:

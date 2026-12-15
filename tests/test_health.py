@@ -36,10 +36,16 @@ class HealthTest(unittest.TestCase):
         health = Health(clock=self.clock, off=("engine.deliver",))
         snap = health.snapshot()
         self.assertEqual(set(snap), {"engine.mail_in", "engine.runner", "engine.extract", "engine.storage",
-                                     "engine.rules", "engine.deliver", "ui.portal"})
+                                     "engine.rules", "engine.deliver", "engine.send", "ui.portal"})
         self.assertEqual(snap["engine.deliver"]["status"], "off")
         self.assertEqual(snap["engine.extract"]["status"], "unknown")
         self.assertEqual(health.overall(), "pass")
+
+    def test_a_webhook_that_keeps_failing_degrades_only_webhooks(self):
+        self.health.observe(line("engine.send", "step.failed", "error", "SD-HOOK-102"))
+        snap = self.health.snapshot()
+        self.assertEqual((snap["engine.send"]["status"], snap["engine.send"]["code"]), ("degraded", "SD-HOOK-102"))
+        self.assertEqual(snap["engine.deliver"]["status"], "unknown")
 
     def test_an_error_degrades_only_its_own_part_and_names_the_code(self):
         self.health.observe(line("engine.deliver", "step.failed", "error", "SD-SEND-102"))

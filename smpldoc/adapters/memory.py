@@ -89,6 +89,20 @@ class MemoryMailOut:
         return f"<mem{next(self._n)}@memory.invalid>"
 
 
+class MemoryWebhook:
+    """Records each webhook call and answers from `answers` in turn (the last repeats). `fail_with` holds
+    errors to raise first, one per call."""
+
+    def __init__(self, answers=(b"{}",)):
+        self.calls, self.answers, self.fail_with = [], list(answers), []
+
+    def call(self, url, body, headers, timeout):
+        self.calls.append({"url": url, "body": body, "headers": dict(headers), "timeout": timeout})
+        if self.fail_with:
+            raise self.fail_with.pop(0)
+        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+
+
 class MemoryJournal:
     """The journal in memory (docs/DURABILITY.md). Same rules as the folder journal; nothing persisted."""
 

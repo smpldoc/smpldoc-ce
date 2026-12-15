@@ -47,6 +47,11 @@ CODES = {
                             "again every 5 minutes.",
                     "Fix the mail server or its settings (check-config). Nothing is lost: queued forwards are sent when "
                     "a try works, and the pause ends by itself."),
+    "SD-HOOK-101": ("warn", "Sending a job to its webhook failed. It will be tried again.",
+                    "Nothing to do unless SD-HOOK-102 follows for the same trace."),
+    "SD-HOOK-102": ("error", "Sending a job to its webhook failed on every attempt, or the webhook refused it.",
+                    "Check that the webhook's service is up and its address is right (hooks), then send the job "
+                    "again from the portal (INTEGRATIONS.md)."),
     "SD-UI-101": ("warn", "A portal sign-in failed.",
                   "Expected now and then. Many in a row mean someone is guessing: the account locks itself. Check who "
                   "can reach the portal."),

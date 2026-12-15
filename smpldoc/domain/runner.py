@@ -1,4 +1,5 @@
-"""The job pipeline: ingest -> extract -> bundle -> rules -> finish, then deliver when a forward is queued.
+"""The job pipeline: ingest -> extract -> bundle -> rules -> finish, then deliver when a forward is queued, or
+send when a webhook call is queued (docs/INTEGRATIONS.md).
 Each step is retried with backoff and writes a step event. Unfinished jobs and queued forwards resume
 after a crash. Nothing here imports a cloud library."""
 import time
@@ -6,6 +7,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from . import bundle_writer
+from . import hooks
 from . import reading as rd
 from .deliver import build_outgoing
 from .errors import ForwardError, SmpldocError
@@ -13,7 +15,7 @@ from .intake import parse_mail, slug_from_recipient
 from .models import Attachment, Inbound, NewDocument, NewValue
 from . import rules as rules_mod
 
-STATUS_FOR = {"review": "ready", "hold": "held", "close": "closed", "forward": "ready"}
+STATUS_FOR = {"review": "ready", "hold": "held", "close": "closed", "forward": "ready", "send": "ready"}
 
 
 class StepFailed(SmpldocError):
@@ -30,18 +32,21 @@ class RunSummary:
     deferred: int = 0
     delivered: int = 0
     delivery_failed: int = 0
+    sent: int = 0
+    send_failed: int = 0
 
 
 # Each step's codes (domain/codes.py): (retried, failed on every attempt). docs/ERRORS.md explains them.
 STEP_CODES = {"extract": ("SD-READ-101", "SD-READ-102"), "bundle": ("SD-STORE-101", "SD-STORE-102"),
               "finish": ("SD-STORE-103", "SD-STORE-104"), "rules": ("SD-RULE-101", "SD-RULE-102"),
-              "deliver": ("SD-SEND-101", "SD-SEND-102")}
+              "deliver": ("SD-SEND-101", "SD-SEND-102"), "send": ("SD-HOOK-101", "SD-HOOK-102")}
 
 
 class Runner:
     def __init__(self, mail_in, store, blob, extractor, *, bundles=None, reader=None, mail_out=None, evaluate=None,
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
-                 max_forward_files=32, log=None, clock=time.monotonic, pause_after=3, pause_seconds=300):
+                 max_forward_files=32, integration=None, hook_secret=None, log=None, clock=time.time, pause_after=3,
+                 pause_seconds=300):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
@@ -54,6 +59,7 @@ class Runner:
         # Forwards made meanwhile stay queued instead of failing; then one try decides whether to resume.
         self.pause_after, self.pause_seconds = pause_after, pause_seconds
         self._send_failures, self._paused_until = 0, None
+        self.integration, self.hook_secret = integration, hook_secret  # webhooks
 
     def run_once(self, collect_now: bool = False) -> RunSummary:
         summary = RunSummary()
@@ -61,6 +67,8 @@ class Runner:
             self._finish(job, summary)
         for job in self.store.list_to_deliver():  # forwards a person or a crash left queued
             self._deliver(job, summary)
+        for job in self.store.list_to_send():  # webhook calls a person or a crash left queued
+            self._send(job, summary)
         for message in (self.mail.poll(self.batch, collect_now=True) if collect_now else self.mail.poll(self.batch)):
             self._ingest(message, summary)
         return summary
@@ -108,9 +116,11 @@ class Runner:
             decision = self._decide(job)
             status = "ready" if decision.kind == "conflict" else STATUS_FOR.get(decision.action, "ready")
             forward = decision.target if decision.kind == "move" and decision.action == "forward" else ""
+            send = decision.target if decision.kind == "move" and decision.action == "send" else ""
             conflict = decision.matched if decision.kind == "conflict" else ()
             self._retry(job, "finish", lambda: self.store.complete_job(job.company_id, job.id, values, status=status,
-                                                                       conflict=conflict, forward_target=forward))
+                                                                       conflict=conflict, forward_target=forward,
+                                                                       send_hook=send))
             summary.completed += 1
         except StepFailed as failure:
             self.store.set_status(job.company_id, job.id, "failed", str(failure))
@@ -118,6 +128,8 @@ class Runner:
             return
         if forward:
             self._deliver(self.store.get_job(job.company_id, job.id), summary)
+        if send:
+            self._send(self.store.get_job(job.company_id, job.id), summary)
 
     def _extract(self, job, readings) -> list:
         """Field values from every document. An attached PDF or image goes to the reader, once; what it
@@ -234,6 +246,39 @@ class Runner:
         return build_outgoing(job_id=job.id, sender=job.sender, subject=job.subject, recipient=job.recipient, received=job.created_at,
                               label=f"Forwarded to {target.name}", to=target.address, attachments=attachments, values=values,
                               body=body, max_bytes=self.max_forward_bytes, max_files=self.max_forward_files)
+
+    # ---- send to a webhook (docs/INTEGRATIONS.md) -------------------------------------------
+    def _send(self, job, summary: RunSummary) -> None:
+        """Call the job's queued webhook, wait for its answer if the webhook says so, and keep the chosen
+        part of it as job values. A failure holds the job for a person unless the operator chose to carry
+        on. Events record counts and error class names only, never what was sent or answered."""
+        hook = self.store.get_hook(job.company_id, job.send_hook)
+
+        def fail(name, status):
+            self.store.settle_send(job.company_id, job.id, False, status=status, error=name)
+            summary.send_failed += 1
+
+        if hook is None:
+            self.store.add_event(job.company_id, job.id, "send", "failed", 1, "NoSuchHook")
+            return fail("NoSuchHook", "ready")
+        on_fail = "held" if hook.on_fail == "hold" else "ready"
+        if self.integration is None:
+            self.store.add_event(job.company_id, job.id, "send", "failed", 1, "NotConfigured")
+            return fail("NotConfigured", on_fail)
+        docs = self.store.list_documents(job.company_id, job.id)
+        body = hooks.build_body(job, self.store.list_field_values(job.company_id, job.id), docs, hook)
+
+        def call():
+            headers = hooks.request_headers(job, hook, body, self.hook_secret, int(self.clock()))
+            answer = self.integration.call(hook.url, body, headers, hooks.WAITS[hook.wait])
+            return hooks.read_answer(hook, answer)
+
+        try:
+            kept = self._retry(job, "send", call, detail=lambda pairs: f"{len(pairs)} values kept" if pairs else "")
+        except StepFailed as failure:
+            return fail(str(failure), on_fail)
+        self.store.settle_send(job.company_id, job.id, True, [NewValue("", name, value) for name, value in kept])
+        summary.sent += 1
 
     # ---- retries --------------------------------------------------------------------------
     def _retry(self, job, step, action, detail=lambda result: ""):

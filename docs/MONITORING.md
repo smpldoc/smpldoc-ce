@@ -69,6 +69,7 @@ curl -s http://127.0.0.1:8080/health
 | `engine.storage` | Bundles and saved results | `down`: nothing can be saved |
 | `engine.rules` | Routing rules | `degraded`: jobs wait for a person |
 | `engine.deliver` | Forwarding by email | `degraded`: forwards wait in the queue |
+| `engine.send` | Sending jobs to webhooks ([INTEGRATIONS.md](INTEGRATIONS.md)) | `degraded`: the job is held, or carries on, as the webhook's `on-fail` says |
 | `ui.portal` | The portal | `degraded`: the engine keeps working |
 
 - Each part is `ok`, `degraded`, `down`, `unknown` (it has not run yet) or `off` (not set up, such as

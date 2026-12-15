@@ -10,8 +10,10 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from smpldoc.domain.deliver import valid_address, valid_name
+from smpldoc.domain.errors import HookError
+from smpldoc.domain.hooks import validate_hook
 from smpldoc.domain.ids import new_id
-from smpldoc.domain.models import Company, Condition, Document, Event, FieldValue, Job, PENDING, Rule, Target
+from smpldoc.domain.models import Company, Condition, Document, Event, FieldValue, Hook, Job, PENDING, Rule, Target
 
 MAX_RULES = 50
 SCHEMA = """
@@ -21,6 +23,7 @@ CREATE TABLE IF NOT EXISTS job (
   status TEXT NOT NULL, sender TEXT NOT NULL, subject TEXT NOT NULL, raw_key TEXT NOT NULL,
   error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
   recipient TEXT NOT NULL DEFAULT '', rule_conflict TEXT NOT NULL DEFAULT '', forward_target TEXT NOT NULL DEFAULT '',
+  send_hook TEXT NOT NULL DEFAULT '',
   UNIQUE (company_id, source_id));
 CREATE TABLE IF NOT EXISTS document (
   id TEXT PRIMARY KEY, company_id TEXT NOT NULL, job_id TEXT NOT NULL REFERENCES job(id),
@@ -38,6 +41,8 @@ CREATE TABLE IF NOT EXISTS rule (
   conditions TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS forward_target (
   company_id TEXT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, PRIMARY KEY (company_id, name));
+CREATE TABLE IF NOT EXISTS webhook (
+  company_id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, settings TEXT NOT NULL, PRIMARY KEY (company_id, name));
 CREATE TABLE IF NOT EXISTS journal_state (id INTEGER PRIMARY KEY CHECK (id = 1), applied INTEGER NOT NULL);
 INSERT OR IGNORE INTO journal_state VALUES (1, 0);
 -- Its own table, not a column of journal_state: 0.1.1 inserts exactly two values there (docs/UPGRADES.md).
@@ -51,9 +56,9 @@ SEARCHED = (f"lower(sender) {MATCH}", f"lower(subject) {MATCH}", f"lower(recipie
             f"EXISTS (SELECT 1 FROM field_value v WHERE v.job_id = job.id AND lower(v.value) {MATCH})")
 # Columns added after the first release of the schema: an older database file gains them on open.
 ADDED = {"job": [("recipient", "TEXT NOT NULL DEFAULT ''"), ("rule_conflict", "TEXT NOT NULL DEFAULT ''"),
-                 ("forward_target", "TEXT NOT NULL DEFAULT ''")],
+                 ("forward_target", "TEXT NOT NULL DEFAULT ''"), ("send_hook", "TEXT NOT NULL DEFAULT ''")],
          "document": [("kind", "TEXT NOT NULL DEFAULT 'attachment'")]}
-JOB = "id, company_id, source_id, status, sender, subject, raw_key, error, created_at, recipient, rule_conflict, forward_target"
+JOB = "id, company_id, source_id, status, sender, subject, raw_key, error, created_at, recipient, rule_conflict, forward_target, send_hook"
 RULE = "id, company_id, name, action, target, enabled, conditions, created_at"
 FINAL = ("ready", "held", "closed")
 
@@ -134,7 +139,12 @@ def _journaled(method):
 
 
 def _job(r):
-    return Job(*r[:9], recipient=r[9], rule_conflict=tuple(x for x in r[10].split(",") if x), forward_target=r[11])
+    return Job(*r[:9], recipient=r[9], rule_conflict=tuple(x for x in r[10].split(",") if x), forward_target=r[11], send_hook=r[12])
+
+
+def _hook(r):
+    s = json.loads(r[3])
+    return Hook(r[0], r[1], r[2], tuple(s["fields"]), tuple(s["keep"]), s["wait"], s["on_fail"])
 
 
 def _rule(r):
@@ -192,7 +202,7 @@ class SqliteStore:
                                (level, level)).rowcount > 0
 
     def has_data(self):
-        return any(self.db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("company", "job", "rule", "forward_target"))
+        return any(self.db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("company", "job", "rule", "forward_target", "webhook"))
 
     def _new_id(self):
         return self._apply.new_id()
@@ -269,6 +279,9 @@ class SqliteStore:
     def list_to_deliver(self):
         return [_job(r) for r in self.db.execute(f"SELECT {JOB} FROM job WHERE status = 'ready' AND forward_target != '' ORDER BY id")]
 
+    def list_to_send(self):
+        return [_job(r) for r in self.db.execute(f"SELECT {JOB} FROM job WHERE status = 'ready' AND send_hook != '' ORDER BY id")]
+
     @_journaled
     def set_status(self, company_id, job_id, status, error=""):
         self.db.execute("UPDATE job SET status = ?, error = ? WHERE company_id = ? AND id = ?", (status, error, company_id, job_id))
@@ -279,7 +292,7 @@ class SqliteStore:
             "WHERE company_id = ? AND job_id = ? ORDER BY rowid", (company_id, job_id))]
 
     @_journaled
-    def complete_job(self, company_id, job_id, values, status="ready", conflict=(), forward_target=""):
+    def complete_job(self, company_id, job_id, values, status="ready", conflict=(), forward_target="", send_hook=""):
         if status not in FINAL:
             raise ValueError(f"a finished job is {', '.join(FINAL)}, not {status!r}")
         marks = ",".join("?" * len(PENDING))
@@ -291,27 +304,27 @@ class SqliteStore:
             for v in values:
                 self.db.execute("INSERT INTO field_value (company_id, job_id, document_id, name, value) VALUES (?,?,?,?,?)",
                                 (company_id, job_id, v.document_id, v.name, v.value))
-            self.db.execute("UPDATE job SET status = ?, error = '', rule_conflict = ?, forward_target = ? WHERE company_id = ? AND id = ?",
-                            (status, ",".join(conflict), forward_target, company_id, job_id))
+            self.db.execute("UPDATE job SET status = ?, error = '', rule_conflict = ?, forward_target = ?, send_hook = ? WHERE company_id = ? AND id = ?",
+                            (status, ",".join(conflict), forward_target, send_hook, company_id, job_id))
             return True
 
     @_journaled
-    def move_job(self, company_id, job_id, from_statuses, to_status, forward_target=None, clear_conflict=True):
+    def move_job(self, company_id, job_id, from_statuses, to_status, forward_target=None, clear_conflict=True, send_hook=None):
         marks = ",".join("?" * len(from_statuses))
         cur = self.db.execute(
             "UPDATE job SET status = ?, error = '', rule_conflict = CASE WHEN ? THEN '' ELSE rule_conflict END, "
-            "forward_target = COALESCE(?, forward_target) "
+            "forward_target = COALESCE(?, forward_target), send_hook = COALESCE(?, send_hook) "
             f"WHERE company_id = ? AND id = ? AND status IN ({marks})",
-            (to_status, 1 if clear_conflict else 0, forward_target, company_id, job_id, *from_statuses))
+            (to_status, 1 if clear_conflict else 0, forward_target, send_hook, company_id, job_id, *from_statuses))
         return cur.rowcount > 0
 
     @_journaled
-    def restore_job(self, company_id, job_id, status, error, rule_conflict, forward_target, values, to_seq=0):
+    def restore_job(self, company_id, job_id, status, error, rule_conflict, forward_target, values, to_seq=0, send_hook=""):
         """Put a job back as it was at event to_seq (job-rewind). Documents never change, so only the
         job's own fields and its values are restored. False if there is no such job."""
         with self._tx():
-            cur = self.db.execute("UPDATE job SET status = ?, error = ?, rule_conflict = ?, forward_target = ? WHERE company_id = ? AND id = ?",
-                                  (status, error, ",".join(rule_conflict), forward_target, company_id, job_id))
+            cur = self.db.execute("UPDATE job SET status = ?, error = ?, rule_conflict = ?, forward_target = ?, send_hook = ? WHERE company_id = ? AND id = ?",
+                                  (status, error, ",".join(rule_conflict), forward_target, send_hook, company_id, job_id))
             if cur.rowcount == 0:
                 return False
             self.db.execute("DELETE FROM field_value WHERE company_id = ? AND job_id = ?", (company_id, job_id))
@@ -327,6 +340,26 @@ class SqliteStore:
         else:
             cur = self.db.execute("UPDATE job SET forward_target = '', error = ? WHERE company_id = ? AND id = ? AND status = 'ready' AND forward_target != ''", (error, company_id, job_id))
         return cur.rowcount > 0
+
+    @_journaled
+    def settle_send(self, company_id, job_id, ok, values=(), status="ready", error=""):
+        if status not in ("ready", "held"):
+            raise ValueError(f"after a send a job is ready or held, not {status!r}")
+        with self._tx():
+            row = self.db.execute("SELECT send_hook FROM job WHERE company_id = ? AND id = ? AND status = 'ready' AND send_hook != ''",
+                                  (company_id, job_id)).fetchone()
+            if not row:
+                return False
+            if ok:  # a new answer from the same webhook replaces the last one
+                prefix = row[0] + "."
+                self.db.execute("DELETE FROM field_value WHERE company_id = ? AND job_id = ? AND substr(name, 1, ?) = ?",
+                                (company_id, job_id, len(prefix), prefix))
+                for v in values:
+                    self.db.execute("INSERT INTO field_value (company_id, job_id, document_id, name, value) VALUES (?,?,?,?,?)",
+                                    (company_id, job_id, v.document_id, v.name, v.value))
+            self.db.execute("UPDATE job SET status = ?, send_hook = '', error = ? WHERE company_id = ? AND id = ?",
+                            (status, error, company_id, job_id))
+            return True
 
     def list_field_values(self, company_id, job_id):
         return [FieldValue(*r) for r in self.db.execute(
@@ -391,3 +424,28 @@ class SqliteStore:
     @_journaled
     def delete_target(self, company_id, name):
         return self.db.execute("DELETE FROM forward_target WHERE company_id = ? AND name = ?", (company_id, name)).rowcount > 0
+
+    # ---- webhooks (docs/INTEGRATIONS.md) ---------------------------------------------------
+    @_journaled
+    def add_hook(self, company_id, name, url, fields=(), keep=(), wait="10s", on_fail="hold"):
+        try:
+            name, url, fields, keep, wait, on_fail = validate_hook(name, url, fields, keep, wait, on_fail)
+        except HookError as e:
+            raise ValueError(str(e)) from None
+        settings = json.dumps({"fields": list(fields), "keep": list(keep), "wait": wait, "on_fail": on_fail})
+        try:
+            self.db.execute("INSERT INTO webhook VALUES (?,?,?,?)", (company_id, name, url, settings))
+        except sqlite3.IntegrityError:
+            raise ValueError(f"a webhook named {name!r} already exists") from None
+        return Hook(company_id, name, url, fields, keep, wait, on_fail)
+
+    def get_hook(self, company_id, name):
+        row = self.db.execute("SELECT company_id, name, url, settings FROM webhook WHERE company_id = ? AND name = ?", (company_id, name)).fetchone()
+        return _hook(row) if row else None
+
+    def list_hooks(self, company_id):
+        return [_hook(r) for r in self.db.execute("SELECT company_id, name, url, settings FROM webhook WHERE company_id = ? ORDER BY name", (company_id,))]
+
+    @_journaled
+    def delete_hook(self, company_id, name):
+        return self.db.execute("DELETE FROM webhook WHERE company_id = ? AND name = ?", (company_id, name)).rowcount > 0

@@ -154,7 +154,9 @@ When to raise it: only when the release notes say a release needs a higher level
 want, after the new version has run well for a while, and after a fresh backup. Until then, leave it.
 
 Today every version reads level 1, and every data folder is at level 1. Versions 0.1.1 and older do
-not know about feature levels, so once a later release raises yours, do not roll back to them.
+not know about feature levels, so once a later release raises yours, do not roll back to them. They
+also do not know webhooks: going back to 0.1.1 needs the backup you took before upgrading if you
+added a webhook ([INTEGRATIONS.md](INTEGRATIONS.md)) since.
 
 ## What is being built
 

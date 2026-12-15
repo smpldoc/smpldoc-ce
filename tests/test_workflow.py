@@ -9,6 +9,7 @@ TABLE = {
     "reopen": {"closed": "ready"},
     "reprocess": {"extracting": "extracting", "ready": "extracting", "held": "extracting", "failed": "extracting", "closed": "extracting", "done": "extracting"},
     "forward": {"ready": "ready"},
+    "send": {"ready": "ready"},
 }
 
 
@@ -30,7 +31,7 @@ class WorkflowTest(unittest.TestCase):
             next_status("ready", "explode")
 
     def test_allowed_actions_lists_what_a_person_can_do_now(self):
-        self.assertEqual(allowed_actions("ready"), ["close", "forward", "hold", "reprocess"])
+        self.assertEqual(allowed_actions("ready"), ["close", "forward", "hold", "reprocess", "send"])
         self.assertEqual(allowed_actions("closed"), ["reopen", "reprocess"])
         self.assertEqual(allowed_actions("done"), ["reprocess"])
 

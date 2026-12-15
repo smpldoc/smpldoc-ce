@@ -212,6 +212,64 @@ class StoreContract:
         self.assertFalse(self.store.delete_target(self.b.id, "accounts"))
         self.assertTrue(self.store.delete_target(self.a.id, "accounts"))
 
+    # ---- webhooks (docs/INTEGRATIONS.md)
+    def test_webhooks_are_named_scoped_and_checked(self):
+        h = self.store.add_hook(self.a.id, "approvals", "https://hooks.example.test/in", fields=["total"],
+                                keep=["status"], wait="1m", on_fail="carry-on")
+        self.assertEqual((h.name, h.url, h.fields, h.keep, h.wait, h.on_fail),
+                         ("approvals", "https://hooks.example.test/in", ("total",), ("status",), "1m", "carry-on"))
+        self.assertEqual(self.store.get_hook(self.a.id, "approvals"), h)
+        self.assertIsNone(self.store.get_hook(self.b.id, "approvals"))
+        self.store.add_hook(self.a.id, "audit", "https://audit.example.test/", wait="none")
+        self.assertEqual([x.name for x in self.store.list_hooks(self.a.id)], ["approvals", "audit"])
+        self.assertEqual(self.store.list_hooks(self.b.id), [])
+        with self.assertRaises(ValueError):
+            self.store.add_hook(self.a.id, "approvals", "https://other.example.test/")
+        for name, url in (("Bad Name", "https://x.test/"), ("ok", "http://x.test/"), ("ok", "https://x.test/\r\nX: y")):
+            with self.assertRaises(ValueError, msg=f"{name} {url!r}"):
+                self.store.add_hook(self.a.id, name, url)
+        self.assertFalse(self.store.delete_hook(self.b.id, "approvals"))
+        self.assertTrue(self.store.delete_hook(self.a.id, "approvals"))
+        self.assertIsNone(self.store.get_hook(self.a.id, "approvals"))
+
+    def test_a_send_is_queued_by_a_rule_or_a_person(self):
+        j1, _ = self.job(self.a, "q1")
+        self.assertTrue(self.store.complete_job(self.a.id, j1.id, [], send_hook="approvals"))
+        j2, _ = self.job(self.a, "q2")
+        self.store.complete_job(self.a.id, j2.id, [])
+        self.assertTrue(self.store.move_job(self.a.id, j2.id, ["ready"], "ready", send_hook="approvals"))
+        self.assertEqual({(j.id, j.send_hook) for j in self.store.list_to_send()}, {(j1.id, "approvals"), (j2.id, "approvals")})
+        self.assertEqual(self.store.list_to_deliver(), [], "a send is not a forward")
+
+    def test_a_settled_send_keeps_the_answer_and_replaces_an_earlier_one(self):
+        job, _ = self.job(self.a, docs=[NewDocument("a.txt", "text/plain", "k1", 3)])
+        doc = self.store.list_documents(self.a.id, job.id)[0]
+        self.store.complete_job(self.a.id, job.id, [NewValue(doc.id, "total", "9")], send_hook="approvals")
+        self.assertTrue(self.store.settle_send(self.a.id, job.id, True, [NewValue("", "approvals.status", "pending")]))
+        got = self.store.get_job(self.a.id, job.id)
+        self.assertEqual((got.status, got.send_hook, got.error), ("ready", "", ""))
+        self.assertFalse(self.store.settle_send(self.a.id, job.id, True, []), "nothing queued any more")
+        self.store.move_job(self.a.id, job.id, ["ready"], "ready", send_hook="approvals")
+        self.store.settle_send(self.a.id, job.id, True, [NewValue("", "approvals.status", "approved")])
+        self.assertEqual([(v.name, v.value) for v in self.store.list_field_values(self.a.id, job.id)],
+                         [("total", "9"), ("approvals.status", "approved")])
+        self.assertEqual(self.store.list_to_send(), [])
+
+    def test_a_failed_send_holds_the_job_or_lets_it_carry_on(self):
+        j1, _ = self.job(self.a, "f1")
+        j2, _ = self.job(self.a, "f2")
+        for j in (j1, j2):
+            self.store.complete_job(self.a.id, j.id, [], send_hook="approvals")
+        self.assertTrue(self.store.settle_send(self.a.id, j1.id, False, status="held", error="HookRefused"))
+        self.assertTrue(self.store.settle_send(self.a.id, j2.id, False, status="ready", error="HookUnreachable"))
+        g1, g2 = self.store.get_job(self.a.id, j1.id), self.store.get_job(self.a.id, j2.id)
+        self.assertEqual((g1.status, g1.send_hook, g1.error), ("held", "", "HookRefused"))
+        self.assertEqual((g2.status, g2.send_hook, g2.error), ("ready", "", "HookUnreachable"))
+        j3, _ = self.job(self.a, "f3")
+        self.store.complete_job(self.a.id, j3.id, [], send_hook="approvals")
+        with self.assertRaises(ValueError):
+            self.store.settle_send(self.a.id, j3.id, False, status="done")
+
     def test_held_jobs_cannot_be_completed(self):
         job, _ = self.job(self.a, status="held")
         self.assertFalse(self.store.complete_job(self.a.id, job.id, []))

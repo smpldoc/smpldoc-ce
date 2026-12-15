@@ -127,6 +127,21 @@ Set up SMTP (CONFIG.md) or pick another target, then forward the job again from 
 
 Fix the mail server or its settings (check-config). Nothing is lost: queued forwards are sent when a try works, and the pause ends by itself.
 
+## Webhooks (`HOOK`)
+
+### SD-HOOK-101
+
+**warn.** Sending a job to its webhook failed. It will be tried again.
+
+Nothing to do unless SD-HOOK-102 follows for the same trace.
+
+### SD-HOOK-102
+
+**error.** Sending a job to its webhook failed on every attempt, or the webhook refused it.
+
+Check that the webhook's service is up and its address is right (hooks), then send the job again from
+the portal ([INTEGRATIONS.md](INTEGRATIONS.md)).
+
 ## The portal (`UI`)
 
 ### SD-UI-101

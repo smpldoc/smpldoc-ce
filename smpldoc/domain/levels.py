@@ -21,7 +21,8 @@ MAX_LEVEL = 1
 # Store method -> {event version: the feature level needed to write it}.
 VERSIONS = {method: {1: 1} for method in (
     "add_company", "create_job", "set_status", "complete_job", "move_job", "settle_delivery", "restore_job",
-    "add_event", "add_rule", "set_rule_enabled", "delete_rule", "add_target", "delete_target", "set_feature_level")}
+    "add_event", "add_rule", "set_rule_enabled", "delete_rule", "add_target", "delete_target", "settle_send", "add_hook",
+    "delete_hook", "set_feature_level")}
 
 UPCAST = {}    # (method, version) -> function: args at that version -> args at version + 1
 DOWNCAST = {}  # (method, version) -> function: args at that version -> args at version - 1
