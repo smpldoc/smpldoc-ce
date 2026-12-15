@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The smpldoc brand.** The portal shows the smpldoc icon and wordmark in its header and as the
+  browser tab icon, served by the portal itself (`/static/icon.svg`), so it still loads nothing from
+  anywhere else. The README carries the logo, and `docs/assets/brand/` holds the icon, logo, avatar and
+  social preview for anyone writing about the project. See `docs/DESIGN.md`, Brand.
 - **Webhooks, the first 3rd-party integration.** Name a webhook once (`hook-add`), then send jobs to it
   with a `send:NAME` rule or `job-action ... send NAME`. smpldoc posts the job and its values as JSON,
   waits up to a minute, and keeps the answer keys you chose as job values. Calls are signed when
