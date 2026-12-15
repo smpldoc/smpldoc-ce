@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/__init__.py",
@@ -13,14 +13,14 @@
       ]
     },
     "config": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/config.py"
       ]
     },
     "health": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/http_server.py"
@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -95,7 +95,7 @@
       ]
     },
     "store-sqlite": {
-      "version": "1.0.0",
+      "version": "2.0.0",
       "status": "built",
       "paths": [
         "smpldoc/adapters/sqlite_store.py"
@@ -110,7 +110,7 @@
       ]
     },
     "journaled-store": {
-      "version": "1.0.0",
+      "version": "2.0.0",
       "status": "built",
       "paths": [
         "smpldoc/domain/journaled_store.py"
@@ -222,7 +222,7 @@
       ]
     },
     "metrics": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/metrics.py"
@@ -237,7 +237,7 @@
       ]
     },
     "portal": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/portal/__init__.py",
@@ -271,17 +271,46 @@
       ]
     },
     "deploy-self-host": {
-      "version": "1.0.1",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "compose.yaml"
       ]
     },
     "deploy-aws": {
-      "version": "0.1.1",
+      "version": "0.2.0",
       "status": "building",
       "paths": [
         "deploy/aws/*"
+      ]
+    },
+    "log-lanes": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/logs.py",
+        "smpldoc/domain/codes.py"
+      ]
+    },
+    "component-health": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/health.py"
+      ]
+    },
+    "feature-level": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/domain/levels.py"
+      ]
+    },
+    "preflight": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/preflight.py"
       ]
     }
   }
