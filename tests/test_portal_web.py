@@ -334,6 +334,12 @@ class PortalTest(unittest.TestCase):
             self.assertRegex(brand.group(1), r'<svg class="sd-wordmark" viewBox="[^"]+" aria-hidden="true"[^>]*>'
                                              r'<path [^>]*fill="currentColor"')
 
+    def test_the_portal_is_always_light(self):
+        # Owner, 2026-12-15: the white (light) theme is the default, also on devices set to dark.
+        css = Browser(self.portal).get("/static/portal.css").text
+        self.assertIn("color-scheme: light;", css)
+        self.assertNotIn("prefers-color-scheme: dark", css)
+
     # ---- public mode
     def test_public_mode_needs_an_https_address(self):
         with self.assertRaises(ValueError):

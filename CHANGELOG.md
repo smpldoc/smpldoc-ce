@@ -35,6 +35,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The portal is always light**, also on devices set to dark, so it looks the same for everyone.
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.1 image by its digest.
 
 ## [0.1.1] - 2026-12-12
