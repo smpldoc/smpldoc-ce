@@ -24,6 +24,16 @@ All notable changes to this project are documented here. The format follows
   answer arrives: close, hold, forward, or send it to the next webhook. Guards stop a job looping
   between webhooks.
 
+- **`load` command: how busy is this container?** It reads the step history and prints jobs a day, the
+  busiest hour, the time per step and per job, how many jobs one container can take in and finish in an
+  hour, and one of three answers: leave it, take more per pull (`SMPLDOC_BATCH`, within the relay's lease),
+  or plan for parallel work. `/metrics` adds the time spent in cycles, so `rate()` gives the busy share.
+  Counts and times only. Guide: `docs/SCALING.md`.
+
+- **Feature versions.** Each feature in the image has its own version in `smpldoc/features.json`, shown by
+  `status` and on `/metrics` (`smpldoc_feature_info`). Every file belongs to one feature, and CI fails a
+  pull request that changes a feature without raising its version. Decision 0004.
+
 - **Search on the Jobs page.** Type words to find jobs by sender, subject, file name or a value read
   from the document. Every word must match; it works with the status tabs.
 - **Monitoring.** With `SMPLDOC_METRICS=on`, `/metrics` serves the Prometheus text format: when mail
@@ -35,6 +45,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The example compose files start a small init process first** (`init: true`). It passes stop signals
+  on and cleans up the PDF and image reader programs. Each pull request's CI summary now shows the
+  image's size, layers, packages, known vulnerabilities and seconds to healthy. Decision 0005 compares
+  the build with current guidance and with how n8n builds its image.
 - **The portal is always light**, also on devices set to dark, so it looks the same for everyone.
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.1 image by its digest.
 

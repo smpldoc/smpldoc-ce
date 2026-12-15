@@ -45,6 +45,10 @@ the full command.
 
 ## Versions
 
+Each feature inside the image also has its own version, in `smpldoc/features.json`. `python -m smpldoc
+status` and `/metrics` show them for a running container, so two images can be compared part by part
+([decision 0004](decisions/0004-features-versioned-on-their-own.md)).
+
 - Every release is a patch by default: `0.1.1`, `0.1.2` and so on. A minor or major version is a
   deliberate choice and the release notes say why
   ([decision 0001](decisions/0001-patch-releases-by-default.md)).

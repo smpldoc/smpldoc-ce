@@ -8,6 +8,9 @@ services:
     build: ../..
     image: smpldoc-ce:local
     user: "10001:10001"
+    # A tiny init process runs first: it passes stop signals on and cleans up the PDF and image reader
+    # programs the app starts.
+    init: true
     read_only: true
     cap_drop:
       - ALL

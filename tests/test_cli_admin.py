@@ -27,6 +27,57 @@ class AdminCliTest(unittest.TestCase):
         self.store.complete_job(self.company.id, job.id, [], **kw)
         return job
 
+    # ---- load
+    def finished_job(self, source):
+        job, _ = self.store.create_job(self.company.id, source, "s@x.test", "Invoice", "rk", "received", [])
+        for step in ("ingest", "extract", "bundle", "rules", "finish"):
+            self.store.add_event(self.company.id, job.id, step, "ok")
+        return job
+
+    def test_load_reports_jobs_times_capacity_and_an_answer(self):
+        for i in range(3):
+            self.finished_job(f"s{i}")
+        code, out, err = self.run_cli("load", "acme")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Load over the last 7 days (acme)", out)
+        self.assertIn("jobs           3 (0.4 a day)", out)
+        self.assertIn("busiest hour 3", out)
+        self.assertIn("takes in up to 1200 an hour (SMPLDOC_BATCH=10 every 30s)", out)
+        self.assertIn("> a) One container, as it is", out)
+        self.assertIn("  b) ", out)
+        self.assertIn("  c) ", out)
+        self.assertNotIn("Invoice", out)  # counts and times only
+        self.assertNotIn("s@x.test", out)
+
+    def test_load_reads_every_company_and_the_settings(self):
+        self.finished_job("s1")
+        self.run_cli("add-company", "globex", "Globex")
+        env = dict(self.env, SMPLDOC_BATCH="5", SMPLDOC_POLL_SECONDS="60")
+        out = io.StringIO()
+        self.assertEqual(main(["load", "--days", "30"], env, out=out, err=io.StringIO()), 0)
+        self.assertIn("Load over the last 30 days (all companies)", out.getvalue())
+        self.assertIn("jobs           1", out.getvalue())
+        self.assertIn("takes in up to 300 an hour (SMPLDOC_BATCH=5 every 60s)", out.getvalue())
+
+    def test_load_with_the_relay_uses_its_pace_when_that_is_slower(self):
+        self.finished_job("s1")
+        env = dict(self.env, SMPLDOC_RELAY_URL="https://relay.example.test", SMPLDOC_BATCH="10")
+        out = io.StringIO()
+        self.assertEqual(main(["load"], env, out=out, err=io.StringIO()), 0)
+        self.assertIn("takes in up to 60 an hour (SMPLDOC_BATCH=10 every 600s: the relay's pace)", out.getvalue())
+
+    def test_load_with_no_jobs_says_so(self):
+        code, out, _ = self.run_cli("load")
+        self.assertEqual(code, 0)
+        self.assertIn("No jobs in this window", out)
+
+    def test_load_refuses_a_bad_company_or_window(self):
+        self.assertEqual(self.run_cli("load", "nope")[0], 1)
+        self.assertEqual(self.run_cli("load", "--days", "0")[0], 1)
+        self.assertEqual(self.run_cli("load", "--days", "91")[0], 1)
+        self.assertEqual(self.run_cli("load", "--days")[0], 1)
+        self.assertEqual(self.run_cli("load", "acme", "extra")[0], 1)
+
     # ---- targets
     def test_targets_can_be_added_listed_and_deleted(self):
         self.assertEqual(self.run_cli("target-add", "acme", "accounts", "ap@example.com")[0], 0)
