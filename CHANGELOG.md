@@ -27,6 +27,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- New guide `docs/RECOVERY.md`: what to back up, what to do for each kind of failure, and how to move to
+  another machine or another cloud from a copy of your storage. The image test now moves a data folder
+  to a new volume with the guide's commands and checks the jobs, journal and portal admin come across.
+- Docs: `ARCHITECTURE.md` no longer shows the database being backed up to the bucket (it is a cache the
+  journal rebuilds); `DURABILITY.md` gives the documents' folder layout, which differs from the bucket's;
+  `CONFIG.md` says to use `us-east-1` as the region for Cloudflare R2.
 - Both example compose files cap the container's log at three files of 10 MB, so a busy or failing
   container cannot fill the machine's disk. Docker keeps logs without limit by default.
 - The relay adapter raises `MessageTooLarge` for a message over the size limit, instead of a

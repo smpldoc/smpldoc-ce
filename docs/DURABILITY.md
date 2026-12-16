@@ -87,7 +87,7 @@ Nothing is ever rewound by deleting events. Going back is always a new event, so
 | What | Where | Notes |
 | --- | --- | --- |
 | Journal | `journal/` in your storage, one file per event, named by `seq` | Small JSON files, written once |
-| Originals and documents | `blob/`, named by content hash | Written once, never changed |
+| Originals and documents | `blobs/<company>/<first two letters>/<hash>` on a folder, `blob/<company>/<hash>` in a bucket | Written once, never changed |
 | Bundles | `bundles/` (`BUNDLE_FORMAT.md`) | Rebuilt from originals when the format changes |
 | Current state | SQLite on the container's disk | A cache. `restore` rebuilds it |
 | Secrets (relay token, mail password) | Your platform's secret store or secret files | Never in the journal or the bucket. Link the container again after a rebuild |
@@ -100,7 +100,8 @@ overwrite of a file outside the journal can be recovered.
 
 Recovering a lost container on bucket storage: start a new container with the same settings, run
 `restore` (it rebuilds the SQLite view from the bucket's journal), link it to the relay again, and start
-it. Mail the old container never confirmed is handed out again by the relay.
+it. Mail the old container never confirmed is handed out again by the relay. Step by step, with backups and
+moving to another cloud: [RECOVERY.md](RECOVERY.md).
 
 ## Why not a database server or a document database
 

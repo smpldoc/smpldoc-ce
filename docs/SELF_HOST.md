@@ -117,7 +117,7 @@ SMTP and forward targets ([ROUTING.md](ROUTING.md)).
   `check-config` and `journal-verify` with it, then `docker compose up -d`. It also says how to roll back.
 - **Backups:** everything is in the `smpldoc-data` volume. Back it up, or keep the journal and
   documents in a bucket instead (`SMPLDOC_STORAGE=s3` in [CONFIG.md](CONFIG.md)) so the machine holds
-  nothing you need.
+  nothing you need. How to back up, recover and move to another machine or cloud: [RECOVERY.md](RECOVERY.md).
 - **If it was down:** the relay keeps mail it has not handed out for a few days, and the container
   picks it up when it starts again. A job that was half done when the container stopped carries on
   ([DURABILITY.md](DURABILITY.md)).

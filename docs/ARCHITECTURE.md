@@ -17,16 +17,17 @@ flowchart LR
   S[Sender] --> SES[Amazon SES receipt rule]
   SES --> B[(Bucket: inbox/)]
   B -->|container polls| C[smpldoc container]
-  C --> D[(Disk: SQLite file)]
-  D -->|backup| B
+  C --> D[(Disk: SQLite file, a cache)]
+  C -->|journal, documents, bundles| ST[(Storage: data volume or bucket)]
   C --> AI[AI service you choose]
   C --> M[Mail out: SES or SMTP]
 ```
 
 | Piece | What it does | Who owns it |
 |---|---|---|
-| Bucket | Holds incoming raw mail under `inbox/`, original documents, and database backups | You |
-| Disk | Holds the SQLite database file | You |
+| Bucket | Holds incoming raw mail under `inbox/` (SES only) | You |
+| Storage | The journal, original documents and bundles: the data volume, or a bucket with `SMPLDOC_STORAGE=s3`. Your data; back it up ([RECOVERY.md](RECOVERY.md)) | You |
+| Disk | Holds the SQLite database file, a copy of the journal that `restore` rebuilds, and the portal sign-ins | You |
 | Container | Reads the inbox, runs each job through the pipeline, serves the portal (`smpldoc/portal/`) | This project's signed image |
 | AI service | Reads documents. Optional | You |
 | Mail out | Forwards a finished job. Optional | You |
