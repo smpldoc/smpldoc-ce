@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.6.0",
+      "version": "1.6.1",
       "status": "built",
       "paths": [
         "smpldoc/__init__.py",
