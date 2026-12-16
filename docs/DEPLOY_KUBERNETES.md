@@ -17,7 +17,7 @@ cloud cluster by the project.
 | `Namespace` `smpldoc` | Enforces the `restricted` Pod Security Standard, so the cluster refuses any pod that is not locked down |
 | `ServiceAccount` | No Kubernetes API token in the pod: the app never calls the API |
 | `PersistentVolumeClaim` (5 Gi, `ReadWriteOnce`) | Jobs, documents, the journal and the relay token |
-| `Deployment` (one pod, `Recreate`) | Non-root user 10001, read-only root filesystem, all Linux capabilities dropped, no privilege escalation, the runtime's default seccomp profile, 512 MiB memory limit, a 16 MiB in-memory `/tmp`, health probes, 60 seconds to finish a step when stopped |
+| `Deployment` (one pod, `Recreate`) | No service-link variables (`enableServiceLinks: false`: Kubernetes would otherwise add `SMPLDOC_SERVICE_HOST` and similar, which the app refuses as unknown settings). Non-root user 10001, read-only root filesystem, all Linux capabilities dropped, no privilege escalation, the runtime's default seccomp profile, 512 MiB memory limit, a 16 MiB in-memory `/tmp`, health probes, 60 seconds to finish a step when stopped |
 | `Service` (`ClusterIP`) | Inside the cluster only. Nothing is published outside it |
 | `NetworkPolicy` | Nothing may connect in. Out: DNS and HTTPS only (the relay, S3, a webhook) |
 

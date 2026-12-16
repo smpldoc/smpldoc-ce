@@ -31,6 +31,11 @@ class KubernetesExampleTest(unittest.TestCase):
         self.assertIn("ServiceAccount", kinds(MANIFEST))
         self.assertEqual(MANIFEST.count("automountServiceAccountToken: false"), 2)  # account and pod
 
+    def test_kubernetes_adds_no_smpldoc_settings_of_its_own(self):
+        # A Service named smpldoc makes Kubernetes add SMPLDOC_SERVICE_HOST, SMPLDOC_PORT=tcp://... and more to the
+        # pod. The app refuses unknown SMPLDOC_* settings, and SMPLDOC_PORT would be wrong, so turn that off.
+        self.assertIn("enableServiceLinks: false", MANIFEST)
+
     def test_memory_and_scratch_space_are_limited(self):
         self.assertRegex(MANIFEST, r"limits:\n(\s+\S+: \S+\n)*\s+memory: 512Mi")
         self.assertRegex(MANIFEST, r"emptyDir:\n\s+medium: Memory\n\s+sizeLimit: 16Mi")

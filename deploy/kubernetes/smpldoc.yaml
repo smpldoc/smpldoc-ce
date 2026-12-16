@@ -48,6 +48,9 @@ spec:
     spec:
       serviceAccountName: smpldoc
       automountServiceAccountToken: false
+      # Kubernetes would add SMPLDOC_SERVICE_HOST, SMPLDOC_PORT=tcp://... and more for the Service below. The app
+      # refuses SMPLDOC_* settings it does not know, so keep those out. The app finds nothing through them anyway.
+      enableServiceLinks: false
       # Kubernetes has no `init: true`. A shared process namespace makes the pod's pause process PID 1, and it
       # cleans up the PDF and image reader programs the app starts.
       shareProcessNamespace: true
