@@ -46,7 +46,9 @@ what can and cannot publish a release, are in [docs/RELEASES.md](docs/RELEASES.m
   download piped to a shell.
 - Only the release workflow publishes, only from a version tag on a commit already on `main`, with
   no build cache and no stored secret. Version tags cannot be moved or deleted.
-- Pull requests run a vulnerability scan on the image once an image exists.
+- Pull requests run a vulnerability scan on the image, and a release scans the tagged commit again.
+- A release is announced only after the published image itself, pulled by digest, passes the end-to-end
+  test on both `linux/amd64` and `linux/arm64`.
 - OpenSSF Scorecard runs weekly and its result is public.
 - Dependency updates arrive in small, reviewed pull requests, at least a week after the version was
   published. Security updates arrive as soon as they are published.
@@ -83,7 +85,7 @@ Assume someone will publish the port by accident. The design limits what that co
   step events hold ids, counts and error class names, never document text.
 - **The container is locked down:** non-root user, read-only root filesystem, all Linux
   capabilities dropped, no new privileges, memory and process limits, a private data directory
-  (mode 700), and the example compose file publishes the port on `127.0.0.1` only.
+  (mode 700), log files capped at 30 MB, and the example compose file publishes the port on `127.0.0.1` only.
 
 ## If you read mail from S3 (Amazon SES)
 

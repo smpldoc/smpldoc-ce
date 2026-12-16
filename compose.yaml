@@ -31,6 +31,13 @@ services:
       SMPLDOC_RELAY_URL: ${SMPLDOC_RELAY_URL:?set SMPLDOC_RELAY_URL to your relay's https address}
     volumes:
       - smpldoc-data:/data
+    # Docker keeps container logs forever by default. Keep at most 3 files of 10 MB, so a busy or failing
+    # container cannot fill the host's disk (docs/LOGGING.md).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
     # An upgrade stops this container: leave time to finish a long reading step (docs/UPGRADES.md).
     stop_grace_period: 60s

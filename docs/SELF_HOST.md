@@ -11,6 +11,8 @@ the portal and the commands below are built and tested.
 
 - A machine with Docker and Docker Compose: a small cloud server, a home server, or your laptop.
   1 CPU and 1 GB of memory is enough. It needs outbound HTTPS only. No port is opened to the internet.
+  Docker Desktop on Windows or a Mac works too; Apple Silicon Macs get the `arm64` image, which every
+  release tests before it is announced.
 - A relay to pull mail from. Either:
   - the hosted relay at [smpldoc.com/start](https://smpldoc.com/start/): sign in, and it gives you an
     email address. It has a free plan, and its limits are shown on that page. Its address for step 1

@@ -83,6 +83,27 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("--verify-tag", publish)
 
 
+    def test_the_published_image_is_checked_on_both_platforms_before_the_release_shows(self):
+        # The image people pull is rebuilt by publish, for amd64 and arm64 (Apple Silicon, Graviton).
+        # Those exact bytes are pulled back by digest, with no sign-in, and run end to end on each platform.
+        check = job(self.text, "check-published")
+        self.assertRegex(check, r"needs: publish")
+        self.assertIn("ubuntu-24.04-arm", check)
+        self.assertRegex(check, r"- ubuntu-24\.04\n")
+        self.assertIn('docker pull "${IMAGE}@${DIGEST}"', check)
+        self.assertIn('cosign verify "${IMAGE}@${DIGEST}"', check)
+        self.assertIn("tests.test_local_reader", check)
+        self.assertIn('scripts/image_smoke.py "${IMAGE}@${DIGEST}"', check)
+        self.assertNotRegex(check, r"write|docker/login-action")
+        self.assertIn("digest: ${{ steps.build.outputs.digest }}", job(self.text, "publish"))
+
+    def test_the_release_stays_a_draft_until_the_published_image_passes(self):
+        self.assertIn("--draft", job(self.text, "publish"))
+        announce = job(self.text, "announce")
+        self.assertRegex(announce, r"needs: check-published")
+        self.assertIn('gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false', announce)
+
+
 class ReleaseVersionScriptTest(unittest.TestCase):
     """scripts/check-release-version.sh: the next patch by default, anything bigger only when asked."""
 
