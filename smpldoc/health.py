@@ -23,16 +23,17 @@ PARTS = {  # part: (critical, what people call it)
     "engine.rules": (False, "Routing rules"),
     "engine.deliver": (False, "Forwarding"),
     "engine.send": (False, "Webhooks"),
+    "engine.flow": (False, "Jobs moving"),
     "ui.portal": (False, "The portal"),
     "lifecycle.upgrade": (False, "The last upgrade"),
 }
 # Which part a log line's component belongs to.
 PART_OF = {"engine.mail_in": "engine.mail_in", "engine.runner": "engine.runner", "engine.extract": "engine.extract",
            "engine.bundle": "engine.storage", "engine.finish": "engine.storage", "engine.rules": "engine.rules",
-           "engine.deliver": "engine.deliver", "engine.send": "engine.send", "ui.portal": "ui.portal", "ui.auth": "ui.portal", "ui.jobs": "ui.portal",
+           "engine.deliver": "engine.deliver", "engine.send": "engine.send", "engine.flow": "engine.flow", "ui.portal": "ui.portal", "ui.auth": "ui.portal", "ui.jobs": "ui.portal",
            "ui.people": "ui.portal", "lifecycle.upgrade": "lifecycle.upgrade"}
 # Warnings that mean a part is not working now. Others are a retry in progress, or expected (a wrong password).
-BROKEN_WARNINGS = frozenset({"SD-MAIL-101", "SD-SEND-104", "SD-UPG-101"})
+BROKEN_WARNINGS = frozenset({"SD-MAIL-101", "SD-SEND-104", "SD-UPG-101", "SD-RUN-105"})
 CLEARS_AFTER = 3600  # seconds: a problem with nothing after it stops counting after an hour (it stays as last_problem)
 TO_CHECK = {"ok": "pass", "unknown": "pass", "off": "pass", "degraded": "warn", "down": "fail"}
 

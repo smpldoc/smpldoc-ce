@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.2.1",
+      "version": "1.3.0",
       "status": "built",
       "paths": [
         "smpldoc/__init__.py",
@@ -13,7 +13,7 @@
       ]
     },
     "config": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "built",
       "paths": [
         "smpldoc/config.py"
@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "built",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -53,7 +53,7 @@
       ]
     },
     "mail-in-relay": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/adapters/relay_pull.py"
@@ -139,7 +139,7 @@
       ]
     },
     "extract-pdf-image": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/domain/reading.py",
@@ -285,7 +285,7 @@
       ]
     },
     "log-lanes": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "built",
       "paths": [
         "smpldoc/logs.py",
@@ -293,7 +293,7 @@
       ]
     },
     "component-health": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "built",
       "paths": [
         "smpldoc/health.py"
@@ -326,6 +326,15 @@
       "status": "built",
       "paths": [
         "smpldoc/report.py"
+      ]
+    },
+    "self-healing": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/watchdog.py",
+        "smpldoc/domain/strikes.py",
+        "smpldoc/adapters/fs_strikes.py"
       ]
     }
   }

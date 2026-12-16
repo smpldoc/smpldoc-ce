@@ -1,19 +1,24 @@
 """The job pipeline: ingest -> extract -> bundle -> rules -> finish, then deliver when a forward is queued, or
 send when a webhook call is queued (docs/INTEGRATIONS.md).
 Each step is retried with backoff and writes a step event. Unfinished jobs and queued forwards resume
-after a crash. Nothing here imports a cloud library."""
+after a crash. Self-healing (docs/RESILIENCE.md): each piece of work runs under a strike, so one broken job
+never stops the others and is set aside after three tries; mail over the size limit is refused without
+being fetched; work queued but not moving for SMPLDOC_STALL_MINUTES is reported. Nothing here imports a
+cloud library."""
 import time
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 
 from . import bundle_writer
 from . import hooks
 from . import reading as rd
 from .deliver import build_outgoing
-from .errors import ForwardError, IntegrationError, SmpldocError
+from .errors import ForwardError, IntegrationError, MessageTooLarge, SmpldocError
 from .intake import parse_mail, slug_from_recipient
 from .models import Attachment, Inbound, NewDocument, NewValue
 from . import rules as rules_mod
+from .strikes import LIMIT, Strikes
 
 STATUS_FOR = {"review": "ready", "hold": "held", "close": "closed", "forward": "ready", "send": "ready"}
 MAX_SENDS = 10  # webhook answers per job whose rules may send it on: two webhooks can never ping-pong forever
@@ -48,7 +53,7 @@ class Runner:
     def __init__(self, mail_in, store, blob, extractor, *, bundles=None, reader=None, mail_out=None, evaluate=None,
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
                  max_forward_files=32, integration=None, hook_secret=None, log=None, clock=time.time, pause_after=3,
-                 pause_seconds=300):
+                 pause_seconds=300, max_message_bytes=25_000_000, strikes=None, pulse=None, stall_minutes=60):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
@@ -63,18 +68,117 @@ class Runner:
         self._send_failures, self._paused_until = 0, None
         self.integration, self.hook_secret = integration, hook_secret  # webhooks
         self._checks = {}  # job id -> (checks done, next check time) for slow webhooks; a restart checks at once
+        self.max_message_bytes = max_message_bytes
+        self.strikes = strikes if strikes is not None else Strikes()  # docs/RESILIENCE.md
+        self.pulse = pulse or (lambda: None)  # the watchdog's pulse (smpldoc/watchdog.py): ticked as work moves
+        self.stall_seconds, self._stalled, self._stall_said = stall_minutes * 60, None, 0.0
 
     def run_once(self, collect_now: bool = False) -> RunSummary:
         summary = RunSummary()
         for job in self.store.list_pending():  # finish work a crash left behind
-            self._finish(job, summary)
+            self._guarded(f"job:{job.id}", job, lambda j=job: self._finish(j, summary), self._set_aside_job, summary)
         for job in self.store.list_to_deliver():  # forwards a person or a crash left queued
-            self._deliver(job, summary)
+            self._guarded(f"deliver:{job.id}", job, lambda j=job: self._deliver(j, summary), self._set_aside_forward, summary)
         for job in self.store.list_to_send():  # webhook calls a person or a crash left queued
-            self._send(job, summary)
+            self._guarded(f"send:{job.id}", job, lambda j=job: self._send(j, summary), self._set_aside_send, summary)
         for message in (self.mail.poll(self.batch, collect_now=True) if collect_now else self.mail.poll(self.batch)):
-            self._ingest(message, summary)
+            self._guarded(f"mail:{message.id}", None, lambda m=message: self._ingest(m, summary),
+                          lambda _job, m=message: self._set_aside_mail(m), summary)
+        self._check_flow()
         return summary
+
+    # ---- self-healing (docs/RESILIENCE.md) ------------------------------------------------------
+    def _guarded(self, key, job, work, set_aside, summary: RunSummary) -> None:
+        """Run one piece of work under a strike. An unexpected error is logged and leaves the strike, and
+        the cycle goes on to the next piece. Work that broke LIMIT times (errors, crashes or hangs, counted
+        across restarts) is set aside for a person instead of being run again."""
+        tries = self.strikes.begin(key)
+        where = {"trace": job.id, "company": job.company_id} if job is not None else {}
+        if tries > LIMIT:
+            set_aside(job)
+            self.strikes.end(key)
+            self.log({"lane": "engine", "component": "engine.flow", **where, "event": "work.set_aside", "level": "error",
+                      "code": "SD-RUN-103", "work": key.split(":", 1)[0], "tries": tries - 1})
+            summary.failed += 1
+            return
+        self.pulse()
+        try:
+            work()
+        except Exception as exc:  # the message may hold document text: log the class only. A crash is not caught.
+            self.log({"lane": "engine", "component": "engine.runner", **where, "event": "work.error", "level": "warn",
+                      "code": "SD-RUN-102", "work": key.split(":", 1)[0], "try": tries, "error": type(exc).__name__})
+            return
+        self.strikes.end(key)
+
+    def _set_aside_job(self, job):
+        self.store.add_event(job.company_id, job.id, "guard", "failed", LIMIT, "Quarantined")
+        self.store.set_status(job.company_id, job.id, "failed", "Quarantined")
+
+    def _set_aside_forward(self, job):
+        self.store.add_event(job.company_id, job.id, "deliver", "failed", LIMIT, "Quarantined")
+        self.store.settle_delivery(job.company_id, job.id, False, "Quarantined")
+
+    def _set_aside_send(self, job):
+        self._checks.pop(job.id, None)
+        self.store.add_event(job.company_id, job.id, "send", "failed", LIMIT, "Quarantined")
+        self.store.settle_send(job.company_id, job.id, False, status="held", error="Quarantined")
+
+    def _set_aside_mail(self, message: Inbound):
+        """A message that broke the engine three times is kept as a failed job holding its raw mail, unread,
+        so a person can see it and nothing is lost. Its parts are not parsed: that is what kept breaking."""
+        slug = slug_from_recipient(message.recipient)
+        company = self.store.find_company_by_slug(slug) if slug else None
+        if company is None:
+            self.mail.ack(message)
+            return
+        raw_key = self.blob.put(company.id, self.mail.fetch(message))
+        job, created = self.store.create_job(company.id, f"in:{message.id}", message.sender, "", raw_key, "failed", [],
+                                             recipient=message.recipient)
+        if created:
+            self.store.add_event(company.id, job.id, "guard", "failed", LIMIT, "Quarantined")
+            self.store.set_status(company.id, job.id, "failed", "Quarantined")
+        self.mail.ack(message)
+
+    def _too_large(self, company, message: Inbound, summary: RunSummary) -> None:
+        """Refuse a message over the size limit once, and show it: a failed job with no files. It is
+        acknowledged, so the source never hands it out again."""
+        job, created = self.store.create_job(company.id, f"in:{message.id}", message.sender, "", "", "failed", [],
+                                             recipient=message.recipient)
+        if created:
+            self.store.add_event(company.id, job.id, "ingest", "failed", 1, "TooLarge")
+            self.store.set_status(company.id, job.id, "failed", "TooLarge")
+        self.mail.ack(message)
+        summary.rejected += 1
+        self.log({"lane": "engine", "component": "engine.mail_in", "trace": job.id, "company": company.id,
+                  "event": "message.too_large", "level": "warn", "code": "SD-MAIL-103", "bytes": message.size,
+                  "limit": self.max_message_bytes})
+
+    def _check_flow(self) -> None:
+        """Work that should be moving but is not (docs/RESILIENCE.md, "Queued but not moving"): a forward or a
+        webhook call queued with nothing done for SMPLDOC_STALL_MINUTES, or a job left unfinished after
+        this cycle. Said when it starts, again each hour while it lasts, and once when it clears."""
+        if not self.stall_seconds:
+            return
+        now, stuck = self.clock(), Counter()
+        if pending := len(self.store.list_pending()):
+            stuck["unfinished"] = pending
+        for kind, jobs in (("forward", self.store.list_to_deliver()), ("webhook", self.store.list_to_send())):
+            for job in jobs:
+                if kind == "webhook" and job.send_poll:
+                    continue  # a slow webhook has its own deadline (docs/INTEGRATIONS.md)
+                events = self.store.list_events(job.company_id, job.id)
+                last = events[-1].at if events else job.created_at
+                if now - datetime.fromisoformat(last.replace("Z", "+00:00")).timestamp() > self.stall_seconds:
+                    stuck[kind] += 1
+        if stuck:
+            if dict(stuck) != self._stalled or now - self._stall_said >= 3600:
+                self.log({"lane": "engine", "component": "engine.flow", "event": "jobs.stalled", "level": "warn",
+                          "code": "SD-RUN-105", "minutes": self.stall_seconds // 60, **dict(stuck)})
+                self._stall_said = now
+            self._stalled = dict(stuck)
+        elif self._stalled:
+            self.log({"lane": "engine", "component": "engine.flow", "event": "jobs.moving"})
+            self._stalled = None
 
     # ---- ingest -------------------------------------------------------------------------
     def _ingest(self, message: Inbound, summary: RunSummary) -> None:
@@ -84,8 +188,12 @@ class Runner:
             self.mail.ack(message)  # nothing to attach a job to; do not loop on it
             summary.rejected += 1
             return
+        if message.size > self.max_message_bytes:
+            return self._too_large(company, message, summary)
         try:
             raw = self.mail.fetch(message)
+        except MessageTooLarge:
+            return self._too_large(company, message, summary)
         except Exception:
             self.mail.nack(message)  # transient: let the adapter hand it out again
             summary.deferred += 1
@@ -100,12 +208,13 @@ class Runner:
         outcome = "skipped" if not created else "held" if held else "ok"
         self.store.add_event(company.id, job.id, "ingest", outcome)
         self.mail.ack(message)
+        self.strikes.end(f"mail:{message.id}")  # from here the job carries the work, under its own strike
         if not created:
             summary.skipped += 1
         elif held:
             summary.held += 1
         else:
-            self._finish(job, summary)
+            self._guarded(f"job:{job.id}", job, lambda: self._finish(job, summary), self._set_aside_job, summary)
 
     # ---- extract, rules, finish ------------------------------------------------------------
     def _finish(self, job, summary: RunSummary) -> None:
@@ -365,6 +474,7 @@ class Runner:
         retry_code, failed_code = STEP_CODES[step]
         where = {"trace": job.id, "company": job.company_id, "step": step}
         for attempt in range(1, self.max_attempts + 1):
+            self.pulse()
             started = self.clock()
             try:
                 result = action()

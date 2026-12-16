@@ -32,6 +32,12 @@ Nothing is lost: mail waits at its source and the container tries again more slo
 
 The link was replaced or removed. Run link again and type the new code on the relay's page.
 
+### SD-MAIL-103
+
+**warn.** A message was larger than SMPLDOC_MAX_MESSAGE_BYTES. It was not fetched, and shows as a failed job (TooLarge) with no files.
+
+Ask the sender for smaller files, or raise SMPLDOC_MAX_MESSAGE_BYTES (up to 100 MB) if the machine has the memory.
+
 ## The collection cycle (`RUN`)
 
 ### SD-RUN-101
@@ -39,6 +45,30 @@ The link was replaced or removed. Run link again and type the new code on the re
 **error.** A collection cycle stopped on an unexpected error.
 
 The container carries on, more slowly. Run journal-verify and status. If it repeats, report it with the error name and the version.
+
+### SD-RUN-102
+
+**warn.** One job, forward, webhook call or message stopped on an unexpected error. The others carried on; it is tried again next cycle.
+
+Nothing to do unless SD-RUN-103 follows for the same trace. If it repeats across jobs, report it with the error name and the version.
+
+### SD-RUN-103
+
+**error.** A piece of work broke the engine three times (an error, a crash or a hang) and was set aside: the job is marked failed (Quarantined), a forward or webhook call is taken off the queue.
+
+Open the job. Reprocess it, or forward or send it again, once the cause is fixed. Report it with the error name of the SD-RUN-102 lines before it and the version.
+
+### SD-RUN-104
+
+**error.** The engine was busy but made no progress for SMPLDOC_HANG_SECONDS. The container ends itself so it is started again; the journal resumes the work.
+
+Nothing to do if it happens once. Make sure the container has a restart policy (compose: restart: unless-stopped, as in the example files). If it repeats, report it with the version.
+
+### SD-RUN-105
+
+**warn.** Work is queued but not moving: a forward or webhook call waiting longer than SMPLDOC_STALL_MINUTES, or a job left unfinished. Said again each hour while it lasts.
+
+Look for SD-SEND-104 (forwarding paused) or SD-HOOK lines, fix the mail server or webhook, and the queue moves by itself. Jobs left unfinished are retried, and set aside after three tries.
 
 ## Reading documents (`READ`)
 

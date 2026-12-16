@@ -74,7 +74,8 @@ class RelayPullSafetyTest(unittest.TestCase):
         self.addCleanup(relay.close)
         relay.deliver(RAW, "s@x.test", "acme@in.test", "pass")
         mail = RelayPull(relay.url, "tok", max_bytes=1_000_000)
-        with self.assertRaises(RelayError):
+        from smpldoc.domain.errors import MessageTooLarge
+        with self.assertRaises(MessageTooLarge):  # permanent: the runner refuses it once (docs/RESILIENCE.md)
             mail.fetch(mail.poll(1)[0])
 
     def test_unreachable_relay_is_a_relay_error(self):

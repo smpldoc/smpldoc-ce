@@ -66,3 +66,8 @@ class HookTimedOut(IntegrationError):
     """A slow webhook gave no final answer before its wait ran out."""
 
     permanent = True
+
+
+class MessageTooLarge(SmpldocError):
+    """A mail source holds a message over SMPLDOC_MAX_MESSAGE_BYTES. Fetching it again will not help."""
+    permanent = True
