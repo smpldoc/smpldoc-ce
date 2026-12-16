@@ -53,9 +53,12 @@ class RelayPull:
         self.collect_now_remaining = None  # what the relay said after the last collect-now
         self.waiting = None  # emails still at the relay after the last collection, when it said
 
-    def _call(self, method, path, limit=None):
-        req = urllib.request.Request(self.base + path, method=method,
-                                     headers={"Authorization": f"Bearer {self.token}", "User-Agent": USER_AGENT})
+    def _call(self, method, path, limit=None, body=None):
+        headers = {"Authorization": f"Bearer {self.token}", "User-Agent": USER_AGENT}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(self.base + path, method=method, headers=headers,
+                                     data=None if body is None else json.dumps(body).encode())
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:
                 body = resp.read((limit or 1_000_000) + 1)
@@ -102,3 +105,7 @@ class RelayPull:
 
     def nack(self, message):
         self._call("POST", f"/v1/messages/{quote(message.receipt, safe='')}/nack")
+
+    def report_health(self, report):
+        """The opt-in health report (smpldoc/relay_health.py): part states and codes, to this relay only."""
+        self._call("POST", "/v1/health", limit=1000, body=report)

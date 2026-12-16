@@ -93,6 +93,12 @@ class Health:
         return [(p["label"], p["code"], CODES.get(p["code"], ("", "Not working.", ""))[1])
                 for p in self.snapshot().values() if p["status"] in ("degraded", "down")]
 
+    def report(self):
+        """What the opt-in report to the relay holds (smpldoc/relay_health.py): each part's state and code. No
+        label, no time, no message: the relay has its own words for each part."""
+        return {"version": self.version,
+                "parts": {part: {"status": p["status"], "code": p["code"]} for part, p in self.snapshot().items()}}
+
     def page(self):
         snap = self.snapshot()
         checks = {}

@@ -533,6 +533,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     beat = Heartbeat()
     routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + [health_route(health)] + list(extra_routes)
     mail_in, metrics = build_mail_in(config, env), None
+    relay_in = mail_in  # the relay client, before plugins wrap it
     if config.metrics:  # opt-in: numbers and times only (smpldoc/metrics.py)
         from smpldoc.metrics import Metrics, metrics_route
         from smpldoc.features import versions
@@ -622,7 +623,15 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         if accounts is not None and not accounts.has_admin():
             log({"lane": "lifecycle", "component": "lifecycle.portal", "event": "portal.setup_needed",
                  "how": "run `setup` on this machine for a one-time code"})
-        run_loop(runner, beat, config.poll_seconds, collect.wait if collect else stop.wait, log, collect=collect, metrics=metrics,
+        wait = collect.wait if collect else stop.wait
+        if config.relay_health:  # opt-in (smpldoc/relay_health.py): checked before each wait, sent every 10 minutes
+            from smpldoc.relay_health import HealthReporter
+            reporter, inner_wait = HealthReporter(health, relay_in.report_health, log), wait
+
+            def wait(seconds):
+                reporter.tick()
+                return inner_wait(seconds)
+        run_loop(runner, beat, config.poll_seconds, wait, log, collect=collect, metrics=metrics,
                  after_cycle=canary_watch.tick, pulse=pulse)
         log({"lane": "lifecycle", "component": "lifecycle.container", "event": "stopped"})
         return 0

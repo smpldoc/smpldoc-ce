@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`SMPLDOC_RELAY_HEALTH=on`**, off by default: the container tells the relay it collects from which of its
+  parts work, at start and at most every 10 minutes, with the same token. Each part's name, state and error
+  code from `/health`, never a job, a company, an address or a message. The hosted relay shows a broken part
+  on the account page with a link to the fix. Relay only; a failed report is logged and never stops the
+  container (`docs/RELAY_PROTOCOL.md`, "Health report").
+
 - **`deploy/aws/storage.yaml`**: a CloudFormation template for `SMPLDOC_STORAGE=s3`. It makes a private,
   encrypted, versioned bucket kept when the stack is deleted, a policy that can list, read and write under
   one folder and never delete, an EC2 instance profile and an ECS task role that use it, and an output
