@@ -9,11 +9,16 @@ import sys
 
 from smpldoc.domain.plugins import KINDS
 
+MAX_REQUEST = 40_000_000  # an upload of up to 25 MB, base64 encoded, and its keys
+
 
 def _module(kind):
     if kind == "s3-watch":
         from smpldoc.plugin_kinds import s3_watch
         return s3_watch
+    if kind == "s3-put":
+        from smpldoc.plugin_kinds import s3_put
+        return s3_put
     return None
 
 
@@ -32,6 +37,6 @@ def answer(request) -> dict:
 
 
 def serve():
-    request = json.loads(sys.stdin.buffer.read(1_000_000))
+    request = json.loads(sys.stdin.buffer.read(MAX_REQUEST))
     sys.stdout.write(json.dumps(answer(request)))
     sys.stdout.flush()

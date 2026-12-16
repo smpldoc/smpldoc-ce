@@ -4,8 +4,9 @@ A plugin is a **typed setup** of something the container already knows how to do
 fill in its settings. The container checks every setup, tests it on request, runs it apart from
 everything else, and tells you whether it loaded, was refused or is broken.
 
-**Status: building.** The plugin manager and the first kind, `s3-watch`, work from the command line and
-from the portal's **Admin → Plugins** page. Next: more kinds (uploading files to a bucket, Azure Blob, then
+**Status: building.** The plugin manager and two kinds work from the command line and from the portal's
+**Admin → Plugins** page: `s3-watch` brings files in from a bucket, `s3-put` writes a job's files out to
+one. Next: more kinds (Azure Blob, then
 Slack or Teams messages and AWS Lambda from [INTEGRATIONS.md](INTEGRATIONS.md)).
 
 ## What a plugin is, and is not
@@ -126,3 +127,58 @@ elsewhere once they are processed, or let a lifecycle rule on the bucket remove 
 
 The container still needs a mail source ([CONFIG.md](CONFIG.md)); a plugin is a second way in, not a
 replacement for it.
+
+## `s3-put`: write a job's files to a bucket
+
+Writes the job's files, and its values if you like, to an S3-compatible bucket at a **path you design**.
+Works with AWS S3, Cloudflare R2, MinIO, Backblaze B2 and Wasabi. It is a step in a workflow: a rule's
+`send` move names it, exactly as it names a webhook, or a person sends one job by hand.
+
+```bash
+python -m smpldoc plugin-add acme archive s3-put bucket=acme-archive region=eu-west-1 \
+  'path=invoices/{year}/{month}/{value.invoice}/{file}' 'files=\.pdf$' values=json
+python -m smpldoc plugin-test acme archive              # "ok: can reach s3://acme-archive/invoices/ ..."
+python -m smpldoc rule-add acme "Archive invoices" send:archive subject=invoice
+python -m smpldoc job-action acme JOB_ID send archive   # one job, by hand
+```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `bucket`, `region`, `endpoint` | | As for `s3-watch` |
+| `path` | `{company}/{date}/{job}/{file}` | Where each file goes. Text, `/` and the placeholders below |
+| `files` | every file | A regular expression the **file name** must match: `\.pdf$`. The email's own text is never uploaded |
+| `values` | `none` | `json`: also write the job's values as `values.json`, at the same path with `{file}` = `values.json` |
+| `credentials`, `key-id-file`, `secret-file` | `platform` | As for `s3-watch` |
+
+| Placeholder | Becomes |
+|---|---|
+| `{company}` | the mailbox, `acme` |
+| `{job}` | the job's id |
+| `{date}`, `{year}`, `{month}`, `{day}` | the day the job arrived (UTC): `2026-12-16`, `2026`, `12`, `16` |
+| `{file}`, `{name}`, `{ext}` | the file's name, the name without its extension, the extension: `PO 7.pdf`, `PO 7`, `pdf` |
+| `{plugin}` | the plugin's name |
+| `{value.NAME}` | a value read from the job, such as `{value.invoice}`. A job without that value is **held** (`PathError`) |
+
+**Safe paths.** The container builds every path; the plugin's process only writes them. A placeholder
+becomes letters, digits, `.`, `_`, `-` and spaces, with anything else as `_`, so a file named
+`../../x` or a value with a `/` can never leave the folder your template names. A piece that would be
+empty, `.` or `..` becomes `_`. The plugin refuses to write any key outside the template's fixed start
+(the text before the first placeholder). Two files that would land on one path hold the job: put
+`{file}` or `{name}` in the path.
+
+**Writes, never deletes.** It writes with `PUT`, so a file already at that path is replaced; the
+permission it needs is `s3:PutObject` on the path (and `s3:ListBucket` for `plugin-test`, which lists the
+fixed start to prove the bucket, the keys and the address, without writing).
+
+What happens to the job:
+
+| What | Then |
+|---|---|
+| Written | The job stays **ready** and gets the value `<plugin>.files`, how many were written. Rules with a condition on `value.<plugin>.files` run next, as after a webhook's answer ([INTEGRATIONS.md](INTEGRATIONS.md)) |
+| No file matched `files` | The same, with `<plugin>.files` = `0` |
+| The path cannot be built | **Held**, error `PathError`. Fix the template or the value, then send the job again |
+| More than `SMPLDOC_MAX_MESSAGE_BYTES` to write | **Held**, `TooLarge`, before anything is read |
+| The bucket refused or could not be reached | Tried 3 times (`SD-HOOK-101`), then **held** with `PluginFailed` (`SD-HOOK-102`). Three failures in a row also break the plugin (`SD-PLUG-102`): jobs sent to it meanwhile are held with `PluginBroken` |
+
+A webhook and an upload plugin never share a name in a mailbox, because a `send` names either.
+

@@ -1,6 +1,6 @@
 """Routing rules. A rule is a name, 1 to 10 conditions (a field plus a case-insensitive regex) and one
 move. Every condition must match. Moves: review, hold, close, forward (to a named target), send (to a
-named webhook). Rules that
+named webhook or upload plugin). Rules that
 match and agree make one move; rules that match and disagree move nothing and flag the job for a person.
 
 Pure: no I/O. User patterns are screened when saved (length, nested repeats, alternation inside a
@@ -100,7 +100,7 @@ def validate_rule(name, action, conditions, target=""):
             raise RuleError("a forward rule needs the name of a forward target")
     elif action == "send":
         if not TARGET_NAME.match(target or ""):
-            raise RuleError("a send rule needs the name of a webhook")
+            raise RuleError("a send rule needs the name of a webhook or an upload plugin")
     elif target:
         raise RuleError("only a forward or send rule has a target")
     if not conditions:

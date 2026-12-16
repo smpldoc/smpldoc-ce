@@ -12,6 +12,12 @@ All notable changes to this project are documented here. The format follows
   originals and bundles in an R2 bucket, and open the portal on your own domain through Cloudflare Tunnel
   with Cloudflare Access in front, with no open port. It also says why the engine itself does not run on
   Cloudflare Workers or Containers.
+- **`s3-put`**, an upload plugin kind (`docs/PLUGINS.md`): a rule's `send` move (or a person) sends a job to it, and it writes
+  the job's files, and its values as `values.json` if you like, to an S3-compatible bucket at a path built
+  from `{company}`, `{job}`, `{date}`, `{file}`, `{value.NAME}` and other placeholders. Every placeholder is
+  cleaned to a safe path piece, and the plugin writes nothing outside the template's fixed start. The job
+  gets `<plugin>.files` for rules to read next; a failure holds it. A webhook and an upload plugin never
+  share a name in a mailbox.
 
 ### Changed
 
