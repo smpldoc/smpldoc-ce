@@ -26,8 +26,8 @@ Recent attacks on open-source projects followed a few repeated paths:
 c. Specifically:
 
 - Only `_manual:release` publishes. It runs on a `v*.*.*` tag, or by hand on `main`, which makes the tag.
-- The tagged commit must already be on `main`, which takes changes only through reviewed pull
-  requests with passing checks.
+- The tagged commit must already be on `main`, which only maintainers can change, and the release
+  runs every check on that commit again before it publishes.
 - Version tags cannot be moved or deleted, and published releases cannot be edited.
 - No `latest` tag. Users pin a version or a digest.
 - The release job uses no build cache and no stored secret: the built-in token for the registry, and a

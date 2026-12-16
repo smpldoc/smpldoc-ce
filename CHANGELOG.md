@@ -11,6 +11,13 @@ All notable changes to this project are documented here. The format follows
 - The example `compose.yaml`, the README and the self-hosting and release guides run the signed 0.1.3
   image by its digest. Docs that said "the release after 0.1.2" now name 0.1.3.
 
+### Documentation
+
+- `docs/RELEASES.md` and decision 0002 said `main` takes changes only through reviewed pull requests
+  with passing checks. The repository rules do not enforce that: only maintainers can change `main`,
+  and it cannot be deleted or force-pushed. The docs now say so, and that a release re-runs every
+  check on the tagged commit before it publishes.
+
 ## [0.1.3] - 2026-12-16
 
 ### Added
