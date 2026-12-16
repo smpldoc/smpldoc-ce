@@ -171,6 +171,18 @@ class StorageSettings(unittest.TestCase):
         c = load({**self.BASE, "SMPLDOC_STORAGE": "s3", "SMPLDOC_STORAGE_BUCKET": "acme-docs", "SMPLDOC_STORAGE_REGION": "eu-west-1"}, need_relay=False)
         self.assertEqual((c.storage, c.storage_bucket, c.storage_prefix), ("s3", "acme-docs", "smpldoc/"))
 
+    def test_r2_region_auto_is_taken_with_an_endpoint(self):
+        """Cloudflare R2's region is "auto" (its docs say so); it means nothing to AWS, so only with an endpoint."""
+        r2 = {**self.BASE, "SMPLDOC_STORAGE": "s3", "SMPLDOC_STORAGE_BUCKET": "acme-docs", "SMPLDOC_STORAGE_REGION": "auto",
+              "SMPLDOC_STORAGE_ENDPOINT": "https://0123456789abcdef.r2.cloudflarestorage.com"}
+        self.assertEqual(load(r2, need_relay=False).storage_region, "auto")
+        with self.assertRaises(ConfigError) as cm:
+            load({k: v for k, v in r2.items() if k != "SMPLDOC_STORAGE_ENDPOINT"}, need_relay=False)
+        self.assertIn("SMPLDOC_STORAGE_ENDPOINT", str(cm.exception))
+        for bad in ("Auto", "auto-1", "any"):
+            with self.assertRaises(ConfigError, msg=bad):
+                load({**r2, "SMPLDOC_STORAGE_REGION": bad}, need_relay=False)
+
     def test_bad_storage_settings_are_refused(self):
         for bad in ({"SMPLDOC_STORAGE": "ftp"}, {"SMPLDOC_STORAGE_PREFIX": "../x/"}, {"SMPLDOC_STORAGE_ENDPOINT": "http://example.com"},
                     {"SMPLDOC_STORAGE_BUCKET": "Bad_Bucket"}):

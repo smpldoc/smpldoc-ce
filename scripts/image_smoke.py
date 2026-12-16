@@ -6,7 +6,8 @@ It drives the three lanes of a real container through the documented commands an
 
 - lifecycle: it starts, reports every part healthy, keeps its data across a restart, and says its
   versions in `status` and `/metrics`; its data folder moves to a new volume with the commands in
-  docs/RECOVERY.md and the jobs, journal and portal admin come across;
+  docs/RECOVERY.md and the jobs, journal and portal admin come across; `storage-copy` moves it into a
+  bucket signed for region "auto", as Cloudflare R2 wants, and a new container on an empty volume runs from it;
 - engine: mail from a local stand-in relay is collected, read, matched by a rule and acknowledged,
   so a held job and a ready job come out the other side with the value read from the attachment;
 - ui: the first admin is set up with the one-time code, signs in, sees both jobs, and the portal
@@ -31,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tests.fake_relay import FakeRelay  # noqa: E402  (a test helper, never shipped in the image)
+from tests.fake_s3 import ACCESS, SECRET, FakeS3  # noqa: E402  (a test helper, never shipped in the image)
 
 TOKEN = "smoke-" + uuid.uuid4().hex  # unique, so finding it in a log cannot be a coincidence
 SECRET_TEXT = "Tangerine-" + uuid.uuid4().hex[:8]  # a word from the mail body that must never be logged
@@ -276,6 +278,34 @@ def move(box):
         box.volume = old_volume
 
 
+def bucket(box):
+    """docs/RECOVERY.md, "Between folder storage and a bucket": `storage-copy --to s3` into a stand-in for
+    Cloudflare R2 (region auto), then a new container on an empty volume runs from the bucket alone."""
+    print("bucket")
+    r2 = FakeS3(bucket="store", region="auto")
+    saved_env, saved_volume = dict(box.env), box.volume
+    box.env.update({"SMPLDOC_STORAGE_BUCKET": "store", "SMPLDOC_STORAGE_REGION": "auto", "SMPLDOC_STORAGE_ENDPOINT": r2.url,
+                    "AWS_ACCESS_KEY_ID": ACCESS, "AWS_SECRET_ACCESS_KEY": SECRET})
+    try:
+        box.stop()
+        copied = box.once("storage-copy", "--to", "s3")
+        check("copied" in copied and "from folder to s3" in copied, "`storage-copy --to s3` copies the folder into the bucket")
+        check(any(k.startswith("smpldoc/blob/") for k in r2.objects), "the documents are in the bucket, in its own layout")
+        box.env["SMPLDOC_STORAGE"] = "s3"
+        box.volume = saved_volume + "-bucket"
+        check("restored" in box.once("restore"), "a new container on an empty volume restores from the bucket")
+        box.start()
+        lines = [line for line in box.exec("jobs", "acme").splitlines() if line.strip()]
+        check(len(lines) == 2, "both jobs are there, read from the bucket")
+        check(re.search(r"\b[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5}\b", box.exec("setup")),
+              "sign-ins stay on the old volume: `setup` gives a code for a new first admin")
+    finally:
+        box.stop()
+        subprocess.run(["docker", "volume", "rm", "-f", box.volume], capture_output=True, check=False)
+        box.env, box.volume = saved_env, saved_volume
+        r2.close()
+
+
 def main(argv):
     if len(argv) != 1:
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
@@ -288,6 +318,7 @@ def main(argv):
         ui(box)
         restart(box)
         move(box)
+        bucket(box)
         print("logs")
         logs = box.logs()
         check(TOKEN not in logs, "the relay token is never logged")

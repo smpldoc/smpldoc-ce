@@ -11,6 +11,7 @@ finished that part is.
 | [DEPLOY_KUBERNETES.md](DEPLOY_KUBERNETES.md) | Run it on Kubernetes: one locked-down pod, the `restricted` Pod Security Standard, no inbound traffic |
 | [DEPLOY_AWS.md](DEPLOY_AWS.md) | Deploy on AWS: SES, a private bucket, one machine, no stored keys |
 | [CONFIG.md](CONFIG.md) | Every setting, its default and what it means |
+| [IDENTITY.md](IDENTITY.md) | How the container proves who it is to buckets and services, the exact access policies, and where its keys live |
 | [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and the commands that manage them |
 | [RECOVERY.md](RECOVERY.md) | Back up, recover from a failure, and move to another machine or another cloud from a copy of your storage |
 | [UPGRADES.md](UPGRADES.md) | Move to a new release and back: check it, switch, roll back, and what is being built to make it safer |

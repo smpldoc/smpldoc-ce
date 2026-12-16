@@ -192,7 +192,10 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
     if storage not in ("folder", "s3"):
         raise ConfigError("SMPLDOC_STORAGE must be folder or s3")
     st_bucket = _checked(env, "SMPLDOC_STORAGE_BUCKET", None, BUCKET, "S3 bucket name")
-    st_region = _checked(env, "SMPLDOC_STORAGE_REGION", None, REGION, "AWS region")
+    # Cloudflare R2 calls its one region "auto". It means nothing to AWS, so it needs an endpoint.
+    st_region = env.get("SMPLDOC_STORAGE_REGION") or None
+    if st_region != "auto":
+        st_region = _checked(env, "SMPLDOC_STORAGE_REGION", None, REGION, "AWS region, or auto for Cloudflare R2")
     st_prefix = _checked(env, "SMPLDOC_STORAGE_PREFIX", "smpldoc/", PREFIX, "folder like smpldoc/")
     if ".." in st_prefix.split("/"):
         raise ConfigError("SMPLDOC_STORAGE_PREFIX must not contain '..'")
@@ -202,6 +205,8 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
             validate_url(st_endpoint)
         except ValueError:
             raise ConfigError("SMPLDOC_STORAGE_ENDPOINT must be https (plain http only on loopback)") from None
+    if st_region == "auto" and not st_endpoint:
+        raise ConfigError("SMPLDOC_STORAGE_REGION=auto is Cloudflare R2's region: set SMPLDOC_STORAGE_ENDPOINT to the R2 address too")
     if storage == "s3" and not (st_bucket and st_region):
         raise ConfigError("SMPLDOC_STORAGE=s3 needs SMPLDOC_STORAGE_BUCKET and SMPLDOC_STORAGE_REGION")
     portal = env.get("SMPLDOC_PORTAL", "local")
