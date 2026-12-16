@@ -15,8 +15,9 @@ ACCESS, SECRET, REGION = "TESTACCESSKEY", "test-secret-key", "us-east-1"
 
 
 class FakeS3:
-    def __init__(self, bucket="mail", list_body=None):
-        self.bucket, self.objects, self.requests, self.list_body = bucket, {}, [], list_body
+    def __init__(self, bucket="mail", list_body=None, region=REGION):
+        """region: the one requests must be signed for. "auto" stands in for Cloudflare R2."""
+        self.bucket, self.objects, self.requests, self.list_body, self.region = bucket, {}, [], list_body, region
         self.lock = threading.Lock()
         s3 = self
 
@@ -43,7 +44,7 @@ class FakeS3:
                 # Re-sign from the request as received: every signed header except the ones sign() adds itself.
                 others = {k: v for k, v in signed.items() if k not in ("x-amz-date", "x-amz-content-sha256", "x-amz-security-token")}
                 expected = sign(self.command, f"http://{self.headers['Host']}{self.path}", others, self.headers["x-amz-content-sha256"],
-                                access_key=ACCESS, secret_key=SECRET, region=REGION, now=when, token=self.headers.get("x-amz-security-token"))
+                                access_key=ACCESS, secret_key=SECRET, region=s3.region, now=when, token=self.headers.get("x-amz-security-token"))
                 return expected["Authorization"] == auth
 
             def _split(self):

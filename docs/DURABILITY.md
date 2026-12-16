@@ -78,6 +78,7 @@ the database directly. A data folder written before the journal existed is refus
 | Rebuild after losing the container or the database | `restore` | Checks the journal, keeps the old database aside, and fills a fresh one by applying every event in order. Refused while the container runs (it holds `run.lock`) |
 | See the state at an earlier moment | `replay --to SEQ NEW_FILE.db` | Writes a separate database as of event SEQ, for reading. Never overwrites a file |
 | Put one job back as it was | `job-rewind COMPANY JOB SEQ` | Appends a `job.restored` event holding the job's status, flags and values at SEQ. A queued forward comes back too, so it is sent again |
+| Move between the data folder and a bucket | `storage-copy --to s3` (or `--to folder`) | Checks the journal, copies documents and bundles, then every event create-only, and checks the copy. Never changes the source. Refused while the container runs or if the target has a journal ([RECOVERY.md](RECOVERY.md#between-folder-storage-and-a-bucket)) |
 | Read a job again | `job-action COMPANY JOB reprocess` | Appends a `job.moved` event back to `extracting`; the runner reads the unchanged original again |
 
 Nothing is ever rewound by deleting events. Going back is always a new event, so the history shows it.

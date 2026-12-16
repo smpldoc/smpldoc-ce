@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `storage-copy --to s3|folder` moves the journal, documents and bundles from the data folder into a
+  bucket, or back, so an install can start on one machine and move to a bucket later, or leave a cloud.
+  It checks the journal before and after, writes the journal last and create-only, never changes the
+  source, and refuses a running container or a target that already has a journal (`docs/RECOVERY.md`).
+- `SMPLDOC_STORAGE_REGION=auto`, the region Cloudflare R2's own docs give, is accepted when
+  `SMPLDOC_STORAGE_ENDPOINT` is set. `us-east-1` still works for R2.
+
 - **`docs/IDENTITY.md`**: how the container proves who it is to the relay, buckets, mail servers and
   webhooks; the exact access policy for bucket storage and for mail in; a token for one R2 bucket, a
   MinIO user and an IAM user; secrets on Docker Compose, Kubernetes and ECS; and what is not built yet.

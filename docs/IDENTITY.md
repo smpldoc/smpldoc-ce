@@ -143,7 +143,7 @@ For storage, attach the storage policy above to the same role.
 ```bash
 SMPLDOC_STORAGE=s3
 SMPLDOC_STORAGE_BUCKET=your-bucket
-SMPLDOC_STORAGE_REGION=us-east-1        # R2 reads this as its "auto" region
+SMPLDOC_STORAGE_REGION=auto             # R2's region; us-east-1 also works
 SMPLDOC_STORAGE_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
 AWS_SHARED_CREDENTIALS_FILE=/run/secrets/s3_credentials
 ```
