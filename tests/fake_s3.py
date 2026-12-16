@@ -4,6 +4,7 @@ Every request must be signed; the signature is recomputed from the request as re
 import hashlib
 import re
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
@@ -14,10 +15,31 @@ from smpldoc.adapters.sigv4 import sign
 ACCESS, SECRET, REGION = "TESTACCESSKEY", "test-secret-key", "us-east-1"
 
 
+def write_key_files(folder):
+    """The fake's own test keys in two files, as an operator would mount them: (key id path, key path)."""
+    import os
+    paths = (os.path.join(folder, "key_id"), os.path.join(folder, "key"))
+    with open(paths[0], "w") as f:
+        f.write("TESTACCESSKEY\n")
+    with open(paths[1], "w") as f:
+        f.write("test-secret-key\n")
+    return paths
+
+
+def write_credentials_file(folder):
+    """The fake's test keys as an AWS shared credentials file (AWS_SHARED_CREDENTIALS_FILE)."""
+    import os
+    path = os.path.join(folder, "credentials")
+    with open(path, "w") as f:
+        f.write("[default]\naws_access_key_id = TESTACCESSKEY\naws_secret_access_key = test-secret-key\n")
+    return path
+
+
 class FakeS3:
     def __init__(self, bucket="mail", list_body=None, region=REGION):
         """region: the one requests must be signed for. "auto" stands in for Cloudflare R2."""
         self.bucket, self.objects, self.requests, self.list_body, self.region = bucket, {}, [], list_body, region
+        self.hang = 0
         self.lock = threading.Lock()
         s3 = self
 
@@ -53,6 +75,8 @@ class FakeS3:
                 return parts[0], (parts[1] if len(parts) > 1 else ""), u.query
 
             def do_GET(self):
+                if s3.hang:  # a bucket that never answers in time
+                    time.sleep(s3.hang)
                 if not self._verify():
                     return self._reply(403, b"<Error><Code>SignatureDoesNotMatch</Code></Error>")
                 bucket, key, query = self._split()
@@ -69,7 +93,8 @@ class FakeS3:
                         '<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
                         f"<Name>{bucket}</Name><KeyCount>{len(keys)}</KeyCount><IsTruncated>{'true' if more else 'false'}</IsTruncated>"
                         + (f"<NextContinuationToken>{escape(keys[-1])}</NextContinuationToken>" if more else "")
-                        + "".join(f"<Contents><Key>{escape(k)}</Key><Size>{len(s3.objects[k])}</Size></Contents>" for k in keys)
+                        + "".join(f"<Contents><Key>{escape(k)}</Key><Size>{len(s3.objects[k])}</Size>"
+                                  f"<ETag>&quot;{hashlib.md5(s3.objects[k], usedforsecurity=False).hexdigest()}&quot;</ETag></Contents>" for k in keys)
                         + "</ListBucketResult>")
                     return self._reply(200, body.encode(), [("Content-Type", "application/xml")])
                 if key not in s3.objects:

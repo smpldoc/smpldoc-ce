@@ -201,7 +201,10 @@ journal. It is never lowered.
 When to raise it: only when the release notes say a release needs a higher level for something you
 want, after the new version has run well for a while, and after a fresh backup. Until then, leave it.
 
-Today every version reads level 1, and every data folder is at level 1. Versions 0.1.1 and older do
+Level 2 adds plugins ([PLUGINS.md](PLUGINS.md)): `plugin-add` and `plugin-import` refuse until the data
+folder is at level 2. Raise it only if you want plugins, and after a backup: from then on, versions
+before plugins stop at start on that data folder (`SD-STORE-105`), and going back to one needs that
+backup. A data folder you never raise stays at level 1, as before. Versions 0.1.1 and older do
 not know about feature levels, so once a later release raises yours, do not roll back to them. They
 also do not know webhooks: going back to 0.1.1 needs the backup you took before upgrading if you
 added a webhook ([INTEGRATIONS.md](INTEGRATIONS.md)) since.

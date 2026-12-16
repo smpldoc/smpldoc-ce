@@ -36,6 +36,8 @@ WRITES = {
     "add_hook": "hook.added",
     "delete_hook": "hook.deleted",
     "set_feature_level": "system.feature_level_set",
+    "add_plugin": "plugin.added",
+    "delete_plugin": "plugin.deleted",
 }
 
 
@@ -239,3 +241,11 @@ class JournaledStore:
 
     def delete_target(self, company_id, name):
         return self._write("delete_target", company_id, {"company_id": company_id, "name": name})
+
+    # Plugins (docs/PLUGINS.md): new kinds of event, written only once the data folder is at feature level 2.
+    def add_plugin(self, company_id, name, kind, settings):
+        return self._write("add_plugin", company_id, {"company_id": company_id, "name": name, "kind": kind,
+                                                      "settings": dict(settings)})
+
+    def delete_plugin(self, company_id, name):
+        return self._write("delete_plugin", company_id, {"company_id": company_id, "name": name})
