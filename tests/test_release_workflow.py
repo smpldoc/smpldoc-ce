@@ -44,6 +44,18 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("scripts/check-release-version.sh", test)
         self.assertRegex(job(self.text, "publish"), r"needs: test")
 
+    def test_a_release_passes_the_same_gates_as_a_pull_request(self):
+        # On the tagged commit itself: the upgrade test, and the image built, scanned and run end to end.
+        test = job(self.text, "test")
+        self.assertIn("fetch-depth: 0", test)
+        self.assertIn("scripts/upgrade_test.py", test)
+        self.assertRegex(test, r"trivy@sha256:[0-9a-f]{64}")
+        self.assertIn("--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1", test)
+        self.assertIn("tests.test_local_reader", test)
+        self.assertIn("scripts/image_smoke.py", test)
+        # The test job holds no write permission; only publish does, after it.
+        self.assertNotRegex(test, r"permissions:|write")
+
     def test_the_image_is_signed_and_then_verified(self):
         publish = job(self.text, "publish")
         # The commands themselves, not the copies echoed into the release notes.

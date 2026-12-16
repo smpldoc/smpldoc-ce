@@ -68,7 +68,8 @@ status` and `/metrics` show them for a running container, so two images can be c
 | No `pull_request_target`, read-only default permissions, no download piped to a shell | `scripts/check_repo.py` (CI) |
 | No committed secret, personal address or private link | `scripts/check_repo.py` (CI), GitHub secret scanning |
 | Code scanning (CodeQL) and OpenSSF Scorecard | GitHub code scanning, `scorecard.yml` |
-| Image scanned for high and critical vulnerabilities on every pull request | `_auto:deploy` |
+| Image scanned for high and critical vulnerabilities on every pull request, and again on the tagged commit before publishing | `_auto:deploy`, `_manual:release` |
+| The built image is run end to end (mail in, rules, portal sign-in, restart, clean logs) | `scripts/image_smoke.py` in `_auto:deploy` and `_manual:release` |
 | Data from each of the last three releases upgrades, rolls back and reads the same | `scripts/upgrade_test.py` in `_auto:deploy` |
 | Dependency updates wait a week after publication, then arrive in small reviewed pull requests | `.github/dependabot.yml` |
 | Release safety steps cannot be removed unnoticed | `tests/test_release_workflow.py` |
