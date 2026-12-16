@@ -42,14 +42,23 @@ class _NoMetrics:
     def paced(self, seconds): pass
 
 
-def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, timer=time.monotonic, after_cycle=None):
+def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, timer=time.monotonic, after_cycle=None, pulse=None):
     """Run cycles until `wait(seconds)` says stop. A crash (BaseException) is never swallowed.
     `collect` (smpldoc.collect.Collector) carries "collect now" asks from the portal; `metrics`
     (smpldoc.metrics.Metrics) records each collection for the /metrics page; `after_cycle` runs after
-    each cycle that worked (the canary's watch, smpldoc/canary.py)."""
+    each cycle that worked (the canary's watch, smpldoc/canary.py); `pulse` (smpldoc/watchdog.py) is busy
+    during a cycle and rests while the loop waits, so only a cycle that stops moving counts as a hang."""
     metrics = metrics or _NoMetrics()
+    if pulse is not None:
+        inner = wait
+
+        def wait(seconds):
+            pulse.rest()
+            return inner(seconds)
     errors = 0
     while True:
+        if pulse is not None:
+            pulse.tick()
         now = collect.take() if collect else False
         started = timer()
         try:
@@ -541,19 +550,25 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     from smpldoc import canary
     switch, switched = canary.record_start(config.data_dir, __version__,
                                            has_jobs=any(store.list_jobs(c.id) for c in store.list_companies()))
-    watch = canary.Watch(lambda: canary.assess(config.data_dir, store), log,
+    canary_watch = canary.Watch(lambda: canary.assess(config.data_dir, store), log,
                          switched=datetime.fromisoformat(switch.since) if switch.previous else None)
     blob, bundles = _files(config, env)
+    # Self-healing (docs/RESILIENCE.md): strikes survive a restart; the pulse feeds the watchdog.
+    from smpldoc.adapters.fs_strikes import FileStrikes
+    from smpldoc.watchdog import Pulse, watch
+    pulse = Pulse()
     reader = None
     if config.reader == "local":
         from smpldoc.adapters.local_reader import LocalReader
         reader = LocalReader(os.path.join(config.data_dir, "scratch"), languages=config.reader_languages,
-                             max_pages=config.reader_max_pages)
+                             max_pages=config.reader_max_pages, progress=pulse.tick)
     runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
                     mail_out=mail_out, evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
-                    integration=WebhookOut(), hook_secret=config.hook_secret, log=log)
+                    integration=WebhookOut(), hook_secret=config.hook_secret, log=log,
+                    max_message_bytes=config.max_message_bytes, strikes=FileStrikes(config.data_dir), pulse=pulse.tick,
+                    stall_minutes=config.stall_minutes)
     accounts = portal = None
     collect = Collector(stop) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":
@@ -574,6 +589,11 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         if threading.current_thread() is threading.main_thread():
             for sig in (signal.SIGTERM, signal.SIGINT):
                 signal.signal(sig, lambda *_: stop.set())
+            if config.hang_seconds:  # only the real process: a test calling main() must never be ended
+                def hung():
+                    err.flush()
+                    os._exit(70)  # the platform starts it again; the journal resumes the work
+                threading.Thread(target=lambda: watch(pulse, config.hang_seconds, log, hung, stop.wait), daemon=True).start()
         # Which programs read PDFs and images: their versions, "missing" (files are then skipped), or "off".
         log({"lane": "lifecycle", "component": "lifecycle.container", "event": "started", "bind": config.bind, "port": config.port, "portal": config.portal,
              "reader": "off" if reader is None else reader.versions() or "missing", "feature_level": store.feature_level()})
@@ -584,7 +604,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
             log({"lane": "lifecycle", "component": "lifecycle.portal", "event": "portal.setup_needed",
                  "how": "run `setup` on this machine for a one-time code"})
         run_loop(runner, beat, config.poll_seconds, collect.wait if collect else stop.wait, log, collect=collect, metrics=metrics,
-                 after_cycle=watch.tick)
+                 after_cycle=canary_watch.tick, pulse=pulse)
         log({"lane": "lifecycle", "component": "lifecycle.container", "event": "stopped"})
         return 0
     finally:

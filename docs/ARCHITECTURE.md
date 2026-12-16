@@ -4,7 +4,8 @@
 local reader for PDFs and images, mail from a relay or from SES through S3, rules, forwarding, bundle
 writing and the journal exist, with tests. See [FEATURES.md](FEATURES.md) for what is built and
 planned, [ROADMAP.md](ROADMAP.md) for what comes next, [RELAY_PROTOCOL.md](RELAY_PROTOCOL.md) for the relay, and
-[DURABILITY.md](DURABILITY.md) for how every change is journaled and can be replayed.
+[DURABILITY.md](DURABILITY.md) for how every change is journaled and can be replayed, and
+[RESILIENCE.md](RESILIENCE.md) for what runs inside the container and how it recovers on its own.
 
 ## The shape
 

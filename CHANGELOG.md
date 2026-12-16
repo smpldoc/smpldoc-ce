@@ -6,7 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Self-healing.** The container now gets itself out of four kinds of trouble on its own
+  (`docs/RESILIENCE.md`, which also shows what runs inside the container):
+  - Mail over `SMPLDOC_MAX_MESSAGE_BYTES` is no longer fetched again every cycle until the relay drops
+    it. It is refused once, acknowledged, and shows as a failed job, `TooLarge` (`SD-MAIL-103`).
+  - One job, forward or webhook call that breaks on an unexpected error no longer stops the rest of the
+    cycle (`SD-RUN-102`). After three broken tries, counted across crashes and restarts in
+    `strikes.json`, it is set aside for a person (`SD-RUN-103`, `Quarantined`).
+  - A watchdog ends the process when the busy engine makes no progress for `SMPLDOC_HANG_SECONDS`
+    (default 30 minutes), so the restart policy starts it again and the journal resumes the work
+    (`SD-RUN-104`, exit code 70).
+  - Forwards and webhook calls queued with nothing done for `SMPLDOC_STALL_MINUTES` (default 60) are
+    reported (`SD-RUN-105`), and `/health` shows the new part `engine.flow` as degraded.
+
 ### Changed
+
+- The relay adapter raises `MessageTooLarge` for a message over the size limit, instead of a
+  relay error that made the runner try it again.
 
 - The example `compose.yaml`, the README and the self-hosting and release guides run the signed 0.1.3
   image by its digest. Docs that said "the release after 0.1.2" now name 0.1.3.

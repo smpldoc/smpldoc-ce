@@ -8,8 +8,10 @@ from urllib.parse import quote, urlparse
 
 from smpldoc import USER_AGENT
 from smpldoc.domain.models import Inbound, VERDICTS
+from smpldoc.domain.errors import MessageTooLarge
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+TOO_LARGE = "relay response is larger than the allowed size"
 
 
 class RelayError(Exception):
@@ -67,7 +69,7 @@ class RelayPull:
         except (urllib.error.URLError, OSError, TimeoutError) as e:
             raise RelayError(f"relay unreachable: {type(e).__name__}") from None
         if len(body) > (limit or 1_000_000):
-            raise RelayError("relay response is larger than the allowed size")
+            raise RelayError(TOO_LARGE)
         return body
 
     def poll(self, limit, collect_now=False):
@@ -88,7 +90,12 @@ class RelayPull:
             raise RelayError("the relay sent a malformed message list") from None
 
     def fetch(self, message):
-        return self._call("GET", f"/v1/messages/{quote(message.receipt, safe='')}/raw", self.max_bytes)
+        try:
+            return self._call("GET", f"/v1/messages/{quote(message.receipt, safe='')}/raw", self.max_bytes)
+        except RelayError as e:
+            if str(e) == TOO_LARGE:  # permanent: the runner refuses it once and shows it (docs/RESILIENCE.md)
+                raise MessageTooLarge(TOO_LARGE) from None
+            raise
 
     def ack(self, message):
         self._call("POST", f"/v1/messages/{quote(message.receipt, safe='')}/ack")

@@ -15,7 +15,9 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_S3_ENDPOINT` | AWS | An S3-compatible server instead of AWS. `https` only (plain `http` on loopback) |
 | `SMPLDOC_S3_AUTHSERV_ID` | `amazonses.com` | Only an `Authentication-Results` header naming this server is trusted |
 | `SMPLDOC_MAIL_DOMAIN` | `mail.invalid` | Domain used to turn a mailbox folder into an address |
-| `SMPLDOC_MAX_MESSAGE_BYTES` | `25000000` | Larger messages are refused (relay) or quarantined (S3) |
+| `SMPLDOC_MAX_MESSAGE_BYTES` | `25000000` | Larger messages are not fetched: they show as a failed job, `TooLarge` (relay), or are quarantined (S3). [RESILIENCE.md](RESILIENCE.md) |
+| `SMPLDOC_HANG_SECONDS` | `1800` | The watchdog ends the process when the busy engine makes no progress for this long, so the restart policy starts it again. `0`: off; otherwise 300 to 86400. [RESILIENCE.md](RESILIENCE.md) |
+| `SMPLDOC_STALL_MINUTES` | `60` | Forwards and webhook calls queued with nothing done for this long are reported (`SD-RUN-105`), 5 to 10080 |
 | `SMPLDOC_SMTP_HOST` | none | An SMTP server, to turn forwarding on. Needs `SMPLDOC_MAIL_FROM` |
 | `SMPLDOC_SMTP_PORT` | `587` | Its port (`465` for `ssl`) |
 | `SMPLDOC_SMTP_SECURITY` | `starttls` | `starttls` or `ssl`. `none` is allowed only for a server on this machine |

@@ -40,8 +40,9 @@ _LIMIT = ("import os,resource as r,sys\n"
 
 class LocalReader:
     def __init__(self, scratch_dir, *, languages="eng", max_pages=100, max_bytes=25_000_000, timeout=120.0,
-                 memory_bytes=512 << 20, which=shutil.which):
+                 memory_bytes=512 << 20, which=shutil.which, progress=None):
         self.scratch, self.languages, self.max_pages = scratch_dir, languages, max_pages
+        self.progress = progress or (lambda: None)  # the watchdog's pulse: a long PDF is progress, page by page
         self.max_bytes, self.timeout, self.memory = max_bytes, timeout, memory_bytes
         self.tools = {name: which(name) for name in ("pdftotext", "pdftoppm", "tesseract")}
         self._versions = None
@@ -103,6 +104,7 @@ class LocalReader:
             raise ReadError("too-many-pages")
         pages, ocr = [], False
         for n, (w, h, words) in enumerate(found, 1):
+            self.progress()
             own = _letters(words)
             if own >= MIN_TEXT_CHARS:
                 pages.append(Page(w, h, "pdf-text", tuple(words)))

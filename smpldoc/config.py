@@ -17,7 +17,8 @@ KNOWN = {"SMPLDOC_DATA_DIR", "SMPLDOC_RELAY_URL", "SMPLDOC_RELAY_TOKEN", "SMPLDO
          "SMPLDOC_SMTP_PASSWORD_FILE", "SMPLDOC_MAIL_FROM", "SMPLDOC_MAX_FORWARD_BYTES",
          "SMPLDOC_STORAGE", "SMPLDOC_STORAGE_BUCKET", "SMPLDOC_STORAGE_REGION", "SMPLDOC_STORAGE_PREFIX", "SMPLDOC_STORAGE_ENDPOINT",
          "SMPLDOC_READER", "SMPLDOC_READER_LANGUAGES", "SMPLDOC_READER_MAX_PAGES",
-         "SMPLDOC_PORTAL", "SMPLDOC_PUBLIC_URL", "SMPLDOC_METRICS", "SMPLDOC_LOG", "SMPLDOC_HOOK_SECRET", "SMPLDOC_HOOK_SECRET_FILE"}
+         "SMPLDOC_PORTAL", "SMPLDOC_PUBLIC_URL", "SMPLDOC_METRICS", "SMPLDOC_LOG", "SMPLDOC_HOOK_SECRET", "SMPLDOC_HOOK_SECRET_FILE",
+         "SMPLDOC_HANG_SECONDS", "SMPLDOC_STALL_MINUTES"}
 SMTP_HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
@@ -76,6 +77,10 @@ class Config:
     log_level: str = "info"
     # Signs every webhook call (docs/INTEGRATIONS.md). Unset: calls go out unsigned.
     hook_secret: Optional[bytes] = field(default=None, repr=False)
+    # Self-healing (docs/RESILIENCE.md): end the process when the busy engine makes no progress for this
+    # long (0: never), and report work queued but not moving for this many minutes.
+    hang_seconds: int = 1800
+    stall_minutes: int = 60
 
 
 def _number(env, name, default, low, high, kind):
@@ -216,10 +221,14 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
     reader = env.get("SMPLDOC_READER", "local")
     if reader not in ("local", "off"):
         raise ConfigError("SMPLDOC_READER must be local or off")
+    hang = _number(env, "SMPLDOC_HANG_SECONDS", 1800, 0, 86_400, int)
+    if 0 < hang < 300:
+        raise ConfigError("SMPLDOC_HANG_SECONDS must be 0 (no watchdog) or between 300 and 86400")
     hook_secret = _secret(env, "SMPLDOC_HOOK_SECRET")
     if hook_secret is not None and len(hook_secret) < 16:
         raise ConfigError("SMPLDOC_HOOK_SECRET must be at least 16 characters: make one with `openssl rand -hex 32`")
     return Config(
+        hang_seconds=hang, stall_minutes=_number(env, "SMPLDOC_STALL_MINUTES", 60, 5, 10_080, int),
         hook_secret=hook_secret.encode() if hook_secret else None,
         reader=reader, reader_languages=_checked(env, "SMPLDOC_READER_LANGUAGES", "eng", LANGUAGES, "language list like eng+deu"),
         reader_max_pages=_number(env, "SMPLDOC_READER_MAX_PAGES", 100, 1, 2000, int),
