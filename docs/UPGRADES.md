@@ -51,7 +51,8 @@ Run these from the folder that holds `compose.yaml`.
 
    If it fails, stop. Do not run the image, and [report it](../SECURITY.md#reporting-a-vulnerability).
 
-3. **Put the new image in `compose.yaml`** (the `image:` line, version and digest), then pull it:
+3. **Put the new image in `compose.yaml`** (the `image:` line, version and digest), then pull it. On
+   Kubernetes, put the digest in `deploy/kubernetes/kustomization.yaml` instead ([DEPLOY_KUBERNETES.md](DEPLOY_KUBERNETES.md)):
 
    ```bash
    docker compose pull

@@ -1,18 +1,20 @@
 name: "_auto:deploy"
 
-# Runs on pull requests and on pushes to main. Read-only, no secrets.
-# When the first container image exists, this workflow also gains the steps that
-# build it, scan it, and (on a version tag) sign and publish it. Until then it
-# only runs the repository checks.
+# Runs on pull requests and on pushes to main, and once a week to scan the released image again.
+# Read-only, no secrets, never publishes (only _manual:release does).
 on:
   pull_request:
   push:
     branches:
       - main
   workflow_dispatch:
+  # New vulnerabilities are found after a release. Every Monday, scan the image compose.yaml names again. A
+  # failed scheduled run is emailed by GitHub; the fix is a patch release (docs/RELEASES.md).
+  schedule:
+    - cron: "23 5 * * 1"
 
 concurrency:
-  group: deploy-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  group: deploy-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'schedule' && 'weekly' || 'main' }}
   cancel-in-progress: true
 
 permissions:
@@ -20,6 +22,7 @@ permissions:
 
 jobs:
   check:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -60,7 +63,71 @@ jobs:
           ADVISORY: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && '--advisory' || '' }}
         run: python scripts/check_features.py --base HEAD^1 $ADVISORY
 
+  # The Kubernetes example (deploy/kubernetes) as users apply it, on a throwaway cluster that enforces the
+  # `restricted` Pod Security Standard: it must start, stay locked down, and keep its data across a new pod.
+  kubernetes:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build -t smpldoc-ce:ci .
+      # kind and kubectl come with the runner image, like Docker itself; nothing is downloaded here.
+      - name: Start a throwaway cluster
+        run: |
+          kind version
+          kubectl version --client
+          kind create cluster --name smpldoc --wait 120s
+          kind load docker-image smpldoc-ce:ci --name smpldoc
+      - name: Apply the Kubernetes example and check it
+        run: |
+          show() { kubectl -n smpldoc get pods -o wide; kubectl -n smpldoc describe pods; kubectl -n smpldoc logs deploy/smpldoc --all-containers || true; }
+          kubectl apply -k tests/kubernetes
+          kubectl -n smpldoc rollout status deploy/smpldoc --timeout=180s || { show; exit 1; }
+          test "$(kubectl -n smpldoc exec deploy/smpldoc -c smpldoc -- id -u)" = "10001"
+          if kubectl -n smpldoc exec deploy/smpldoc -c smpldoc -- python -c "open('/app/x','w')" 2>/dev/null; then echo "root filesystem is writable"; exit 1; fi
+          # The portal's way in: port-forward gives a localhost address, which `local` mode answers.
+          kubectl -n smpldoc port-forward svc/smpldoc 18080:8080 > /dev/null & forward=$!
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:18080/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:18080/healthz | grep -q '"status": "ok"'
+          kill "$forward"
+          kubectl -n smpldoc exec deploy/smpldoc -c smpldoc -- python -m smpldoc add-company ci "CI Co"
+          # A new pod on the same volume: what was written must still be there.
+          kubectl -n smpldoc delete pod -l app.kubernetes.io/name=smpldoc --wait
+          kubectl -n smpldoc wait pod -l app.kubernetes.io/name=smpldoc --for=condition=Ready --timeout=180s || { show; exit 1; }
+          kubectl -n smpldoc exec deploy/smpldoc -c smpldoc -- python -m smpldoc jobs ci
+          kubectl -n smpldoc logs deploy/smpldoc -c smpldoc
+
+  # Weekly (and by hand): the image users are told to run, both platforms, against today's vulnerability data.
+  released-image:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan the released image again (high and critical, fixable only)
+        run: |
+          ref=$(grep -oP '^\s+image: \K\S+@sha256:[0-9a-f]{64}' compose.yaml)
+          echo "### Weekly scan of ${ref}" >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          for platform in linux/amd64 linux/arm64; do
+            if docker run --rm ghcr.io/aquasecurity/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c \
+                image --platform "$platform" --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$ref"; then
+              echo "- ${platform}: no fixable high or critical vulnerabilities" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- ${platform}: **fixable high or critical vulnerabilities, release a patch** (docs/RELEASES.md)" >> "$GITHUB_STEP_SUMMARY"
+              status=1
+            fi
+          done
+          exit "$status"
+
   container:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

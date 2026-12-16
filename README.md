@@ -45,6 +45,7 @@ Free and open source under Apache-2.0.
 | Read this | When you want to |
 | --- | --- |
 | [Run it yourself](docs/SELF_HOST.md) | Run it on one machine with Docker, mail through a relay |
+| [Run it on Kubernetes](docs/DEPLOY_KUBERNETES.md) | One locked-down pod on EKS, AKS, GKE or your own cluster |
 | [Deploy on AWS](docs/DEPLOY_AWS.md) | Run it in your own AWS account |
 | [Configuration](docs/CONFIG.md) | Look up a setting |
 | [Rules and forwarding](docs/ROUTING.md) | Decide where jobs go |

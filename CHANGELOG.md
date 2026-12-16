@@ -20,6 +20,13 @@ All notable changes to this project are documented here. The format follows
     (`SD-RUN-104`, exit code 70).
   - Forwards and webhook calls queued with nothing done for `SMPLDOC_STALL_MINUTES` (default 60) are
     reported (`SD-RUN-105`), and `/health` shows the new part `engine.flow` as degraded.
+- **Kubernetes example** (`deploy/kubernetes`, `docs/DEPLOY_KUBERNETES.md`): one locked-down pod for EKS,
+  AKS, GKE or your own cluster. It passes the `restricted` Pod Security Standard, has no Kubernetes API
+  token, publishes nothing outside the cluster, lets nothing connect in, and links to the relay once from
+  an init step. Every pull request applies it to a throwaway cluster and checks it.
+- **Weekly scan of the released image.** `_auto:deploy` now also runs every Monday, and scans the image
+  `compose.yaml` names, for both platforms, against new vulnerability data. A failed run means a patch
+  release.
 - **Every release tests the image people actually pull.** After publishing, `_manual:release` pulls the
   image back by digest with no sign-in, checks its signature and runs the end-to-end and PDF and image
   tests on `linux/amd64` and on `linux/arm64` (Apple Silicon Macs on Docker Desktop, AWS Graviton). Until

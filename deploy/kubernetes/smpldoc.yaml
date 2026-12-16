@@ -1,0 +1,183 @@
+# The resources behind deploy/kubernetes/kustomization.yaml. Apply with `kubectl apply -k`, not this file alone.
+# The same lockdown as compose.yaml, in Kubernetes terms, and it passes the `restricted` Pod Security Standard.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: smpldoc
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# The app never calls the Kubernetes API, so the pod gets no API token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: smpldoc
+automountServiceAccountToken: false
+---
+# Jobs, documents, the journal and the relay token. Back it up, or set SMPLDOC_STORAGE=s3 (docs/CONFIG.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: smpldoc-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smpldoc
+  labels:
+    app.kubernetes.io/name: smpldoc
+spec:
+  # One journal on one volume: never two pods at once, even during an upgrade (docs/UPGRADES.md).
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: smpldoc
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: smpldoc
+    spec:
+      serviceAccountName: smpldoc
+      automountServiceAccountToken: false
+      # Kubernetes has no `init: true`. A shared process namespace makes the pod's pause process PID 1, and it
+      # cleans up the PDF and image reader programs the app starts.
+      shareProcessNamespace: true
+      # An upgrade stops this pod: leave time to finish a long reading step.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Links to the relay once: it prints a code in this container's log and waits for you to type it on the
+        # relay's page. It does nothing once a token is saved or set, because linking again cuts off the old one.
+        - name: link
+          image: ghcr.io/smpldoc/smpldoc-ce
+          command:
+            - sh
+            - -c
+            - >-
+              test -s /data/relay_token || test -n "${SMPLDOC_RELAY_TOKEN}${SMPLDOC_RELAY_TOKEN_FILE}" ||
+              test "${SMPLDOC_MAIL_SOURCE}" = s3 || exec python -m smpldoc link --label kubernetes
+          envFrom:
+            - configMapRef:
+                name: smpldoc-settings
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: smpldoc
+          image: ghcr.io/smpldoc/smpldoc-ce
+          args: ["run"]
+          envFrom:
+            - configMapRef:
+                name: smpldoc-settings
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          # /healthz and /readyz say {"status":"ok"} and nothing else.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: smpldoc-data
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+---
+# Inside the cluster only. Reach the portal with kubectl port-forward. To serve it on a domain, see
+# docs/DEPLOY_KUBERNETES.md: an https Ingress, SMPLDOC_PORTAL=public and an ingress rule below.
+apiVersion: v1
+kind: Service
+metadata:
+  name: smpldoc
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: smpldoc
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Nothing may connect in (kubectl port-forward and the kubelet's health probes still work). Out: DNS, and
+# HTTPS for the relay, S3 or a webhook. Add 587 or 465 if you forward by SMTP. Needs a network plugin that
+# enforces NetworkPolicy; most managed clusters have one.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: smpldoc
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: smpldoc
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - ports:
+        - protocol: TCP
+          port: 443
