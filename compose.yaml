@@ -9,9 +9,9 @@
 # SMPLDOC_PORTAL=public with an https SMPLDOC_PUBLIC_URL behind your own proxy.
 services:
   smpldoc:
-    # The signed 0.1.2 release, by digest so it can never change under you. To build from source
+    # The signed 0.1.3 release, by digest so it can never change under you. To build from source
     # instead: docker build -t smpldoc-ce:local . and put image: smpldoc-ce:local here.
-    image: ghcr.io/smpldoc/smpldoc-ce:0.1.2@sha256:dbdfd000109910a1b7f95b6caec610bea5e5891de25fe9f9cf1bb2636d30711c
+    image: ghcr.io/smpldoc/smpldoc-ce:0.1.3@sha256:b57f410165e9e00681322e44ba6b272df751e591d902e739ca4ab04367074700
     user: "10001:10001"
     # A tiny init process runs first: it passes stop signals on and cleans up the PDF and image reader
     # programs the app starts.

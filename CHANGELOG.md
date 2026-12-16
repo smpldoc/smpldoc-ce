@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The example `compose.yaml`, the README and the self-hosting and release guides run the signed 0.1.3
+  image by its digest. Docs that said "the release after 0.1.2" now name 0.1.3.
+
 ## [0.1.3] - 2026-12-16
 
 ### Added
