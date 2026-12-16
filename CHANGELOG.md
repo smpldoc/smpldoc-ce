@@ -16,6 +16,9 @@ All notable changes to this project are documented here. The format follows
   (`SD-PLUG-101`, `SD-PLUG-102`), a setup this version refuses is never run (`SD-PLUG-103`), and
   `/health` shows the new part `engine.plugins`. Mail, jobs and other plugins carry on. Plugins are
   journal events at **feature level 2**: run `feature-level raise` (after a backup) to use them.
+- **Admin → Plugins** in the portal: list each mailbox's plugins with their state, test, add (a form
+  built from the kind's settings), delete, export to a file and import from one, with the same checks
+  as the commands. Below feature level 2 it says how to turn plugins on.
 - **`s3-watch`**, the first plugin kind: watch a folder of an S3-compatible bucket (AWS S3, Cloudflare
   R2, MinIO, Backblaze B2, Wasabi) and make a job of each new file whose name matches a pattern. Read
   only. Rules can tell its jobs apart by `from` (the plugin) and `subject` (the file's path).

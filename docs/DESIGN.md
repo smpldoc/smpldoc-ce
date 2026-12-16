@@ -82,7 +82,9 @@ All are CSS classes with an `sd-` prefix. Tests check that every page carries th
 nothing from anywhere else.
 
 - **Tables on phones:** below 720px a `sd-stack` table turns each row into a card, labelled from
-  each cell's `data-label`.
+  each cell's `data-label`. A cell with more than one thing in it wraps them in one `<span>`, so they stay
+  in the value column.
+- **Text areas:** `sd-textarea`, monospaced, for pasting a file such as a plugin export.
 - **One-time codes** are shown once, large, in `sd-code`, with who they are for and how long they last.
 - **Dark theme:** none; the portal is always light. Dark values, kept for a later opt-in switch: status
   pairs (soft fill / ink) neutral `#2a2d2a`/`#c9ccc4`, info `#1c2a3d`/`#a9c7ee`, accent `#18302a`/`#9fdcc6`,

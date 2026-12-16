@@ -1,7 +1,7 @@
 """The portal's pages (docs/decisions/0003-portal-access.md, look: docs/DESIGN.md).
 
 Plain server-rendered HTML, one stylesheet, no JavaScript, nothing loaded from anywhere else. One
-sign-in for everyone; members work with jobs, admins also manage people, forward targets and the relay.
+sign-in for everyone; members work with jobs, admins also manage people, forward targets, plugins and the relay.
 
 Safety rules, each with a test in tests/test_portal_web.py:
 - `local` mode answers only requests addressed to localhost; `public` mode only its own https host.
@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
+from smpldoc.domain.levels import FeatureLevelTooLow
+from smpldoc.domain.plugins import KINDS, PluginError, export, parse_import, validate_plugin
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
 from smpldoc.portal.accounts import ROLES, SESSION_SECONDS, AccountError
 
@@ -59,7 +61,8 @@ def e(value) -> str:
 
 
 class Portal:
-    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None, health=None):
+    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None, health=None,
+                 plugin_states=None, plugin_test=None):
         if mode not in ("local", "public"):
             raise ValueError("portal mode is local or public")
         self.accounts, self.open_store, self.mode = accounts, open_store, mode
@@ -67,6 +70,9 @@ class Portal:
         self.log = log or (lambda fields: None)
         self.collect = collect  # smpldoc.collect.Collector when mail comes from a relay, else None
         self.health = health  # smpldoc.health.Health: admins see which part is not working
+        # Plugins (docs/PLUGINS.md): the running container's states, and a live test that runs in its own process.
+        self.plugin_states = plugin_states or (lambda: {})
+        self.plugin_test = plugin_test
         if mode == "public":
             parts = urlsplit(public_url or "")
             if parts.scheme != "https" or not parts.hostname or parts.path not in ("", "/") or parts.query:
@@ -460,10 +466,13 @@ class Portal:
             return self._targets(req, session, form, delete=True)
         if path == "/admin/relay":
             return self._relay(session)
+        if path.startswith("/admin/plugins"):
+            return self._plugins(req, session, path, form)
         return self._page(404, "Not found", "<p>There is no page here.</p>", session)
 
     def _admin_tabs(self, current):
-        links = (("/admin", "People"), ("/admin/targets", "Forward targets"), ("/admin/relay", "Mail and relay"))
+        links = (("/admin", "People"), ("/admin/targets", "Forward targets"), ("/admin/plugins", "Plugins"),
+                 ("/admin/relay", "Mail and relay"))
         return '<nav class="sd-tabs" aria-label="Admin">' + "".join(
             f'<a href="{h}"{" aria-current=\"page\"" if h == current else ""}>{t}</a>' for h, t in links) + "</nav>"
 
@@ -587,6 +596,160 @@ class Portal:
                 f'<pre class="sd-code">docker compose run --rm smpldoc link</pre>'
                 f'<p class="sd-help">Linking again cuts off the old link. Restart the container afterwards.</p></section>')
         return self._page(200, "Mail and relay", body, session, section="admin")
+
+    # ---- plugins (docs/PLUGINS.md)
+    PLUGIN_BADGE = {"loaded": ("Loaded", "accent"), "broken": ("Broken", "danger"), "refused": ("Refused", "warn")}
+
+    def _plugins(self, req, session, path, form):
+        store = self.open_store(actor=f"portal:{session.user.id}")
+        try:
+            return self._plugins_in(req, session, path, form, store)
+        finally:
+            store.close()
+
+    def _plugins_in(self, req, session, path, form, store):
+        not_found = self._page(404, "Not found", "<p>There is no such plugin or mailbox.</p>", session, section="admin")
+        if path == "/admin/plugins/export" and req.method in ("GET", "HEAD"):
+            company = store.find_company_by_slug(parse_qs(req.query).get("company", [""])[0])
+            if company is None:
+                return not_found
+            body = (export(store.list_plugins(company.id)) + "\n").encode()
+            return Response(200, body, [("Content-Type", "application/json"),
+                                        ("Content-Disposition", f'attachment; filename="smpldoc-plugins-{company.slug}.json"')])
+        if req.method != "POST":
+            if path != "/admin/plugins":
+                return not_found
+            return self._plugins_page(session, store)
+        company = store.find_company_by_slug(form.get("company", ""))
+        if company is None:
+            return self._plugins_page(session, store, error="Choose a mailbox.")
+        who = {"by": session.user.id, "company": company.id}
+        if path in ("/admin/plugins/delete", "/admin/plugins/test"):
+            plugin = store.get_plugin(company.id, form.get("name", ""))
+            if plugin is None:
+                return not_found
+            if path.endswith("/delete"):
+                store.delete_plugin(company.id, plugin.name)
+                self.log({"lane": "ui", "component": "ui.portal", **who, "event": "portal.plugin_deleted", "plugin": plugin.name})
+                return self._redirect("/admin/plugins")
+            if self.plugin_test is None:
+                return self._plugins_page(session, store, notice=self._notice("Tests run only in the running container."))
+            ok, why = self.plugin_test(plugin)
+            text = f"{plugin.name}: " + (f"Works: {why}" if ok else f"Not working: {why}")
+            return self._plugins_page(session, store, notice=self._notice(text, "accent" if ok else "danger"))
+        try:
+            if path == "/admin/plugins":
+                kind, name = form.get("kind", ""), form.get("name", "").strip()
+                settings = {k[2:]: v.strip() for k, v in form.items() if k.startswith("s-") and v.strip()}
+                try:
+                    store.add_plugin(company.id, name, kind, settings)
+                except (PluginError, ValueError) as err:
+                    return self._plugins_page(session, store, error=str(err), values=form)
+                self.log({"lane": "ui", "component": "ui.portal", **who, "event": "portal.plugin_added", "plugin": name, "kind": kind})
+                return self._redirect("/admin/plugins")
+            if path == "/admin/plugins/import":
+                try:
+                    plugins = parse_import(form.get("file", ""))
+                except PluginError as err:
+                    return self._plugins_page(session, store, error=f"Nothing added: {err}")
+                taken = [n for n, _k, _s in plugins if store.get_plugin(company.id, n)]
+                if taken:
+                    return self._plugins_page(session, store, error=f"Nothing added: a plugin named {taken[0]!r} already exists.")
+                for n, k, settings in plugins:
+                    store.add_plugin(company.id, n, k, settings)
+                self.log({"lane": "ui", "component": "ui.portal", **who, "event": "portal.plugins_imported", "count": len(plugins)})
+                return self._redirect("/admin/plugins")
+        except FeatureLevelTooLow:
+            return self._plugins_page(session, store, error="Plugins are not turned on yet. See below.")
+        return not_found
+
+    def _plugin_state(self, plugin, states):
+        try:
+            validate_plugin(plugin.name, plugin.kind, plugin.settings)
+        except PluginError as err:
+            return self._badge_word("Refused", "warn") + f' <span class="sd-help">{e(err)}</span>'
+        st = states.get(f"{plugin.company_id}/{plugin.name}")
+        if not st or st.get("state") not in self.PLUGIN_BADGE:
+            return self._badge_word("Not run yet", "neutral")
+        word, kind = self.PLUGIN_BADGE[st["state"]]
+        code = f" ({e(st['code'])})" if st.get("code") else ""
+        return self._badge_word(word, kind) + f' <span class="sd-help">since {e(st.get("since") or "")}{code}</span>'
+
+    @staticmethod
+    def _plugin_where(p):
+        s = p.settings
+        if p.kind == "s3-watch" and isinstance(s.get("bucket"), str):
+            return f'<code>s3://{e(s["bucket"])}/{e(s.get("folder", ""))}</code>' + (
+                f' <span class="sd-help">files matching <code>{e(s["match"])}</code></span>' if s.get("match") else "")
+        return ""
+
+    def _plugin_form(self, session, kind, options, values):
+        k = KINDS[kind]
+        required = set(k.schema.get("required", ()))
+        fields = []
+        for name, prop in k.schema["properties"].items():
+            value = values.get(f"s-{name}", "") if values.get("kind") == kind else ""
+            label = name.replace("-", " ").capitalize() + ("" if name in required else " (optional)")
+            hint = prop.get("description", "").rstrip(".") + "." + (f" Default: {k.defaults[name]}." if k.defaults.get(name) else "")
+            if "enum" in prop:
+                chosen = value or k.defaults.get(name, prop["enum"][0])
+                opts = "".join(f'<option value="{e(v)}"{" selected" if v == chosen else ""}>{e(v)}</option>' for v in prop["enum"])
+                fields.append(f'<label class="sd-field"><span class="sd-label">{e(label)}</span><select class="sd-input" '
+                              f'name="s-{e(name)}" aria-describedby="s-{e(name)}-help">{opts}</select>'
+                              f'<span class="sd-help" id="s-{e(name)}-help">{e(hint)}</span></label>')
+            else:
+                req = " required" if name in required else ""
+                fields.append(f'<label class="sd-field"><span class="sd-label">{e(label)}</span><input class="sd-input" type="text" '
+                              f'name="s-{e(name)}" value="{e(value)}"{req} aria-describedby="s-{e(name)}-help">'
+                              f'<span class="sd-help" id="s-{e(name)}-help">{e(hint)}</span></label>')
+        name_value = values.get("name", "") if values.get("kind") == kind else ""
+        return (f'<section class="sd-panel"><h2>Add: {e(kind)}</h2><p class="sd-help">{e(k.label)}. Keys are never typed '
+                f'here: name a file that holds them.</p><form method="post" action="/admin/plugins" class="sd-row">'
+                f'{self._csrf(session.csrf)}<input type="hidden" name="kind" value="{e(kind)}">'
+                f'<label class="sd-field"><span class="sd-label">Mailbox</span><select class="sd-input" name="company">{options}</select></label>'
+                f'<label class="sd-field"><span class="sd-label">Name</span><input class="sd-input" type="text" name="name" '
+                f'value="{e(name_value)}" required aria-describedby="plugin-name-help"><span class="sd-help" id="plugin-name-help">'
+                f'Like scans or supplier-drop. Rules see it as the sender.</span></label>'
+                f'{"".join(fields)}<button class="sd-button" type="submit">Add</button></form></section>')
+
+    def _plugins_page(self, session, store, error="", notice="", values=None):
+        companies, states = store.list_companies(), self.plugin_states() or {}
+        on = store.feature_level() >= 2
+        sections = []
+        for c in companies:
+            rows = "".join(
+                f'<tr><td data-label="Name">{e(p.name)}</td><td data-label="Kind">{e(p.kind)}</td>'
+                f'<td data-label="Where"><span>{self._plugin_where(p)}</span></td><td data-label="State"><span>{self._plugin_state(p, states)}</span></td>'
+                f'<td><div class="sd-actions">'
+                + "".join(f'<form method="post" action="/admin/plugins/{act}">{self._csrf(session.csrf)}'
+                          f'<input type="hidden" name="company" value="{e(c.slug)}"><input type="hidden" name="name" value="{e(p.name)}">'
+                          f'<button class="sd-button sd-button--quiet" type="submit">{label}</button></form>'
+                          for act, label in (("test", "Test"), ("delete", "Delete")))
+                + '</div></td></tr>' for p in store.list_plugins(c.id)) or '<tr><td colspan="5" class="sd-help">No plugins yet.</td></tr>'
+            export_link = f' <a class="sd-help" href="/admin/plugins/export?company={quote(c.slug)}">Export as a file</a>' if on else ""
+            sections.append(f'<section class="sd-panel sd-flush"><h2 class="sd-pad">Mailbox {e(c.slug)}{export_link}</h2>'
+                            f'<table class="sd-table sd-stack"><thead><tr><th>Name</th><th>Kind</th><th>Where</th><th>State</th>'
+                            f'<th><span class="sd-visually-hidden">Actions</span></th></tr></thead><tbody>{rows}</tbody></table></section>')
+        intro = ('<p class="sd-help">A plugin is a setup of something the container already knows how to do. Each one runs on '
+                 'its own: if it breaks, it is paused and shown here, and everything else carries on.</p>')
+        if not companies:
+            add = '<div class="sd-empty"><p>No mailbox yet.</p><p class="sd-help">Link the container to a relay first.</p></div>'
+        elif not on:
+            add = ('<section class="sd-panel"><h2>Turn plugins on</h2><p>Plugins need the data folder at feature level 2. '
+                   'This is done on the machine, after a backup, because versions before plugins no longer start on it '
+                   'afterwards:</p><pre class="sd-code">docker compose run --rm smpldoc feature-level raise</pre></section>')
+        else:
+            options = "".join(f'<option value="{e(c.slug)}"{" selected" if (values or {}).get("company") == c.slug else ""}>'
+                              f'{e(c.slug)}</option>' for c in companies)
+            add = "".join(self._plugin_form(session, kind, options, values or {}) for kind in KINDS) + (
+                f'<section class="sd-panel"><h2>Import from a file</h2><p class="sd-help">Paste a file that Export made '
+                f'(up to 16 KB). Every plugin in it is checked first; one mistake adds none.</p>'
+                f'<form method="post" action="/admin/plugins/import">{self._csrf(session.csrf)}'
+                f'<label class="sd-field"><span class="sd-label">Mailbox</span><select class="sd-input" name="company">{options}</select></label>'
+                f'<label class="sd-field"><span class="sd-label">File</span><textarea class="sd-input sd-textarea" name="file" rows="8" '
+                f'required></textarea></label><button class="sd-button" type="submit">Import</button></form></section>')
+        body = self._admin_tabs("/admin/plugins") + self._notice(error) + notice + intro + "".join(sections) + add
+        return self._page(400 if error else 200, "Plugins", body, session, section="admin")
 
     @staticmethod
     def _badge_word(word, kind):
