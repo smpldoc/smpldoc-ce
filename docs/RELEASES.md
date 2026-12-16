@@ -72,6 +72,8 @@ status` and `/metrics` show them for a running container, so two images can be c
 | The built image is run end to end (mail in, rules, portal sign-in, restart, clean logs) | `scripts/image_smoke.py` in `_auto:deploy` and `_manual:release` |
 | The published image is pulled back by digest with no sign-in, its signature checked, and run end to end on both `linux/amd64` and `linux/arm64` (Apple Silicon, Graviton). The release stays a draft until both pass | `check-published` in `_manual:release` |
 | Data from each of the last three releases upgrades, rolls back and reads the same | `scripts/upgrade_test.py` in `_auto:deploy` |
+| The released image is scanned again every week, on both platforms, against new vulnerability data. A failed run is emailed by GitHub, and the fix is a patch release | `released-image` in `_auto:deploy` |
+| The Kubernetes example is applied to a throwaway cluster that enforces the `restricted` Pod Security Standard | `kubernetes` in `_auto:deploy` |
 | Dependency updates wait a week after publication, then arrive in small reviewed pull requests | `.github/dependabot.yml` |
 | Release safety steps cannot be removed unnoticed | `tests/test_release_workflow.py` |
 

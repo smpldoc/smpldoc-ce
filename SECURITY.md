@@ -47,6 +47,8 @@ what can and cannot publish a release, are in [docs/RELEASES.md](docs/RELEASES.m
 - Only the release workflow publishes, only from a version tag on a commit already on `main`, with
   no build cache and no stored secret. Version tags cannot be moved or deleted.
 - Pull requests run a vulnerability scan on the image, and a release scans the tagged commit again.
+- The image `compose.yaml` names is scanned again every week, because new vulnerabilities are found after a
+  release. A fixable high or critical one means a patch release.
 - A release is announced only after the published image itself, pulled by digest, passes the end-to-end
   test on both `linux/amd64` and `linux/arm64`.
 - OpenSSF Scorecard runs weekly and its result is public.
@@ -86,6 +88,8 @@ Assume someone will publish the port by accident. The design limits what that co
 - **The container is locked down:** non-root user, read-only root filesystem, all Linux
   capabilities dropped, no new privileges, memory and process limits, a private data directory
   (mode 700), log files capped at 30 MB, and the example compose file publishes the port on `127.0.0.1` only.
+  The Kubernetes example does the same under the `restricted` Pod Security Standard, with no API token,
+  a `ClusterIP` service only and a NetworkPolicy that lets nothing in ([DEPLOY_KUBERNETES.md](docs/DEPLOY_KUBERNETES.md)).
 
 ## If you read mail from S3 (Amazon SES)
 

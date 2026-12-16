@@ -277,6 +277,13 @@
         "compose.yaml"
       ]
     },
+    "deploy-kubernetes": {
+      "version": "0.1.0",
+      "status": "built",
+      "paths": [
+        "deploy/kubernetes/*"
+      ]
+    },
     "deploy-aws": {
       "version": "0.3.0",
       "status": "building",

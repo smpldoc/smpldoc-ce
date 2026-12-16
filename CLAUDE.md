@@ -4,7 +4,7 @@ The public Community Edition of smpldoc: a self-hosted service that reads emaile
 extracts field values and routes each job. It runs in the operator's own cloud account.
 **Status: first code (2026-11-30): runner, journal, SQLite view, file or bucket storage, plain-text
 extractor, PDF and image reader (Poppler and Tesseract, issue #9), relay link and SES/S3 mail, rules,
-forwarding, bundle writing. Python 3.12, standard library only, plus those two programs in the image. Features: `docs/FEATURES.md`.**
+forwarding, bundle writing, a Kubernetes example. Python 3.12, standard library only, plus those two programs in the image. Features: `docs/FEATURES.md`.**
 
 Product facts and wording arrive in `reference/` through an automated "Update reference data" pull
 request. Never edit `reference/` by hand.
@@ -20,7 +20,8 @@ request. Never edit `reference/` by hand.
 - Never commit secrets, keys or personal data. Never add `pull_request_target`.
 - Tests first. Write the failing test, then the code. `domain/` imports nothing from a cloud
   library or an adapter.
-- Workflows are few. `_auto:deploy` runs on pull requests and pushes to `main`, and never publishes.
+- Workflows are few. `_auto:deploy` runs on pull requests, pushes to `main` and a weekly scan of the released
+  image, and never publishes.
   `_manual:release` is the only workflow that publishes, from a version tag on `main`
   (`docs/RELEASES.md`). `_manual:ops` is for one-off actions with a dropdown. `scorecard` is the
   one exception to the naming, because OpenSSF requires it to be its own workflow.
