@@ -8,7 +8,7 @@ import unittest
 
 from smpldoc.main import main
 from smpldoc.plugin_host import _write_json
-from tests.fake_s3 import ACCESS, REGION, SECRET, FakeS3
+from tests.fake_s3 import REGION, FakeS3, write_key_files
 
 
 class PluginCommandsTest(unittest.TestCase):
@@ -92,10 +92,7 @@ class PluginCommandsTest(unittest.TestCase):
         s3.put("in/a.pdf", b"%PDF")
         s3.put("in/b.pdf", b"%PDF")
         self.raised()
-        kid, secret = (os.path.join(self.data, n) for n in ("id", "secret"))
-        for path, text in ((kid, ACCESS), (secret, SECRET)):
-            with open(path, "w") as f:
-                f.write(text)
+        kid, secret = write_key_files(self.data)
         self.cli("plugin-add", "acme", "scans", "s3-watch", "bucket=scans", f"region={REGION}", f"endpoint={s3.url}",
                  "folder=in/", "credentials=files", f"key-id-file={kid}", f"secret-file={secret}")
         code, out, err = self.cli("plugin-test", "acme", "scans")

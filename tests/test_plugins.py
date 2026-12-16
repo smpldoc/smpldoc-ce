@@ -15,7 +15,7 @@ from smpldoc.domain.levels import FeatureLevelTooLow
 from smpldoc.domain.models import Inbound
 from smpldoc.plugin_host import PluginHost, PluginMailIn, SeenFiles, run_child
 from tests.contracts import journaled
-from tests.fake_s3 import ACCESS, REGION, SECRET, FakeS3
+from tests.fake_s3 import ACCESS, REGION, SECRET, FakeS3, write_key_files
 
 GOOD = {"bucket": "scans", "region": "us-east-1"}
 
@@ -140,22 +140,6 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(view.list_plugins(self.a.id), self.store.list_plugins(self.a.id))
 
 
-class StaticCreds:
-    def get(self):
-        from smpldoc.adapters.aws_creds import Credentials
-        return Credentials(ACCESS, SECRET, None)
-
-
-def key_files(folder):
-    paths = []
-    for name, text in (("id", ACCESS), ("secret", SECRET)):
-        path = os.path.join(folder, name)
-        with open(path, "w") as f:
-            f.write(text + "\n")
-        paths.append(path)
-    return paths
-
-
 class ChildTest(unittest.TestCase):
     """The real child process against a local fake S3."""
 
@@ -163,7 +147,7 @@ class ChildTest(unittest.TestCase):
         self.s3 = FakeS3(bucket="scans")
         self.addCleanup(self.s3.close)
         self.tmp = tempfile.mkdtemp()
-        kid, secret = key_files(self.tmp)
+        kid, secret = write_key_files(self.tmp)
         self.settings = pl.validate_plugin("scans", "s3-watch", {
             "bucket": "scans", "region": REGION, "endpoint": self.s3.url, "folder": "in/", "match": r"\.pdf$",
             "credentials": "files", "key-id-file": kid, "secret-file": secret})
@@ -229,7 +213,7 @@ class KindInProcessTest(unittest.TestCase):
         self.s3 = FakeS3(bucket="scans")
         self.addCleanup(self.s3.close)
         self.tmp = tempfile.mkdtemp()
-        kid, secret = key_files(self.tmp)
+        kid, secret = write_key_files(self.tmp)
         self.settings = pl.validate_plugin("scans", "s3-watch", {
             "bucket": "scans", "region": REGION, "endpoint": self.s3.url, "folder": "in/", "credentials": "files",
             "key-id-file": kid, "secret-file": secret})
@@ -464,7 +448,7 @@ class EndToEndTest(unittest.TestCase):
         s3 = FakeS3(bucket="scans")
         self.addCleanup(s3.close)
         tmp = tempfile.mkdtemp()
-        kid, secret = key_files(tmp)
+        kid, secret = write_key_files(tmp)
         store = level_two(journaled())
         self.addCleanup(store.close)
         acme = store.add_company("acme", "Acme")

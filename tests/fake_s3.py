@@ -15,6 +15,17 @@ from smpldoc.adapters.sigv4 import sign
 ACCESS, SECRET, REGION = "TESTACCESSKEY", "test-secret-key", "us-east-1"
 
 
+def write_key_files(folder):
+    """The fake's own test keys in two files, as an operator would mount them: (key id path, key path)."""
+    import os
+    paths = (os.path.join(folder, "key_id"), os.path.join(folder, "key"))
+    with open(paths[0], "w") as f:
+        f.write("TESTACCESSKEY\n")
+    with open(paths[1], "w") as f:
+        f.write("test-secret-key\n")
+    return paths
+
+
 class FakeS3:
     def __init__(self, bucket="mail", list_body=None):
         self.bucket, self.objects, self.requests, self.list_body = bucket, {}, [], list_body
