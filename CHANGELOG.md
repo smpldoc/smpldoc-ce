@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`docs/IDENTITY.md`**: how the container proves who it is to the relay, buckets, mail servers and
+  webhooks; the exact access policy for bucket storage and for mail in; a token for one R2 bucket, a
+  MinIO user and an IAM user; secrets on Docker Compose, Kubernetes and ECS; and what is not built yet.
+  A test keeps its policies equal to what the code and the AWS template use.
+
 - **S3 keys from a file.** `AWS_SHARED_CREDENTIALS_FILE` names a key file in the AWS credentials format
   (profile `AWS_PROFILE`, default `default`), so a Cloudflare R2 or MinIO key, or an AWS key used from
   outside AWS, can be a Docker or Kubernetes secret instead of an environment variable. Only static keys

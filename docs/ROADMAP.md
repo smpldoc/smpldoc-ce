@@ -96,6 +96,8 @@ upgrade is a short, checked restart of the signed image. One pull request each, 
 
 - OIDC sign-in for the portal, and linking the relay from the browser.
 - More mail sources (IMAP) and deploy guides (Cloudflare, Azure).
+- Identity without keys on more clouds: Azure Blob with a managed identity, then Google Cloud Storage if
+  asked for, and OIDC workload identity on Kubernetes ([IDENTITY.md](IDENTITY.md#not-built-yet)).
 - Optional external services through the same ports, for example a durable workflow engine or an
   indexed document database instead of a slow-moving bucket. The free edition always works on its
   own without them.
