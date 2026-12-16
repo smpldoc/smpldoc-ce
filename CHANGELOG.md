@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`deploy/aws/storage.yaml`**: a CloudFormation template for `SMPLDOC_STORAGE=s3`. It makes a private,
+  encrypted, versioned bucket kept when the stack is deleted, a policy that can list, read and write under
+  one folder and never delete, an EC2 instance profile and an ECS task role that use it, and an output
+  with the four settings. No access key is made. `docs/DEPLOY_AWS.md` shows how to use it.
+
 - **Plugins** (`docs/PLUGINS.md`). A management layer for typed setups of kinds that ship in the image:
   `plugin-kinds`, `plugin-add`, `plugins`, `plugin-test`, `plugin-delete`, `plugin-import` and
   `plugin-export`. Every setup is checked against its kind's settings before it is saved or run, and a

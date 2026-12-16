@@ -176,8 +176,24 @@ your mail); empty and delete it yourself when you are sure. Also remove the MX a
 ## Keeping the container replaceable (optional)
 
 By default the journal, documents and bundles sit on the machine's disk. To make the container only a
-worker, keep them in a bucket instead: set `SMPLDOC_STORAGE=s3`, `SMPLDOC_STORAGE_BUCKET`,
-`SMPLDOC_STORAGE_REGION` and optionally `SMPLDOC_STORAGE_PREFIX` (default `smpldoc/`). The role needs
-`s3:ListBucket` on the bucket and `s3:GetObject` and `s3:PutObject` on the prefix; this stack does not
-grant them yet. Turn on bucket versioning. If the machine is lost, start a new one with the same
-settings and run `python -m smpldoc restore` before starting the container ([DURABILITY.md](DURABILITY.md)).
+worker, keep them in a bucket instead. A second template, `deploy/aws/storage.yaml`, makes the bucket
+(private, encrypted, versioned, kept if you delete the stack) and a policy that can list, read and write
+under one folder and never delete:
+
+```bash
+aws cloudformation deploy \
+  --region eu-west-1 \
+  --stack-name smpldoc-storage \
+  --template-file deploy/aws/storage.yaml \
+  --capabilities CAPABILITY_IAM \
+  --parameter-overrides StoragePrefix=smpldoc/
+```
+
+Its `SmpldocSettings` output holds the four settings to add (`SMPLDOC_STORAGE=s3`, the bucket, the region
+and the prefix). For the role, either attach its `PolicyArn` output to the role from the mail stack, so
+one instance profile does both, or use this stack's own `InstanceProfileName` or `TaskRoleArn` when you
+store documents but take mail from the relay. Older versions of an object are deleted after 90 days
+(`NoncurrentVersionDays`); current objects never expire. If the machine is lost, start a new one with the
+same settings and run `python -m smpldoc restore` before starting the container
+([DURABILITY.md](DURABILITY.md)). It passes `cfn-lint` (run by hand) and the security checks in
+`tests/test_storage_template.py`, but has not been deployed into a real account yet.

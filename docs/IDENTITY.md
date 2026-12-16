@@ -128,7 +128,9 @@ aws ec2 modify-instance-metadata-options --instance-id i-0123456789abcdef0 \
   --http-tokens required --http-put-response-hop-limit 2
 ```
 
-For storage, attach the storage policy above to the same role.
+For storage, `deploy/aws/storage.yaml` makes a private, versioned bucket with exactly the storage policy
+above, and its own instance profile and task role. Or attach its `PolicyArn` output to the role you
+already have. Steps: [DEPLOY_AWS.md](DEPLOY_AWS.md#keeping-the-container-replaceable-optional).
 
 ### Cloudflare R2: a token for one bucket
 
