@@ -26,6 +26,15 @@ def write_key_files(folder):
     return paths
 
 
+def write_credentials_file(folder):
+    """The fake's test keys as an AWS shared credentials file (AWS_SHARED_CREDENTIALS_FILE)."""
+    import os
+    path = os.path.join(folder, "credentials")
+    with open(path, "w") as f:
+        f.write("[default]\naws_access_key_id = TESTACCESSKEY\naws_secret_access_key = test-secret-key\n")
+    return path
+
+
 class FakeS3:
     def __init__(self, bucket="mail", list_body=None):
         self.bucket, self.objects, self.requests, self.list_body = bucket, {}, [], list_body

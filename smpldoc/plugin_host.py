@@ -33,8 +33,8 @@ CODE = ("import resource, sys; m, c = int(sys.argv[2]), int(sys.argv[3]); "
         "sys.path.insert(0, sys.argv[1]); from smpldoc.plugin_kinds import serve; serve()")
 # What a child process may see of the container's environment: credentials for the platform role, the proxy and
 # the trust store the operator set. Nothing else, so a plugin never sees another setting or secret.
-CHILD_ENV = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
-             "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR")
+CHILD_ENV = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_SHARED_CREDENTIALS_FILE", "AWS_PROFILE",
+             "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR")
 CALL_SECONDS = 60
 MEMORY_BYTES = 1 << 30
 FAILS_TO_BREAK = 3

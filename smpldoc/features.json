@@ -88,7 +88,7 @@
       ]
     },
     "aws-credentials": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/adapters/aws_creds.py"
@@ -271,14 +271,21 @@
       ]
     },
     "deploy-self-host": {
-      "version": "1.1.2",
+      "version": "1.2.0",
       "status": "built",
       "paths": [
         "compose.yaml"
       ]
     },
+    "deploy-kubernetes": {
+      "version": "0.1.0",
+      "status": "built",
+      "paths": [
+        "deploy/kubernetes/*"
+      ]
+    },
     "deploy-aws": {
-      "version": "0.2.0",
+      "version": "0.3.0",
       "status": "building",
       "paths": [
         "deploy/aws/*"

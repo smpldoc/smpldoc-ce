@@ -154,6 +154,8 @@ jobs:
       contents: write
       packages: write
       id-token: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -272,4 +274,61 @@ jobs:
             echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
             echo '```'
           } >> notes.md
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md --verify-tag release/*
+          # A draft until check-published passes: nobody sees it, and its files can still be replaced.
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md --verify-tag --draft release/*
+
+  # The image publish pushed is a fresh build, not the one the test job ran, and arm64 (Apple Silicon Macs on
+  # Docker Desktop, AWS Graviton) is never run before this point. So pull the published digest back the way a
+  # user would, with no sign-in, check its signature, and run the same end-to-end tests on each platform.
+  check-published:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Pull the published image by digest and check its signature, as a user would
+        run: |
+          docker pull "${IMAGE}@${DIGEST}"
+          cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "platform: $(docker image inspect "${IMAGE}@${DIGEST}" --format '{{.Os}}/{{.Architecture}}')"
+
+      - name: Read PDFs and images inside the published image, with the hardening flags
+        run: |
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m \
+            --tmpfs /tmp:size=64m,noexec,nosuid -e SMPLDOC_TEST_READER=required -v "$PWD/tests:/app/tests:ro" \
+            --entrypoint python "${IMAGE}@${DIGEST}" -B -m unittest -v tests.test_local_reader
+
+      - name: End-to-end regression test of the published image (engine, portal, lifecycle)
+        run: python3 -B scripts/image_smoke.py "${IMAGE}@${DIGEST}"
+
+  # Only now does the release show. If check-published fails, the draft and the signed digest stay unannounced:
+  # delete the draft, fix on main and release the next patch.
+  announce:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check-published
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Publish the draft release
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

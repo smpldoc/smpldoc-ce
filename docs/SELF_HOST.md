@@ -11,6 +11,8 @@ the portal and the commands below are built and tested.
 
 - A machine with Docker and Docker Compose: a small cloud server, a home server, or your laptop.
   1 CPU and 1 GB of memory is enough. It needs outbound HTTPS only. No port is opened to the internet.
+  Docker Desktop on Windows or a Mac works too; Apple Silicon Macs get the `arm64` image, which every
+  release tests before it is announced.
 - A relay to pull mail from. Either:
   - the hosted relay at [smpldoc.com/start](https://smpldoc.com/start/): sign in, and it gives you an
     email address. It has a free plan, and its limits are shown on that page. Its address for step 1
@@ -115,7 +117,7 @@ SMTP and forward targets ([ROUTING.md](ROUTING.md)).
   `check-config` and `journal-verify` with it, then `docker compose up -d`. It also says how to roll back.
 - **Backups:** everything is in the `smpldoc-data` volume. Back it up, or keep the journal and
   documents in a bucket instead (`SMPLDOC_STORAGE=s3` in [CONFIG.md](CONFIG.md)) so the machine holds
-  nothing you need.
+  nothing you need. How to back up, recover and move to another machine or cloud: [RECOVERY.md](RECOVERY.md).
 - **If it was down:** the relay keeps mail it has not handed out for a few days, and the container
   picks it up when it starts again. A job that was half done when the container stopped carries on
   ([DURABILITY.md](DURABILITY.md)).

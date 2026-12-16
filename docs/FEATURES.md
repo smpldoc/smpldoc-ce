@@ -22,7 +22,7 @@ with code has its own version and files in `smpldoc/features.json`
 | container | Hardened image and example compose file | building | `tests/test_container.py`, `tests/test_release_gates.py`, CI image job | CI scans it, runs it hardened, restarts it on the same volume and keeps an SBOM. Not yet signed or published |
 | mail-in-s3 | Read mail SES wrote to a bucket | built | `tests/test_s3_inbox.py` | `DEPLOY_AWS.md`. Trusts only SES's own verdict header |
 | aws-signing | SigV4 on the standard library | built | `tests/test_sigv4.py` | AWS's examples, plus a botocore cross-check |
-| aws-credentials | ECS task role, EC2 role (IMDSv2) or env keys | built | `tests/test_aws_creds.py` | Roles preferred |
+| aws-credentials | ECS task role, EC2 role (IMDSv2), a key file (`AWS_SHARED_CREDENTIALS_FILE`) or env keys | built | `tests/test_aws_creds.py` | Roles preferred |
 | load | `load` command and busy-time metrics: jobs a day, busiest hour, time per step, capacity, and an answer (as it is, batch more, plan workers) | built | `tests/test_load.py`, `tests/test_cli_admin.py`, `tests/test_metrics.py` | `SCALING.md`. Counts and times only |
 | workers | Read documents in worker processes, containers or AWS Lambda, with one controller writing the journal | planned | | `SCALING.md`: only when `load` says so |
 | cli-admin | Commands for rules, forward targets, webhooks and job moves | built | `tests/test_cli_admin.py` | `ROUTING.md`, `INTEGRATIONS.md` |
@@ -70,6 +70,7 @@ with code has its own version and files in `smpldoc/features.json`
 | mcp | MCP server: search cards, read bundles | planned | | Read only by default, same OIDC tokens |
 | container-release | Sign, SBOM and publish the image on a version tag | building | `tests/test_release_workflow.py` | `_manual:release`, `RELEASES.md`. Runs for the first time at the first release |
 | deploy-self-host | Guide and compose file for one machine with Docker and a relay | built | `tests/test_self_host_doc.py`, `tests/test_container.py` | `SELF_HOST.md`. Runs the signed 0.1.0 image by digest |
+| deploy-kubernetes | Kubernetes example (kustomize) and guide | built | `tests/test_kubernetes.py`, CI `kubernetes` job | `DEPLOY_KUBERNETES.md`. Applied to a throwaway cluster under the `restricted` Pod Security Standard on every pull request |
 | deploy-aws | CloudFormation stack and guide | building | `tests/test_cloudformation.py`, `cfn-lint` | Linted and statically checked, not yet deployed into a real account |
 | deploy-cloudflare | Deploy guide | planned | | |
 | deploy-azure | Deploy guide | planned | | Azure has no native inbound mail like SES: use the relay |

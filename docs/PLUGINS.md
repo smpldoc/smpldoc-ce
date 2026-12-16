@@ -26,8 +26,8 @@ Slack or Teams messages and AWS Lambda from [INTEGRATIONS.md](INTEGRATIONS.md)).
 | A saved setup that this version refuses (after an upgrade) | It is **refused** and never run (`SD-PLUG-103`) |
 | Any of the above | Mail, jobs and every other plugin carry on. `/health` shows the part `engine.plugins` as `degraded`, never the container as down ([MONITORING.md](MONITORING.md)) |
 
-A plugin's process sees only its own settings and, for the platform role, the `AWS_*` credentials, the
-proxy and the trust store. No other setting or secret of the container.
+A plugin's process sees only its own settings and, for the platform role, the `AWS_*` credential
+settings, the proxy and the trust store. No other setting or secret of the container.
 
 To file a bug about a plugin: `plugins COMPANY` (its state and code), `plugin-test COMPANY NAME` (the
 reason), and `report` for the support file ([UPGRADES.md](UPGRADES.md), Report a problem).
@@ -80,7 +80,7 @@ file had arrived by email. Works with AWS S3, Cloudflare R2, MinIO, Backblaze B2
 | `endpoint` | AWS | For any other service, its `https` address, such as `https://ACCOUNT.r2.cloudflarestorage.com`. No path, user name or password |
 | `folder` | the top of the bucket | The folder to watch, ending in `/`: `scans/`, `in/acme/`. Only files directly in it are taken, not those in folders below it |
 | `match` | every file | A regular expression the **file name** must match: `\.pdf$`, `^PO-\d+\.pdf$`. Shapes that can make matching explode are refused, as for rules |
-| `credentials` | `platform` | `platform`: the container's role (ECS task or EC2 instance role) or the `AWS_*` settings. `files`: two key files, below |
+| `credentials` | `platform` | `platform`: the container's role (ECS task or EC2 instance role) or its `AWS_*` settings, including a key file named by `AWS_SHARED_CREDENTIALS_FILE` ([CONFIG.md](CONFIG.md)). `files`: two key files of the plugin's own, below |
 | `key-id-file`, `secret-file` | | With `credentials=files`: absolute paths of files holding the access key id and the secret key, such as `/run/secrets/r2_id` |
 
 **Read only.** It lists and reads; it never writes, moves or deletes anything in your bucket. The

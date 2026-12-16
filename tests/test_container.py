@@ -74,6 +74,11 @@ class ComposeTest(unittest.TestCase):
         # No outbound call except to a service the operator configured.
         self.assertIn("${SMPLDOC_RELAY_URL:?", COMPOSE)
 
+    def test_logs_cannot_fill_the_disk(self):
+        # Docker keeps container logs forever by default; a busy or failing container would fill the host.
+        self.assertRegex(COMPOSE, r'max-size: "\d+m"')
+        self.assertRegex(COMPOSE, r'max-file: "\d+"')
+
 
 AWS_COMPOSE = (ROOT / "deploy" / "aws" / "compose.yaml").read_text()
 
@@ -99,6 +104,10 @@ class AwsComposeTest(unittest.TestCase):
     def test_the_port_is_loopback_only(self):
         for port in re.findall(r"(?m)^\s*-\s*\"?([^\s\"]*\d+:\d+)\"?\s*$", AWS_COMPOSE):
             self.assertTrue(port.startswith("127.0.0.1:"), port)
+
+    def test_logs_cannot_fill_the_disk(self):
+        self.assertRegex(AWS_COMPOSE, r'max-size: "\d+m"')
+        self.assertRegex(AWS_COMPOSE, r'max-file: "\d+"')
 
 
 if __name__ == "__main__":

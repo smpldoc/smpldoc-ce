@@ -19,6 +19,11 @@ All notable changes to this project are documented here. The format follows
 - **`s3-watch`**, the first plugin kind: watch a folder of an S3-compatible bucket (AWS S3, Cloudflare
   R2, MinIO, Backblaze B2, Wasabi) and make a job of each new file whose name matches a pattern. Read
   only. Rules can tell its jobs apart by `from` (the plugin) and `subject` (the file's path).
+- **S3 keys from a file.** `AWS_SHARED_CREDENTIALS_FILE` names a key file in the AWS credentials format
+  (profile `AWS_PROFILE`, default `default`), so a Cloudflare R2 or MinIO key, or an AWS key used from
+  outside AWS, can be a Docker or Kubernetes secret instead of an environment variable. Only static keys
+  are read: a profile that would run a command, assume a role or sign in is refused, `~/.aws` is never
+  read unless named, and no error quotes the file. Roles stay the preferred way on AWS (`docs/CONFIG.md`).
 
 - **Self-healing.** The container now gets itself out of four kinds of trouble on its own
   (`docs/RESILIENCE.md`, which also shows what runs inside the container):
@@ -32,9 +37,28 @@ All notable changes to this project are documented here. The format follows
     (`SD-RUN-104`, exit code 70).
   - Forwards and webhook calls queued with nothing done for `SMPLDOC_STALL_MINUTES` (default 60) are
     reported (`SD-RUN-105`), and `/health` shows the new part `engine.flow` as degraded.
+- **Kubernetes example** (`deploy/kubernetes`, `docs/DEPLOY_KUBERNETES.md`): one locked-down pod for EKS,
+  AKS, GKE or your own cluster. It passes the `restricted` Pod Security Standard, has no Kubernetes API
+  token, publishes nothing outside the cluster, lets nothing connect in, and links to the relay once from
+  an init step. Every pull request applies it to a throwaway cluster and checks it.
+- **Weekly scan of the released image.** `_auto:deploy` now also runs every Monday, and scans the image
+  `compose.yaml` names, for both platforms, against new vulnerability data. A failed run means a patch
+  release.
+- **Every release tests the image people actually pull.** After publishing, `_manual:release` pulls the
+  image back by digest with no sign-in, checks its signature and runs the end-to-end and PDF and image
+  tests on `linux/amd64` and on `linux/arm64` (Apple Silicon Macs on Docker Desktop, AWS Graviton). Until
+  now the arm64 image was never run before release. The GitHub release stays a draft until both pass.
 
 ### Changed
 
+- New guide `docs/RECOVERY.md`: what to back up, what to do for each kind of failure, and how to move to
+  another machine or another cloud from a copy of your storage. The image test now moves a data folder
+  to a new volume with the guide's commands and checks the jobs, journal and portal admin come across.
+- Docs: `ARCHITECTURE.md` no longer shows the database being backed up to the bucket (it is a cache the
+  journal rebuilds); `DURABILITY.md` gives the documents' folder layout, which differs from the bucket's;
+  `CONFIG.md` says to use `us-east-1` as the region for Cloudflare R2.
+- Both example compose files cap the container's log at three files of 10 MB, so a busy or failing
+  container cannot fill the machine's disk. Docker keeps logs without limit by default.
 - The relay adapter raises `MessageTooLarge` for a message over the size limit, instead of a
   relay error that made the runner try it again.
 

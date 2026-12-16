@@ -15,7 +15,7 @@ from smpldoc.domain.levels import FeatureLevelTooLow
 from smpldoc.domain.models import Inbound
 from smpldoc.plugin_host import PluginHost, PluginMailIn, SeenFiles, run_child
 from tests.contracts import journaled
-from tests.fake_s3 import ACCESS, REGION, SECRET, FakeS3, write_key_files
+from tests.fake_s3 import ACCESS, REGION, SECRET, FakeS3, write_credentials_file, write_key_files
 
 GOOD = {"bucket": "scans", "region": "us-east-1"}
 
@@ -169,6 +169,20 @@ class ChildTest(unittest.TestCase):
         got = self.call("fetch", {"key": "in/a.pdf"})
         self.assertEqual(pl.decode_bytes(got["result"]["data"]), b"%PDF-1 a")
         self.assertEqual(self.call("test")["result"], {"files": 1, "complete": True})
+
+    def test_the_platform_keys_can_come_from_a_shared_credentials_file(self):
+        self.s3.put("in/a.pdf", b"%PDF")
+        settings = {k: v for k, v in self.settings.items() if not k.endswith("-file")} | {"credentials": "platform"}
+        env = {"AWS_SHARED_CREDENTIALS_FILE": write_credentials_file(self.tmp), "SMPLDOC_RELAY_TOKEN": "not-for-plugins"}
+        answer = run_child({"kind": "s3-watch", "action": "test", "settings": settings, "args": {}, "max_bytes": 1000},
+                           timeout=20, env=env)
+        self.assertEqual(answer.get("result"), {"files": 1, "complete": True}, answer)
+
+    def test_a_plugin_process_sees_only_the_settings_it_may(self):
+        from smpldoc.plugin_host import CHILD_ENV
+        self.assertIn("AWS_SHARED_CREDENTIALS_FILE", CHILD_ENV)
+        self.assertIn("AWS_PROFILE", CHILD_ENV)
+        self.assertFalse([k for k in CHILD_ENV if k.startswith("SMPLDOC")])
 
     def test_a_file_over_the_limit_is_refused_as_too_large(self):
         self.s3.put("in/big.pdf", b"x" * 2000)
