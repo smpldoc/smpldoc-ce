@@ -42,9 +42,9 @@ class StorageTemplateTest(unittest.TestCase):
             self.assertTrue(arn.startswith("${StorageBucket.Arn}/${StoragePrefix}"), arn)
 
     def test_the_prefix_must_look_like_the_containers_own_check(self):
-        m = re.search(r"StoragePrefix:\n(?:\s+.*\n)*?\s+AllowedPattern: \"(.+)\"", T)
-        self.assertTrue(m)
-        pattern = re.compile(m.group(1).replace("\\\\", "\\"))
+        block = T[T.index("  StoragePrefix:\n"):T.index("  NoncurrentVersionDays:")]
+        line = next(x for x in block.splitlines() if x.strip().startswith("AllowedPattern:"))
+        pattern = re.compile(line.split(":", 1)[1].strip().strip('"'))
         for ok in ("smpldoc/", "acme/smpldoc/", "a.b-c_d/"):
             self.assertTrue(pattern.match(ok), ok)
         for bad in ("", "smpldoc", "/smpldoc/", "../", "a//", "Smp ldoc/", "*/"):
