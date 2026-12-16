@@ -1,4 +1,4 @@
-"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
+"""Entry point: `python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | storage-copy --to s3|folder | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID]`.
 Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start (exposure)."""
 import json
 import os
@@ -414,6 +414,11 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
             return link(config.relay_url, label, config.data_dir, lambda: _open(config, env=env), out, err)
         if command == "restore":
             return _restore(load(env, need_relay=False), env, out, err)
+        if command == "storage-copy":
+            from smpldoc import storage_copy
+            config = load(env, need_relay=False)
+            return storage_copy.run(args, config, env, lambda: _objects(config, env),
+                                    lambda: _container_running(config.data_dir), out, err)
         if command == "replay":
             return _replay(args, load(env, need_relay=False), env, out, err)
         if command == "preflight":

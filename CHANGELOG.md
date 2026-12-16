@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `storage-copy --to s3|folder` moves the journal, documents and bundles from the data folder into a
+  bucket, or back, so an install can start on one machine and move to a bucket later, or leave a cloud.
+  It checks the journal before and after, writes the journal last and create-only, never changes the
+  source, and refuses a running container or a target that already has a journal (`docs/RECOVERY.md`).
+- `SMPLDOC_STORAGE_REGION=auto`, the region Cloudflare R2's own docs give, is accepted when
+  `SMPLDOC_STORAGE_ENDPOINT` is set. `us-east-1` still works for R2.
 - **S3 keys from a file.** `AWS_SHARED_CREDENTIALS_FILE` names a key file in the AWS credentials format
   (profile `AWS_PROFILE`, default `default`), so a Cloudflare R2 or MinIO key, or an AWS key used from
   outside AWS, can be a Docker or Kubernetes secret instead of an environment variable. Only static keys

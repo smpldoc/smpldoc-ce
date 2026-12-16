@@ -28,7 +28,7 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_DATA_DIR` | `/data` | The SQLite view and the lock files, plus the journal, documents (`blobs/`) and bundles (`bundles/`) when storage is `folder`. Created with mode 700 |
 | `SMPLDOC_STORAGE` | `folder` | Where the journal, documents and bundles live: `folder` (the data folder) or `s3`. With `s3` the container is only a worker: a new one on the same bucket runs `restore` and carries on ([DURABILITY.md](DURABILITY.md)) |
 | `SMPLDOC_STORAGE_BUCKET` | none, required for `s3` | The bucket. Turn on versioning. Can be the mail bucket, under a different prefix |
-| `SMPLDOC_STORAGE_REGION` | none, required for `s3` | The bucket's region. For Cloudflare R2 use `us-east-1`, which R2 reads as its `auto` region |
+| `SMPLDOC_STORAGE_REGION` | none, required for `s3` | The bucket's region. For Cloudflare R2, `auto` (with `SMPLDOC_STORAGE_ENDPOINT`; from the release after 0.1.3) or `us-east-1`, which R2 reads as `auto` |
 | `SMPLDOC_STORAGE_PREFIX` | `smpldoc/` | Folder in the bucket: `journal/`, `blob/` and `bundles/` live under it |
 | `SMPLDOC_STORAGE_ENDPOINT` | AWS | An S3-compatible server instead of AWS (Cloudflare R2, MinIO). `https` only (plain `http` on loopback). It must support create-only writes (`If-None-Match: *`) |
 | `SMPLDOC_READER` | `local` | `local`: read PDFs, TIFF, JPEG and PNG on this machine with the image's Poppler and Tesseract. `off`: store them unread. The `started` log line names the programs and their versions, or says `missing` |
@@ -65,6 +65,7 @@ python -m smpldoc journal-verify           # check the journal's hash chain; saf
 python -m smpldoc preflight                # every upgrade check with this image, as JSON; reads only (UPGRADES.md)
 python -m smpldoc report [--logs FILE]     # a redacted support file for a bug report; --logs - reads docker compose logs (UPGRADES.md)
 python -m smpldoc restore                  # rebuild the database from the journal (stop the container first)
+python -m smpldoc storage-copy --to s3     # copy journal, documents and bundles to the bucket (or --to folder); stop first
 python -m smpldoc replay --to 120 then.db  # the state as of event 120, in a new file, for reading
 python -m smpldoc job-rewind acme JOB 120  # put one job back as it was at event 120 (a new event)
 ```
@@ -100,7 +101,7 @@ services:
     environment:
       SMPLDOC_STORAGE: s3
       SMPLDOC_STORAGE_BUCKET: smpldoc
-      SMPLDOC_STORAGE_REGION: us-east-1   # R2 reads this as its "auto" region
+      SMPLDOC_STORAGE_REGION: us-east-1   # R2 reads this as "auto"; after 0.1.3, auto works too
       SMPLDOC_STORAGE_ENDPOINT: https://<account id>.r2.cloudflarestorage.com
       AWS_SHARED_CREDENTIALS_FILE: /run/secrets/r2_credentials
     secrets: [r2_credentials]

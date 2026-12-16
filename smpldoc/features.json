@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.3.0",
+      "version": "1.4.0",
       "status": "built",
       "paths": [
         "smpldoc/__init__.py",
@@ -13,7 +13,7 @@
       ]
     },
     "config": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "built",
       "paths": [
         "smpldoc/config.py"
@@ -335,6 +335,13 @@
         "smpldoc/watchdog.py",
         "smpldoc/domain/strikes.py",
         "smpldoc/adapters/fs_strikes.py"
+      ]
+    },
+    "storage-copy": {
+      "version": "1.0.0",
+      "status": "built",
+      "paths": [
+        "smpldoc/storage_copy.py"
       ]
     }
   }
