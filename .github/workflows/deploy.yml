@@ -1,7 +1,8 @@
 name: "_auto:deploy"
 
 # Runs on pull requests and on pushes to main, and once a week to scan the released image again.
-# Read-only, no secrets, never publishes (only _manual:release does).
+# Read-only, never publishes (only _manual:release does). Its one optional secret is a read-only Docker Hub
+# token, used only to pull the base image (docs/decisions/0007-optional-docker-hub-login-in-ci.md).
 on:
   pull_request:
   push:
@@ -73,6 +74,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Docker Hub can refuse anonymous pulls from GitHub's shared runner addresses. With the optional
+      # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets (a read-only access token), the base image is pulled
+      # as that account; without them, as before. Fork pull requests never get them (decision 0007).
+      - name: Log in to Docker Hub to pull the base image (optional)
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_TOKEN" ] && [ -n "$DOCKERHUB_USERNAME" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          else
+            echo "No Docker Hub token set: pulling the base image anonymously."
+          fi
       - name: Build the image
         run: docker build -t smpldoc-ce:ci .
       # kind and kubectl come with the runner image, like Docker itself; nothing is downloaded here.
@@ -134,6 +148,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Docker Hub can refuse anonymous pulls from GitHub's shared runner addresses. With the optional
+      # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets (a read-only access token), the base image is pulled
+      # as that account; without them, as before. Fork pull requests never get them (decision 0007).
+      - name: Log in to Docker Hub to pull the base image (optional)
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_TOKEN" ] && [ -n "$DOCKERHUB_USERNAME" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          else
+            echo "No Docker Hub token set: pulling the base image anonymously."
+          fi
       - name: Build the image
         run: docker build -t smpldoc-ce:ci .
       - name: Read PDFs and images inside the image, with the hardening flags
