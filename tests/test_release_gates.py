@@ -38,8 +38,10 @@ class ImageJobTest(unittest.TestCase):
         self.assertIn("scripts/image_smoke.py smpldoc-ce:ci", CONTAINER_JOB)
 
     def test_the_job_never_publishes_or_uses_secrets(self):
-        # Publishing is a separate step on a version tag (feature container-release), not this job.
-        self.assertNotRegex(CONTAINER_JOB, r"docker push|packages:\s*write|secrets\.")
+        # Publishing is a separate step on a version tag (feature container-release), not this job. The only
+        # secrets are the optional Docker Hub login that pulls the base image (decision 0007).
+        self.assertNotRegex(CONTAINER_JOB, r"docker push|packages:\s*write")
+        self.assertEqual(set(re.findall(r"secrets\.([A-Z_]+)", CONTAINER_JOB)), {"DOCKERHUB_USERNAME", "DOCKERHUB_TOKEN"})
 
 
 class WeeklyScanTest(unittest.TestCase):
