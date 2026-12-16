@@ -12,6 +12,9 @@ One JSON object per line, on standard error. Docker keeps it (`docker compose lo
 log tool reads it: CloudWatch, Loki, Grafana Alloy, or `jq` on the machine. The container sends it
 nowhere itself.
 
+Both example compose files keep at most three log files of 10 MB each, so the log cannot fill the
+machine's disk. On ECS or Kubernetes, the platform's own log driver and retention apply instead.
+
 ```bash
 docker compose logs --since 1h smpldoc | grep '"lane": "engine"'
 docker compose logs --since 1h smpldoc | grep '"level": "error"'
