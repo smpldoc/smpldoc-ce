@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-16
+
 ### Added
 
 - **A canary after every upgrade.** The container notes each version switch in the data folder, then
