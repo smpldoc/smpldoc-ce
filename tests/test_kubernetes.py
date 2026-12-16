@@ -56,7 +56,7 @@ class KubernetesExampleTest(unittest.TestCase):
         # Not /readyz: it turns 503 while the relay is unreachable, and a relay outage must not take the portal
         # out of the Service. Alert on /readyz or /metrics instead (docs/MONITORING.md).
         self.assertRegex(MANIFEST, r"readinessProbe:\n\s+httpGet:\n\s+path: /healthz")
-        self.assertNotIn("/readyz", MANIFEST)
+        self.assertNotIn("path: /readyz", MANIFEST)
 
     def test_nothing_is_exposed_outside_the_cluster(self):
         self.assertNotIn("Ingress", [k for k in kinds(MANIFEST) if k != "NetworkPolicy"])
