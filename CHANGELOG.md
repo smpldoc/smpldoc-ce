@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **S3 keys from a file.** `AWS_SHARED_CREDENTIALS_FILE` names a key file in the AWS credentials format
+  (profile `AWS_PROFILE`, default `default`), so a Cloudflare R2 or MinIO key, or an AWS key used from
+  outside AWS, can be a Docker or Kubernetes secret instead of an environment variable. Only static keys
+  are read: a profile that would run a command, assume a role or sign in is refused, `~/.aws` is never
+  read unless named, and no error quotes the file. Roles stay the preferred way on AWS (`docs/CONFIG.md`).
+
 - **Self-healing.** The container now gets itself out of four kinds of trouble on its own
   (`docs/RESILIENCE.md`, which also shows what runs inside the container):
   - Mail over `SMPLDOC_MAX_MESSAGE_BYTES` is no longer fetched again every cycle until the relay drops

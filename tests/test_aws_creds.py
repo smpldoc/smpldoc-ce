@@ -1,4 +1,6 @@
 import json
+import os
+import tempfile
 import threading
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -125,6 +127,83 @@ class CredsTest(unittest.TestCase):
         with self.assertRaises(CredentialError):
             p.get()
         self.assertEqual(self.md.seen, [])
+
+
+class SharedCredentialsFileTest(unittest.TestCase):
+    """Keys for R2, MinIO or AWS from outside AWS, read from a file (a Docker or Kubernetes secret) named by
+    AWS_SHARED_CREDENTIALS_FILE, in the AWS credentials-file format. Only static keys: never a command,
+    a role to assume or a sign-in, and never a file the operator did not name."""
+
+    def setUp(self):
+        self.md = Metadata()
+        self.addCleanup(self.md.close)
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = d.name
+
+    def write(self, text, name="credentials"):
+        path = os.path.join(self.dir, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def provider(self, env):
+        return CredentialProvider(env, ecs_base=self.md.url, imds_base=self.md.url, now=lambda: NOW, timeout=2)
+
+    def test_the_default_profile(self):
+        path = self.write("[default]\naws_access_key_id = R2KEY\naws_secret_access_key = r2/secret%with+symbols\n")
+        c = self.provider({"AWS_SHARED_CREDENTIALS_FILE": path}).get()
+        self.assertEqual((c.access_key, c.secret_key, c.token, c.expires), ("R2KEY", "r2/secret%with+symbols", None, None))
+        self.assertEqual(self.md.seen, [], "keys from a file never call a metadata service")
+
+    def test_a_named_profile_and_a_session_token(self):
+        path = self.write("[default]\naws_access_key_id = A\naws_secret_access_key = a\n\n"
+                          "[r2]\naws_access_key_id = B\naws_secret_access_key = b\naws_session_token = t\n")
+        c = self.provider({"AWS_SHARED_CREDENTIALS_FILE": path, "AWS_PROFILE": "r2"}).get()
+        self.assertEqual((c.access_key, c.secret_key, c.token), ("B", "b", "t"))
+
+    def test_the_file_wins_over_a_role_but_not_together_with_keys_in_the_environment(self):
+        path = self.write("[default]\naws_access_key_id = F\naws_secret_access_key = f\n")
+        c = self.provider({"AWS_SHARED_CREDENTIALS_FILE": path, "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI": "/v2/credentials/abc"}).get()
+        self.assertEqual(c.access_key, "F")
+        with self.assertRaises(CredentialError) as ctx:
+            self.provider({"AWS_SHARED_CREDENTIALS_FILE": path, "AWS_ACCESS_KEY_ID": "E", "AWS_SECRET_ACCESS_KEY": "e"}).get()
+        self.assertIn("not both", str(ctx.exception))
+
+    def test_problems_are_clear_errors_that_never_quote_the_file(self):
+        secret = "do-not-print-me"
+        cases = {
+            "missing": os.path.join(self.dir, "nope"),
+            "empty": self.write("", "empty"),
+            "not ini": self.write(f"aws_secret_access_key = {secret}\n", "noheader"),
+            "broken line": self.write(f"[default]\naws_access_key_id = A\n{secret}\n", "broken"),
+            "no profile": self.write(f"[other]\naws_access_key_id = A\naws_secret_access_key = {secret}\n", "other"),
+            "half a pair": self.write(f"[default]\naws_secret_access_key = {secret}\n", "half"),
+            "too large": self.write("[default]\n" + "#" * 70_000 + "\n", "big"),
+        }
+        for what, path in cases.items():
+            with self.assertRaises(CredentialError, msg=what) as ctx:
+                self.provider({"AWS_SHARED_CREDENTIALS_FILE": path}).get()
+            self.assertNotIn(secret, str(ctx.exception), what)
+            self.assertIsNone(ctx.exception.__cause__, what)
+            self.assertIn("AWS_SHARED_CREDENTIALS_FILE", str(ctx.exception), what)
+        self.assertEqual(self.md.seen, [], "a bad file is an error, never a silent fall back to a role")
+
+    def test_a_profile_that_needs_a_command_a_role_or_a_sign_in_is_refused(self):
+        for extra in ("credential_process = /bin/sh -c id", "role_arn = arn:aws:iam::1:role/x\nsource_profile = default",
+                      "sso_start_url = https://example.awsapps.com/start", "web_identity_token_file = /tmp/t"):
+            path = self.write(f"[default]\n{extra}\n", "refused")
+            with self.assertRaises(CredentialError, msg=extra) as ctx:
+                self.provider({"AWS_SHARED_CREDENTIALS_FILE": path}).get()
+            self.assertIn("only aws_access_key_id", str(ctx.exception))
+
+    def test_the_default_aws_folder_is_never_read_without_being_named(self):
+        home = os.path.join(self.dir, ".aws")
+        os.makedirs(home)
+        with open(os.path.join(home, "credentials"), "w") as f:
+            f.write("[default]\naws_access_key_id = HOME\naws_secret_access_key = h\n")
+        c = self.provider({"HOME": self.dir}).get()
+        self.assertEqual(c.access_key, "ASIAEXAMPLE", "fell through to the role, as before")
 
 
 if __name__ == "__main__":

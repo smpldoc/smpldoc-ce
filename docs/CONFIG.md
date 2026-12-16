@@ -75,6 +75,36 @@ Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start 
 while the relay is unreachable.
 
 Bucket storage needs `s3:ListBucket` on the bucket (for the prefix) and `s3:GetObject` and
-`s3:PutObject` on `<prefix>*`. It never deletes. AWS credentials are never `SMPLDOC_` settings. The S3 source reads `AWS_ACCESS_KEY_ID` and
-`AWS_SECRET_ACCESS_KEY` (for trials), or uses an ECS task role or an EC2 instance role (preferred).
-See [DEPLOY_AWS.md](DEPLOY_AWS.md).
+`s3:PutObject` on `<prefix>*`. It never deletes. AWS credentials are never `SMPLDOC_` settings. Both S3 uses look for them in this order:
+
+1. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`), for a trial on your own machine.
+2. `AWS_SHARED_CREDENTIALS_FILE`: a file in the AWS credentials format, for Cloudflare R2, MinIO or AWS from
+   outside AWS. Mount it as a Docker or Kubernetes secret. `AWS_PROFILE` picks the profile (default
+   `default`). Only `aws_access_key_id`, `aws_secret_access_key` and `aws_session_token` are read: a profile
+   that would run a command, assume a role or sign in is refused. `~/.aws` is never read unless you name it.
+   Set this or the two variables, not both. To change a key, replace the file and restart the container.
+3. An ECS task role, then an EC2 instance role (IMDSv2). Preferred on AWS: no key is stored at all.
+
+See [DEPLOY_AWS.md](DEPLOY_AWS.md). A key file for an R2 token limited to one bucket, with Docker Compose:
+
+```ini
+# r2_credentials: readable by the container's user only (chown 10001, chmod 400), never committed
+[default]
+aws_access_key_id = <the token's Access Key ID>
+aws_secret_access_key = <the token's Secret Access Key>
+```
+
+```yaml
+services:
+  smpldoc:
+    environment:
+      SMPLDOC_STORAGE: s3
+      SMPLDOC_STORAGE_BUCKET: smpldoc
+      SMPLDOC_STORAGE_REGION: us-east-1   # R2 reads this as its "auto" region
+      SMPLDOC_STORAGE_ENDPOINT: https://<account id>.r2.cloudflarestorage.com
+      AWS_SHARED_CREDENTIALS_FILE: /run/secrets/r2_credentials
+    secrets: [r2_credentials]
+secrets:
+  r2_credentials:
+    file: ./r2_credentials
+```

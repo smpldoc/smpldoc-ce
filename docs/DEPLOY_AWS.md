@@ -143,7 +143,8 @@ See [CONFIG.md](CONFIG.md): `SMPLDOC_MAIL_SOURCE=s3`, `SMPLDOC_S3_BUCKET`, `SMPL
 `SMPLDOC_MAIL_DOMAIN`, and the optional `SMPLDOC_S3_PREFIX`, `SMPLDOC_S3_ENDPOINT` (an S3-compatible
 server, https or loopback only), `SMPLDOC_S3_AUTHSERV_ID` and `SMPLDOC_MAX_MESSAGE_BYTES`. Credentials come
 from the environment's role. For a local trial you may set `AWS_ACCESS_KEY_ID` and
-`AWS_SECRET_ACCESS_KEY`, but prefer a role.
+`AWS_SECRET_ACCESS_KEY`, or name a key file with `AWS_SHARED_CREDENTIALS_FILE` ([CONFIG.md](CONFIG.md)), but
+prefer a role.
 
 ## Cost
 

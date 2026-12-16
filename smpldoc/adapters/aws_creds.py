@@ -1,9 +1,14 @@
 """Where the container gets AWS credentials. Prefer a platform role over long-lived keys:
-1. AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY (+ AWS_SESSION_TOKEN): for local trials and S3-compatible servers.
-2. An ECS task role (AWS_CONTAINER_CREDENTIALS_RELATIVE_URI), read from the fixed ECS address.
-3. An EC2 instance role through IMDSv2 (a token first, never the older unauthenticated call).
+1. AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY (+ AWS_SESSION_TOKEN): for local trials.
+2. AWS_SHARED_CREDENTIALS_FILE: a file in the AWS credentials format (profile AWS_PROFILE, default
+   `default`), mounted as a Docker or Kubernetes secret. For S3-compatible servers (Cloudflare R2, MinIO)
+   and AWS from outside AWS. Static keys only: a profile that would run a command, assume a role or
+   sign in is refused, and the default ~/.aws folder is never read unless it is named.
+3. An ECS task role (AWS_CONTAINER_CREDENTIALS_RELATIVE_URI), read from the fixed ECS address.
+4. An EC2 instance role through IMDSv2 (a token first, never the older unauthenticated call).
 The two metadata addresses are fixed link-local constants, never taken from settings, redirects are
-not followed, and nothing here is ever logged."""
+not followed, and nothing here is ever logged. No error quotes a credential or a line of the file."""
+import configparser
 import json
 import re
 import urllib.error
@@ -14,6 +19,8 @@ from typing import Optional
 
 REFRESH_BEFORE = timedelta(minutes=5)
 ECS_PATH = re.compile(r"^/[A-Za-z0-9._~/-]*$")
+MAX_FILE_BYTES = 64 * 1024
+FILE_KEYS = {"aws_access_key_id", "aws_secret_access_key", "aws_session_token"}
 
 
 class CredentialError(Exception):
@@ -49,6 +56,11 @@ class CredentialProvider:
     # -- sources ---------------------------------------------------------------------
     def _load(self) -> Credentials:
         key, secret = self.env.get("AWS_ACCESS_KEY_ID"), self.env.get("AWS_SECRET_ACCESS_KEY")
+        path = self.env.get("AWS_SHARED_CREDENTIALS_FILE")
+        if path:
+            if key or secret:
+                raise CredentialError("set AWS_SHARED_CREDENTIALS_FILE or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, not both")
+            return self._from_file(path, self.env.get("AWS_PROFILE") or "default")
         if key or secret:
             if not (key and secret):
                 raise CredentialError("set both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or neither")
@@ -65,6 +77,32 @@ class CredentialProvider:
             return self._parse(self._call("GET", self.imds_base + "/latest/meta-data/iam/security-credentials/" + role, hdr))
         except (CredentialError, IndexError):
             raise CredentialError("no AWS credentials: set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or run with an ECS task role or an EC2 instance role") from None
+
+    @staticmethod
+    def _from_file(path, profile) -> Credentials:
+        def fail(why):
+            return CredentialError(f"AWS_SHARED_CREDENTIALS_FILE {why}")
+        try:
+            with open(path, "rb") as f:
+                raw = f.read(MAX_FILE_BYTES + 1)
+        except OSError:
+            raise fail("could not be read") from None
+        if len(raw) > MAX_FILE_BYTES:
+            raise fail("is larger than 64 KB")
+        parser = configparser.RawConfigParser(default_section="\0none")
+        try:
+            parser.read_string(raw.decode("utf-8"))
+        except (UnicodeDecodeError, configparser.Error):
+            raise fail("is not in the AWS credentials format ([profile] then name = value lines)") from None
+        if not parser.has_section(profile):
+            raise fail(f"has no [{profile}] profile") if re.fullmatch(r"[A-Za-z0-9._-]{1,64}", profile) else fail("has no such profile")
+        values = dict(parser.items(profile))
+        if set(values) - FILE_KEYS - {"region", "output"}:
+            raise fail("may hold only aws_access_key_id, aws_secret_access_key and aws_session_token (no command, role or sign-in)")
+        key, secret = values.get("aws_access_key_id", "").strip(), values.get("aws_secret_access_key", "").strip()
+        if not (key and secret):
+            raise fail("needs both aws_access_key_id and aws_secret_access_key in the profile")
+        return Credentials(key, secret, values.get("aws_session_token", "").strip() or None, None)
 
     def _call(self, method, url, headers=None) -> bytes:
         req = urllib.request.Request(url, method=method, headers=headers or {}, data=b"" if method == "PUT" else None)
