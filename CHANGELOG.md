@@ -13,6 +13,11 @@ All notable changes to this project are documented here. The format follows
   with Cloudflare Access in front, with no open port. It also says why the engine itself does not run on
   Cloudflare Workers or Containers.
 
+### Changed
+
+- The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run
+  the signed 0.1.4 image by its digest. Docs that said "the release after 0.1.3" now name 0.1.4.
+
 ## [0.1.4] - 2026-12-16
 
 ### Added

@@ -212,7 +212,7 @@ added a webhook ([INTEGRATIONS.md](INTEGRATIONS.md)) since.
 ## How upgrades are tested
 
 Every pull request runs the upgrade test (`scripts/upgrade_test.py`) in `_auto:deploy`. For each of the
-last three releases (today 0.1.1, 0.1.2 and 0.1.3), on this machine only, with a stand-in relay and mail server:
+last three releases (today 0.1.2, 0.1.3 and 0.1.4), on this machine only, with a stand-in relay and mail server:
 
 ```mermaid
 flowchart LR
