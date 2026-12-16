@@ -81,7 +81,8 @@ Consider an access proxy or your VPN in front as well ([SECURITY.md](../SECURITY
 - **Logs:** one JSON line per event on standard error ([LOGGING.md](LOGGING.md)). Your cluster's log
   collector picks them up.
 - **Monitoring:** set `SMPLDOC_METRICS=on` and scrape `/metrics` from inside the cluster
-  ([MONITORING.md](MONITORING.md)). If you do, allow your Prometheus namespace in the NetworkPolicy.
+  ([MONITORING.md](MONITORING.md)). Both probes use `/healthz` on purpose: `/readyz` turns 503 while the
+  relay is unreachable, and a relay outage should raise an alert, not take the portal away. If you do, allow your Prometheus namespace in the NetworkPolicy.
 - **Forwarding by SMTP:** add your server's port (587 or 465) to the NetworkPolicy's egress.
 - **NetworkPolicy** needs a network plugin that enforces it. Most managed clusters have one. Docker
   Desktop's built-in Kubernetes does not, so the policy is ignored there.

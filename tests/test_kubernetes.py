@@ -53,7 +53,10 @@ class KubernetesExampleTest(unittest.TestCase):
 
     def test_health_probes_use_the_quiet_endpoints(self):
         self.assertRegex(MANIFEST, r"livenessProbe:\n\s+httpGet:\n\s+path: /healthz")
-        self.assertRegex(MANIFEST, r"readinessProbe:\n\s+httpGet:\n\s+path: /readyz")
+        # Not /readyz: it turns 503 while the relay is unreachable, and a relay outage must not take the portal
+        # out of the Service. Alert on /readyz or /metrics instead (docs/MONITORING.md).
+        self.assertRegex(MANIFEST, r"readinessProbe:\n\s+httpGet:\n\s+path: /healthz")
+        self.assertNotIn("/readyz", MANIFEST)
 
     def test_nothing_is_exposed_outside_the_cluster(self):
         self.assertNotIn("Ingress", [k for k in kinds(MANIFEST) if k != "NetworkPolicy"])
