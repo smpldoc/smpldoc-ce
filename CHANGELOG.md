@@ -21,6 +21,18 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - The example `compose.yaml` and the self-hosting guide run the signed 0.1.2 image by its digest.
+- **Releases pass the same gates as a pull request, on the tagged commit.** Before anything is published,
+  `_manual:release` now runs the upgrade test, builds the image, scans it for fixable high and critical
+  vulnerabilities, reads PDFs and images inside it, and runs the end-to-end test below. Before, a
+  release ran the unit tests only and relied on the pull request's image checks.
+
+### Tests
+
+- **End-to-end test of the built image** (`scripts/image_smoke.py`), on every pull request and every
+  release. With the hardening flags users run, it sends mail through a local stand-in relay and checks
+  that a rule holds one job and the other is read, sets up the first portal admin, signs in and sees
+  both jobs, that the portal refuses another host and a form from another site, that data survives a
+  restart, and that neither the relay token nor any mail text reaches the log.
 
 ### Documentation
 

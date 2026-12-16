@@ -27,6 +27,10 @@ class ImageJobTest(unittest.TestCase):
         self.assertRegex(CONTAINER_JOB, r"actions/upload-artifact@[0-9a-f]{40}")
         self.assertIn("sbom", CONTAINER_JOB.lower())
 
+    def test_the_image_is_run_end_to_end(self):
+        # Mail in, a rule, the portal, a restart and clean logs, against the image just built.
+        self.assertIn("scripts/image_smoke.py smpldoc-ce:ci", CONTAINER_JOB)
+
     def test_the_job_never_publishes_or_uses_secrets(self):
         # Publishing is a separate step on a version tag (feature container-release), not this job.
         self.assertNotRegex(CONTAINER_JOB, r"docker push|packages:\s*write|secrets\.")

@@ -52,6 +52,12 @@ ruff check .
 python -B -m coverage run -m unittest discover -s tests -t . && python -m coverage report
 ```
 
+With Docker on Linux, the end-to-end test of the image that CI runs:
+
+```bash
+docker build -t smpldoc-ce:ci . && python -B scripts/image_smoke.py smpldoc-ce:ci
+```
+
 `ruff.toml` lists the lint rules and why each ignored one is safe here. `.coveragerc` holds the coverage
 floor: raise it as tests are added, never lower it to get a change through.
 

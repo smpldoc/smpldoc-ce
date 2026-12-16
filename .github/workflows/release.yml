@@ -79,10 +79,12 @@ jobs:
           gh workflow run release.yml --ref "v${VERSION}" -f "version=${VERSION}" -f "minor_or_major=${MINOR_OR_MAJOR}"
 
   # Runs on every tag run, however the tag was made, and publish waits for it.
+  # The same gates as a pull request, on the tagged commit: tests, the upgrade test, and the image built,
+  # scanned and run end to end. Nothing is published until they pass.
   test:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -92,6 +94,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The upgrade test unpacks the last releases from their tags.
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: The tagged commit is on main
         run: |
@@ -119,6 +124,26 @@ jobs:
           python -B -m unittest discover -s scripts
           python -B -m unittest discover -s tests -t .
           python scripts/check_repo.py
+          python -B scripts/upgrade_test.py
+
+      - name: Build the image to test it (thrown away; publish builds its own without a cache)
+        run: docker build -t smpldoc-ce:release-test .
+
+      - name: Scan the image (high and critical, fixable only)
+        run: |
+          docker save smpldoc-ce:release-test -o "$RUNNER_TEMP/image.tar"
+          docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" \
+            ghcr.io/aquasecurity/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c \
+            image --input /image.tar --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+
+      - name: Read PDFs and images inside the image, with the hardening flags
+        run: |
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m \
+            --tmpfs /tmp:size=64m,noexec,nosuid -e SMPLDOC_TEST_READER=required -v "$PWD/tests:/app/tests:ro" \
+            --entrypoint python smpldoc-ce:release-test -B -m unittest -v tests.test_local_reader
+
+      - name: End-to-end regression test of the image (engine, portal, lifecycle)
+        run: python -B scripts/image_smoke.py smpldoc-ce:release-test
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')

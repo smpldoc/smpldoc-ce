@@ -129,6 +129,9 @@ jobs:
           curl -fsS http://127.0.0.1:8080/healthz | grep -q '"status": "ok"'
           docker logs smpldoc
           docker rm -f smpldoc
+      # Mail in, rules, the portal and a restart, through the built image (scripts/image_smoke.py).
+      - name: End-to-end regression test of the image (engine, portal, lifecycle)
+        run: python3 -B scripts/image_smoke.py smpldoc-ce:ci
       # Report only: the scan above is the gate. These show how the image changes from one pull request to the
       # next (docs/decisions/0005-how-the-image-is-built.md).
       - name: Scan every severity, for the numbers
