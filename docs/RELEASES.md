@@ -2,7 +2,7 @@
 
 How a smpldoc release is made, what it contains, and how to check one before you run it.
 
-**Status:** the latest release is [`v0.1.1`](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.1), image digest `sha256:9db35e002578f25a359997ccf8ddfb8c807650e18c55219224db8c15634e9e4d`.
+**Status:** the latest release is [`v0.1.2`](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.2), image digest `sha256:dbdfd000109910a1b7f95b6caec610bea5e5891de25fe9f9cf1bb2636d30711c`.
 
 ## What a release is
 
@@ -28,7 +28,8 @@ GitHub Actions publishes:
 
 ## Check a release before you run it
 
-1. Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/).
+1. Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or later. Releases are
+   signed by cosign 3, and cosign 2 reports "no signatures found" for them.
 2. Copy the image digest from the release notes and check its signature:
 
    ```bash

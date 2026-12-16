@@ -5,7 +5,7 @@ both safer. The design choice is [decision 0006](decisions/0006-upgrades-by-safe
 upgrade is a short, checked restart, and code is never patched while it runs.
 
 **How finished this is:** the steps under "Upgrade" and "Roll back" work today, with commands that
-exist in 0.1.1. The parts marked *planned* in the last section are not built yet.
+exist in 0.1.2. The canary and `report` are built and come in the release after 0.1.2.
 
 ## Why a restart loses nothing
 
@@ -98,7 +98,7 @@ Run these from the folder that holds `compose.yaml`.
 
    `status` shows the new version and `"running": true`. `/readyz` answers `200` once a collection has
    worked. In the logs, `relay_waiting` is normal; `relay_error` or `cycle_error` that keep repeating
-   are not. From the release after 0.1.1, every warning and error carries a code: look it up in
+   are not. From 0.1.2, every warning and error carries a code: look it up in
    [ERRORS.md](ERRORS.md), and filter by lane to see whether the engine or the portal is at fault
    ([LOGGING.md](LOGGING.md)). Send yourself a test document and watch it arrive.
 
@@ -238,10 +238,10 @@ this order ([ROADMAP.md](ROADMAP.md)).
 
 | Part | What it does | Status |
 |---|---|---|
-| Log lanes and error codes | Every log line says `engine`, `ui` or `lifecycle`, which part, and a stable error code with a page saying what to do ([LOGGING.md](LOGGING.md), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
-| Health per part, `/health` | Reports each part (mail in, reading, rules, sending, storage, portal) as ok, degraded or down, pauses forwarding after repeated failures, and starts the portal again if it stops ([MONITORING.md](MONITORING.md)) | Built, in the release after 0.1.1 |
-| Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then (see [Feature level](UPGRADES.md#feature-level), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.1 |
-| `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules (step 4 above, [CONFIG.md](CONFIG.md)) | Built, in the release after 0.1.1 |
+| Log lanes and error codes | Every log line says `engine`, `ui` or `lifecycle`, which part, and a stable error code with a page saying what to do ([LOGGING.md](LOGGING.md), [ERRORS.md](ERRORS.md)) | Built, in 0.1.2 |
+| Health per part, `/health` | Reports each part (mail in, reading, rules, sending, storage, portal) as ok, degraded or down, pauses forwarding after repeated failures, and starts the portal again if it stops ([MONITORING.md](MONITORING.md)) | Built, in 0.1.2 |
+| Event versions and a feature level | A new version keeps writing what the previous one reads until you raise the feature level, so rollback is always safe until then (see [Feature level](UPGRADES.md#feature-level), [ERRORS.md](ERRORS.md)) | Built, in 0.1.2 |
+| `preflight` command | One read-only check on your data before switching: journal, a rebuild compared with the live view, bundles, settings, reader programs, rules (step 4 above, [CONFIG.md](CONFIG.md)) | Built, in 0.1.2 |
 | Upgrade test on every pull request | Upgrades data written by the last three releases, then rolls each back, and blocks the merge if anything changed ([How upgrades are tested](#how-upgrades-are-tested), [RELEASES.md](RELEASES.md)) | Built |
 | `report` and a canary | A redacted support file for a bug report, and a check on the first jobs after a switch that recommends a rollback ([After the switch](#after-the-switch), [Report a problem](#report-a-problem), [ERRORS.md](ERRORS.md)) | Built, in the release after 0.1.2 |
 

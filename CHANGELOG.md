@@ -18,6 +18,16 @@ All notable changes to this project are documented here. The format follows
   cut down to their safe fields. Built from an allowlist, so nothing from mail and no secret is in it.
   See `docs/UPGRADES.md`, Report a problem.
 
+### Changed
+
+- The example `compose.yaml` and the self-hosting guide run the signed 0.1.2 image by its digest.
+
+### Documentation
+
+- Checking a release needs cosign 3 or later: releases are signed by cosign 3, and cosign 2 reports
+  "no signatures found". `docs/RELEASES.md` and `docs/SELF_HOST.md` say so. Docs that said "the
+  release after 0.1.1" now name 0.1.2.
+
 ## [0.1.2] - 2026-12-15
 
 ### Added
