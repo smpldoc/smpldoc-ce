@@ -579,15 +579,17 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         reader = LocalReader(os.path.join(config.data_dir, "scratch"), languages=config.reader_languages,
                              max_pages=config.reader_max_pages, progress=pulse.tick)
     # Plugins that bring work in sit beside the mail source, each call in its own process (docs/PLUGINS.md).
+    # Plugins that take work out are send targets, as webhooks are.
     from smpldoc.plugin_host import PluginHost, PluginMailIn
-    mail_in = PluginMailIn(mail_in, PluginHost(store, config.data_dir, env=env, log=log, max_bytes=config.max_message_bytes))
+    plugins = PluginHost(store, config.data_dir, env=env, log=log, max_bytes=config.max_message_bytes)
+    mail_in = PluginMailIn(mail_in, plugins)
     runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
                     mail_out=mail_out, evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
                     integration=WebhookOut(), hook_secret=config.hook_secret, log=log,
                     max_message_bytes=config.max_message_bytes, strikes=FileStrikes(config.data_dir), pulse=pulse.tick,
-                    stall_minutes=config.stall_minutes)
+                    stall_minutes=config.stall_minutes, outputs=plugins)
     accounts = portal = None
     collect = Collector(stop) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":

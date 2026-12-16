@@ -1,10 +1,11 @@
 """The job pipeline: ingest -> extract -> bundle -> rules -> finish, then deliver when a forward is queued, or
-send when a webhook call is queued (docs/INTEGRATIONS.md).
+send when a webhook call or an upload is queued (docs/INTEGRATIONS.md, docs/PLUGINS.md).
 Each step is retried with backoff and writes a step event. Unfinished jobs and queued forwards resume
 after a crash. Self-healing (docs/RESILIENCE.md): each piece of work runs under a strike, so one broken job
 never stops the others and is set aside after three tries; mail over the size limit is refused without
 being fetched; work queued but not moving for SMPLDOC_STALL_MINUTES is reported. Nothing here imports a
 cloud library."""
+import re
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -12,11 +13,12 @@ from datetime import datetime
 
 from . import bundle_writer
 from . import hooks
+from . import plugins as plugins_mod
 from . import reading as rd
 from .deliver import build_outgoing
 from .errors import ForwardError, IntegrationError, MessageTooLarge, SmpldocError
 from .intake import parse_mail, slug_from_recipient
-from .models import Attachment, Inbound, NewDocument, NewValue
+from .models import Attachment, Document, Inbound, NewDocument, NewValue
 from . import rules as rules_mod
 from .strikes import LIMIT, Strikes
 
@@ -53,7 +55,8 @@ class Runner:
     def __init__(self, mail_in, store, blob, extractor, *, bundles=None, reader=None, mail_out=None, evaluate=None,
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
                  max_forward_files=32, integration=None, hook_secret=None, log=None, clock=time.time, pause_after=3,
-                 pause_seconds=300, max_message_bytes=25_000_000, strikes=None, pulse=None, stall_minutes=60):
+                 pause_seconds=300, max_message_bytes=25_000_000, strikes=None, pulse=None, stall_minutes=60,
+                 outputs=None):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
@@ -67,6 +70,8 @@ class Runner:
         self.pause_after, self.pause_seconds = pause_after, pause_seconds
         self._send_failures, self._paused_until = 0, None
         self.integration, self.hook_secret = integration, hook_secret  # webhooks
+        # upload plugins (docs/PLUGINS.md): find(company_id, name) -> plugin or None; put(plugin, [(key, bytes)]) -> count
+        self.outputs = outputs
         self._checks = {}  # job id -> (checks done, next check time) for slow webhooks; a restart checks at once
         self.max_message_bytes = max_message_bytes
         self.strikes = strikes if strikes is not None else Strikes()  # docs/RESILIENCE.md
@@ -373,6 +378,10 @@ class Runner:
             self.store.settle_send(job.company_id, job.id, False, status=status, error=name)
             summary.send_failed += 1
 
+        if hook is None and self.outputs is not None:
+            plugin = self.outputs.find(job.company_id, job.send_hook)
+            if plugin is not None:
+                return self._upload(job, plugin, fail, summary)
         if hook is None:
             self.store.add_event(job.company_id, job.id, "send", "failed", 1, "NoSuchHook")
             return fail("NoSuchHook", "ready")
@@ -407,6 +416,30 @@ class Runner:
             summary.waiting += 1
             return
         self._answered(job, hook, got, summary)
+
+    def _upload(self, job, plugin, fail, summary: RunSummary) -> None:
+        """Send to an upload plugin: write the job's files (and values) at the paths its template gives, then
+        let the rules that read `<plugin>.files` move the job on, as after a webhook's answer. Any failure
+        holds the job for a person. Events record counts and error class names only."""
+        cid = job.company_id
+        docs = [d for d in self.store.list_documents(cid, job.id) if d.kind != "body"]
+        values = [(v.name, v.value) for v in self.store.list_field_values(cid, job.id)]
+        fields = {"company": self.store.get_company(cid).slug, "job": job.id, "created": job.created_at, "plugin": plugin.name}
+        try:
+            plan = plugins_mod.plan_upload(plugin.settings, fields, [(d.filename, d) for d in docs], values)
+        except (plugins_mod.PluginError, KeyError, re.error):
+            self.store.add_event(cid, job.id, "send", "failed", 1, "PathError")
+            return fail("PathError", "held")
+        if sum(ref.size if isinstance(ref, Document) else len(ref) for _key, ref in plan) > self.max_message_bytes:
+            self.store.add_event(cid, job.id, "send", "failed", 1, "TooLarge")
+            return fail("TooLarge", "held")  # checked before any file is read into memory
+        items = [(key, self.blob.get(cid, ref.blob_key) if isinstance(ref, Document) else ref) for key, ref in plan]
+        try:
+            written = self._retry(job, "send", lambda: self.outputs.put(plugin, items) if items else 0,
+                                  detail=lambda n: f"{n} file{'' if n == 1 else 's'} written")
+        except StepFailed as failure:
+            return fail(str(failure), "held")
+        self._answered(job, plugin, [(f"{plugin.name}.files", str(written))], summary)
 
     def _check_back(self, job, hook, on_fail, fail, summary: RunSummary) -> None:
         """One check of a slow webhook's status address, when it is due. Still working (202) or busy: check

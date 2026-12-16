@@ -37,6 +37,9 @@ def _summary(p):
     s = p.settings
     if p.kind == "s3-watch":
         return f"s3://{clean(s['bucket'], 63)}/{clean(s['folder'], 500)}" + (f" match {clean(s['match'])}" if s["match"] else "")
+    if p.kind == "s3-put":
+        return (f"s3://{clean(s['bucket'], 63)}/{clean(s['path'], 300)}" + (f" files {clean(s['files'])}" if s["files"] else "")
+                + (" with values.json" if s["values"] == "json" else ""))
     return ""
 
 

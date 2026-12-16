@@ -17,6 +17,17 @@ def clean(text, limit=200):
     return CONTROL.sub("?", str(text))[:limit]
 
 
+def send_target(store, company_id, name):
+    """What a send names: a webhook, or an upload plugin (docs/PLUGINS.md). None if neither."""
+    from smpldoc.domain.plugins import KINDS
+    hook = store.get_hook(company_id, name)
+    if hook is not None:
+        return hook
+    get_plugin = getattr(store, "get_plugin", None)
+    p = get_plugin(company_id, name) if get_plugin else None
+    return p if p is not None and p.kind in KINDS and KINDS[p.kind].direction == "out" else None
+
+
 def run_admin(command, args, store, out, err) -> int:
     def say(msg):
         print(msg, file=out)
@@ -109,7 +120,7 @@ def run_admin(command, args, store, out, err) -> int:
     if command == "rule-add":
         if len(rest) < 3:
             return fail(f"usage: rule-add COMPANY NAME ACTION FIELD=REGEX ...   (ACTION: {', '.join(a for a in ACTIONS if a not in ('forward', 'send'))}, "
-                        "forward:TARGET or send:WEBHOOK)")
+                        "forward:TARGET or send:WEBHOOK_OR_UPLOAD_PLUGIN)")
         name, action_arg, raw = rest[0], rest[1], rest[2:]
         action, _, target = action_arg.partition(":")
         conditions = []
@@ -122,8 +133,8 @@ def run_admin(command, args, store, out, err) -> int:
             name, action, target, conds = validate_rule(name, action, conditions, target)
             if action == "forward" and store.get_target(cid, target) is None:
                 return fail(f"no forward target named {target!r}: add it with target-add first")
-            if action == "send" and store.get_hook(cid, target) is None:
-                return fail(f"no webhook named {target!r}: add it with hook-add first")
+            if action == "send" and send_target(store, cid, target) is None:
+                return fail(f"no webhook or upload plugin named {target!r}: add it with hook-add or plugin-add first")
             rule = store.add_rule(cid, name, action, target, conds)
         except (RuleError, ValueError) as e:
             return fail(str(e))
@@ -157,12 +168,12 @@ def run_admin(command, args, store, out, err) -> int:
             say("queued for delivery: the running service sends it within its poll interval" if ok else "the job changed; look again")
             return 0 if ok else 1
         if action == "send":
-            if store.get_hook(cid, target) is None:
-                return fail(f"no webhook named {clean(target, 41)!r}")
+            if send_target(store, cid, target) is None:
+                return fail(f"no webhook or upload plugin named {clean(target, 41)!r}")
             if job.send_hook or job.forward_target:
                 return fail("this job already has a forward or a send queued: wait for it to finish")
             ok = store.move_job(cid, job.id, [job.status], to, send_hook=target)
-            say("queued: the running service calls the webhook within its poll interval" if ok else "the job changed; look again")
+            say("queued: the running service sends it within its poll interval" if ok else "the job changed; look again")
             return 0 if ok else 1
         ok = store.move_job(cid, job.id, [job.status], to)
         say(f"job is now {to}" if ok else "the job changed; look again")

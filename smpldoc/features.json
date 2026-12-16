@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.6.0",
+      "version": "1.7.0",
       "status": "built",
       "paths": [
         "smpldoc/__init__.py",
@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.3.0",
+      "version": "1.4.0",
       "status": "built",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -95,7 +95,7 @@
       ]
     },
     "store-sqlite": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "built",
       "paths": [
         "smpldoc/adapters/sqlite_store.py"
@@ -178,7 +178,7 @@
       ]
     },
     "rules": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "built",
       "paths": [
         "smpldoc/domain/rules.py",
@@ -193,7 +193,7 @@
       ]
     },
     "cli-admin": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/cli_admin.py"
@@ -237,7 +237,7 @@
       ]
     },
     "portal": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "built",
       "paths": [
         "smpldoc/portal/__init__.py",
@@ -256,7 +256,7 @@
       ]
     },
     "feature-versions": {
-      "version": "1.0.2",
+      "version": "1.0.3",
       "status": "built",
       "paths": [
         "smpldoc/features.json",
@@ -352,7 +352,7 @@
       ]
     },
     "plugins": {
-      "version": "0.1.0",
+      "version": "0.2.0",
       "status": "building",
       "paths": [
         "smpldoc/domain/plugins.py",
@@ -366,6 +366,13 @@
       "status": "building",
       "paths": [
         "smpldoc/plugin_kinds/s3_watch.py"
+      ]
+    },
+    "plugin-s3-put": {
+      "version": "0.1.0",
+      "status": "building",
+      "paths": [
+        "smpldoc/plugin_kinds/s3_put.py"
       ]
     }
   }

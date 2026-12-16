@@ -9,7 +9,8 @@ broken plugin from touching anything else.
   kinds, states and codes only) for the `plugins` command and the portal.
 
 The `in` kinds bring work in: PluginMailIn puts them beside the mail source, so a new file becomes a job
-exactly like a new email and goes through the same pipeline, journal and rules."""
+exactly like a new email and goes through the same pipeline, journal and rules. The `out` kinds take work out:
+a rule's send move names one, and the runner calls find() and put() (domain/runner.py)."""
 import hashlib
 import json
 import mimetypes
@@ -23,7 +24,7 @@ from pathlib import Path
 
 from smpldoc.domain.errors import MessageTooLarge
 from smpldoc.domain.models import Inbound
-from smpldoc.domain.plugins import DOMAIN, KINDS, PluginError, decode_bytes, validate_plugin
+from smpldoc.domain.plugins import DOMAIN, KINDS, PluginError, decode_bytes, encode_bytes, validate_plugin
 
 ROOT = str(Path(__file__).resolve().parents[1])  # the folder that holds the `smpldoc` package
 # The child sets its own ceilings on memory and CPU time first (argv[2], argv[3]), then serves one request.
@@ -40,6 +41,21 @@ MEMORY_BYTES = 1 << 30
 FAILS_TO_BREAK = 3
 PAUSE_SECONDS = 900
 MAX_SEEN = 100_000
+
+
+class PluginFailed(Exception):
+    """A call into an upload plugin failed this time. The runner tries again, then holds the job."""
+    permanent = False
+
+
+class PluginBroken(Exception):
+    """The plugin is paused after failing in a row (SD-PLUG-102): no call is made until the pause ends."""
+    permanent = True
+
+
+class PluginRefused(Exception):
+    """This version refuses the plugin's saved setup (SD-PLUG-103): it is never run."""
+    permanent = True
 
 
 def run_child(request, timeout=CALL_SECONDS, env=None):
@@ -204,9 +220,36 @@ class PluginHost:
                           timeout=self.timeout, env=self.env)
         if not answer.get("ok"):
             return False, f"{answer.get('error')}: {answer.get('reason') or 'no details'}"
+        if plugin.kind == "s3-put":
+            return True, (f"can reach s3://{settings['bucket']}/{answer['result']['reachable']} "
+                          "(writing is checked by the first upload)")
         n = answer["result"]["files"]
         more = "" if answer["result"]["complete"] else f" (only the first {n} looked at: the folder is larger)"
         return True, f"{n} matching file{'' if n == 1 else 's'} in s3://{settings['bucket']}/{settings['folder']}{more}"
+
+    # ---- the `out` kinds, as a send target -----------------------------------------------
+    def find(self, company_id, name):
+        """The company's upload plugin of that name, or None: a send names a webhook or one of these."""
+        p = self.store.get_plugin(company_id, name)
+        return p if p is not None and p.kind in KINDS and KINDS[p.kind].direction == "out" else None
+
+    def put(self, plugin, items) -> int:
+        """Write [(key, bytes)] through the plugin, in its own process. Returns how many were written."""
+        ref = f"{plugin.company_id}/{plugin.name}"
+        try:
+            validate_plugin(plugin.name, plugin.kind, plugin.settings)
+        except PluginError:
+            raise PluginRefused("this version refuses the plugin's setup") from None
+        if ref not in {f"{p.company_id}/{p.name}" for p in self._plugins()}:
+            raise PluginRefused("the plugin is not loaded")
+        if sum(len(data) for _key, data in items) > self.max_bytes:
+            raise MessageTooLarge("too much to upload at once")
+        got = self._call(plugin, "put", {"items": [{"key": key, "data": encode_bytes(data)} for key, data in items]})
+        if got is None:
+            if self._state[ref]["state"] == "broken":
+                raise PluginBroken("the plugin is paused after failing")
+            raise PluginFailed("the upload did not go through")
+        return int(got["written"])
 
     # ---- the `in` kinds, as a mail source ------------------------------------------------
     def _seen_for(self, p):

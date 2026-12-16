@@ -83,6 +83,31 @@ class PluginsPageTest(unittest.TestCase):
         self.assertIn('<option value="platform" selected>', r.text)
         self.assertNotIn('type="password"', r.text)  # no secret is ever typed in: only file paths
 
+    def test_an_upload_plugin_has_its_own_form_and_shows_where_it_writes(self):
+        self.raise_level()
+        b = self.admin()
+        page = b.get("/admin/plugins").text
+        self.assertIn("Add: s3-put", page)
+        self.assertIn('name="s-path" value=""', page)
+        self.assertIn("{value.NAME}", page)
+        self.assertIn('<select class="sd-input" name="s-values"', page)
+        import re
+        ids = re.findall(r'\bid="([^"]+)"', page)
+        self.assertEqual(len(ids), len(set(ids)))  # two kinds' forms on one page, each field still its own help
+        self.assertIn("A rule&#x27;s send move names it.", page)
+        b.form("/admin/plugins")
+        r = b.post("/admin/plugins", {"company": "acme", "kind": "s3-put", "name": "archive", "s-bucket": "archive",
+                                      "s-region": "us-east-1", "s-path": "../{file}"})
+        self.assertEqual(r.status, 400)
+        self.assertIn("no &#x27;.&#x27; or &#x27;..&#x27; pieces", r.text)
+        self.assertIn('value="../{file}"', r.text)  # what was typed comes back, in the s3-put form
+        r = b.post("/admin/plugins", {"company": "acme", "kind": "s3-put", "name": "archive", "s-bucket": "archive",
+                                      "s-region": "us-east-1", "s-path": "in/{date}/{file}", "s-values": "json"})
+        self.assertEqual(r.status, 303, r.text)
+        page = b.get("/admin/plugins").text
+        self.assertIn("s3://archive/in/{date}/{file}</code>", page)
+        self.assertIn("with values.json", page)
+
     def test_add_then_list_test_and_delete(self):
         self.raise_level()
         b = self.admin()

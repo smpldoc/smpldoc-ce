@@ -8,7 +8,8 @@ jobs to it. Every setting is a choice from a short list. There are no templates 
 - sending the files, when you turn that on
 - a portal screen
 
-Slack or Teams messages and AWS Lambda follow ([FEATURES.md](FEATURES.md)).
+Slack or Teams messages and AWS Lambda follow ([FEATURES.md](FEATURES.md)). A `send` can also name an upload
+plugin, which writes the job's files to a bucket ([PLUGINS.md](PLUGINS.md), `s3-put`).
 
 ## Webhooks
 

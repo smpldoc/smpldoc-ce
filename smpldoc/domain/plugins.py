@@ -49,6 +49,22 @@ class Kind:
 
 
 _PATH = {"type": "string", "minLength": 2, "maxLength": 300}
+_BUCKET = {
+    "bucket": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", "description": "The bucket name"},
+    "region": {"type": "string", "pattern": r"^[a-z0-9-]{2,30}$",
+               "description": "The bucket's region; 'auto' for Cloudflare R2"},
+    "endpoint": {"type": "string", "maxLength": 300, "description": "For a service other than AWS: its https address"},
+}
+_KEYS = {
+    "credentials": {"enum": ["platform", "files"],
+                    "description": "platform: the container's role or AWS_* settings; files: two key files"},
+    "key-id-file": {**_PATH, "description": "With credentials=files: the file holding the access key id"},
+    "secret-file": {**_PATH, "description": "With credentials=files: the file holding the secret key"},
+}
+# The placeholders an upload path may use. Each is cleaned to one safe path piece (piece()).
+PLACEHOLDERS = ("company", "job", "date", "year", "month", "day", "file", "name", "ext", "plugin")
+VALUE_PLACEHOLDER = re.compile(r"value\.[^{}/\\\x00-\x1f\x7f]{1,80}")
+MAX_KEY = 200
 KINDS = {
     "s3-watch": Kind(
         name="s3-watch", direction="in",
@@ -57,23 +73,34 @@ KINDS = {
         schema={
             "type": "object", "additionalProperties": False, "required": ["bucket", "region"],
             "properties": {
-                "bucket": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
-                           "description": "The bucket name"},
-                "region": {"type": "string", "pattern": r"^[a-z0-9-]{2,30}$",
-                           "description": "The bucket's region; 'auto' for Cloudflare R2"},
-                "endpoint": {"type": "string", "maxLength": 300,
-                             "description": "For a service other than AWS: its https address"},
+                **_BUCKET,
                 "folder": {"type": "string", "maxLength": 500,
                            "description": "The folder to watch, ending in '/'; empty for the top of the bucket"},
                 "match": {"type": "string", "maxLength": 200,
                           "description": "A regular expression a file name must match; empty takes every file"},
-                "credentials": {"enum": ["platform", "files"],
-                                "description": "platform: the container's role or AWS_* settings; files: two key files"},
-                "key-id-file": {**_PATH, "description": "With credentials=files: the file holding the access key id"},
-                "secret-file": {**_PATH, "description": "With credentials=files: the file holding the secret key"},
+                **_KEYS,
             }},
         defaults={"folder": "", "match": "", "credentials": "platform"},
         actions=("list", "fetch", "test")),
+    "s3-put": Kind(
+        name="s3-put", direction="out",
+        label="Upload a job's files, and its values if you like, to an S3-compatible bucket, at a path you design. "
+              "A rule's send move names it",
+        schema={
+            "type": "object", "additionalProperties": False, "required": ["bucket", "region"],
+            "properties": {
+                **_BUCKET,
+                "path": {"type": "string", "minLength": 1, "maxLength": 300,
+                         "description": "Where each file goes, from " + ", ".join("{" + p + "}" for p in PLACEHOLDERS)
+                                        + " and {value.NAME}, such as {company}/{date}/{file}"},
+                "files": {"type": "string", "maxLength": 200,
+                          "description": "A regular expression a file name must match; empty uploads every file"},
+                "values": {"enum": ["none", "json"],
+                           "description": "json: also write the values read from the job, as values.json"},
+                **_KEYS,
+            }},
+        defaults={"path": "{company}/{date}/{job}/{file}", "files": "", "values": "none", "credentials": "platform"},
+        actions=("put", "test")),
 }
 
 
@@ -94,20 +121,36 @@ def _https(url: str, what: str) -> None:
         raise PluginError(f"{what} is the service's address only, with no path")
 
 
+def _pattern(s: dict, key: str) -> None:
+    if s[key]:
+        problem = _unsafe(s[key])
+        if problem:
+            raise PluginError(f"{key}: {problem}")
+        try:
+            re.compile(s[key])
+        except (re.error, RecursionError, OverflowError):
+            raise PluginError(f"{key} is not a valid regular expression") from None
+
+
 def _s3_watch(s: dict) -> dict:
     if s.get("endpoint"):
         _https(s["endpoint"], "endpoint")
     folder = s["folder"]
     if folder and (not folder.endswith("/") or any(not SEGMENT.match(p) or p in (".", "..") for p in folder[:-1].split("/"))):
         raise PluginError("folder must look like 'scans/' or 'in/scans/', with no '..', or be empty for the top of the bucket")
-    if s["match"]:
-        problem = _unsafe(s["match"])
-        if problem:
-            raise PluginError(f"match: {problem}")
-        try:
-            re.compile(s["match"])
-        except (re.error, RecursionError, OverflowError):
-            raise PluginError("match is not a valid regular expression") from None
+    _pattern(s, "match")
+    return _keys(s)
+
+
+def _s3_put(s: dict) -> dict:
+    if s.get("endpoint"):
+        _https(s["endpoint"], "endpoint")
+    _pattern(s, "files")
+    template_parts(s["path"])
+    return _keys(s)
+
+
+def _keys(s: dict) -> dict:
     files = [k for k in ("key-id-file", "secret-file") if k in s]
     if s["credentials"] == "files":
         for k in ("key-id-file", "secret-file"):
@@ -120,7 +163,7 @@ def _s3_watch(s: dict) -> dict:
     return s
 
 
-CHECKS = {"s3-watch": _s3_watch}
+CHECKS = {"s3-watch": _s3_watch, "s3-put": _s3_put}
 
 
 def validate_plugin(name, kind, settings) -> dict:
@@ -203,3 +246,94 @@ def encode_bytes(data: bytes) -> str:
 
 def decode_bytes(text: Optional[str]) -> bytes:
     return base64.b64decode(text or "", validate=True)
+
+
+# ---- upload paths (s3-put) ---------------------------------------------------------------------------
+_LITERAL = re.compile(r"^[A-Za-z0-9._ -]*$")
+
+
+def template_parts(path: str) -> list:
+    """An upload path template split into its parts: ("text", s) and ("field", name). PluginError says
+    what is wrong with it. Text holds letters, digits, '.', '_', '-', spaces and '/' between pieces only."""
+    parts, i = [], 0
+    while i < len(path):
+        if path[i] == "{":
+            end = path.find("}", i)
+            if end < 0 or "{" in path[i + 1:end]:
+                raise PluginError("path: a '{' has no matching '}' brace")
+            name = path[i + 1:end]
+            if name not in PLACEHOLDERS and not VALUE_PLACEHOLDER.fullmatch(name):
+                raise PluginError(f"path: no placeholder {{{name[:40]}}}; use " + ", ".join("{" + p + "}" for p in PLACEHOLDERS)
+                                  + " or {value.NAME}")
+            parts.append(("field", name))
+            i = end + 1
+            continue
+        if path[i] == "}":
+            raise PluginError("path: a '}' brace has no '{' before it")
+        end = min([j for j in (path.find("{", i), path.find("}", i)) if j >= 0] or [len(path)])
+        parts.append(("text", path[i:end]))
+        i = end
+    for kind, text in parts:
+        if kind == "text" and not _LITERAL.match(text.replace("/", "")):
+            raise PluginError("path: only letters, digits, '.', '_', '-', spaces, '/' and placeholders; no other character")
+    shape = "".join(text if kind == "text" else "x" for kind, text in parts)
+    if shape.startswith("/"):
+        raise PluginError("path: do not start with '/'; it starts at the top of the bucket")
+    if shape.endswith("/"):
+        raise PluginError("path: do not end with '/'; end with a file name such as {file}")
+    pieces = shape.split("/")
+    if any(p == "" for p in pieces):
+        raise PluginError("path: no empty piece ('//')")
+    if any(not p.strip(" .") for p in pieces):
+        raise PluginError("path: no '.' or '..' pieces")
+    return parts
+
+
+def piece(text: str, limit: int = 120) -> str:
+    """Any text as safe path text: no '/', no '\\', no control character. A whole piece of a key is made safe
+    after joining (plan_upload), so '.', '..' and empty pieces never reach the bucket."""
+    return re.sub(r"[^A-Za-z0-9._ -]", "_", str(text)).strip()[:limit].strip()
+
+
+def plan_upload(settings: dict, fields: dict, files, values=()) -> list:
+    """Where each of a job's files goes: [(key, ref)], for files [(filename, ref)] whose name matches. With
+    values=json a last entry (key, bytes) holds the values. fields: company, job, created (ISO time), plugin.
+    PluginError when the path needs a value the job lacks, or two entries would share a path."""
+    parts = template_parts(settings["path"])
+    held = {}
+    for name, value in values:
+        held.setdefault(name, value)
+    date = str(fields.get("created", ""))[:10]
+    year, month, day = (date.split("-") + ["", "", ""])[:3]
+
+    def render(filename):
+        stem, dot, ext = filename.rpartition(".")
+        if not dot or not stem:
+            stem, ext = filename, ""
+        base = {"company": fields["company"], "job": fields["job"], "date": date, "year": year, "month": month, "day": day,
+                "file": filename, "name": stem, "ext": ext, "plugin": fields["plugin"]}
+        out = []
+        for kind, text in parts:
+            if kind == "text":
+                out.append(text)
+            elif text.startswith("value."):
+                if text[6:] not in held:
+                    raise PluginError(f"path: the job has no value {text[6:]!r}")
+                out.append(piece(held[text[6:]]))
+            else:
+                out.append(piece(base[text]))
+        key = "".join(out)
+        if key.endswith(".") and parts[-1] == ("field", "ext"):
+            key = key[:-1]  # {name}.{ext} for a file with no extension
+        pieces = [p if p.strip(" .") else "_" for p in key.split("/")]
+        return "/".join(pieces)[:MAX_KEY].rstrip("/") or "_"
+
+    match = re.compile(settings["files"]) if settings["files"] else None
+    plan = [(render(name), ref) for name, ref in files if match is None or match.search(name[:255])]
+    if settings["values"] == "json":
+        body = json.dumps({"job": fields["job"], "values": [[n, v] for n, v in values]}, ensure_ascii=False).encode()
+        plan.append((render("values.json"), body))
+    keys = [k for k, _ in plan]
+    if len(set(keys)) != len(keys):
+        raise PluginError("path: two files would be written to the same path; put {file} or {name} in it")
+    return plan

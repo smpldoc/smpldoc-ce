@@ -681,6 +681,11 @@ class Portal:
         if p.kind == "s3-watch" and isinstance(s.get("bucket"), str):
             return f'<code>s3://{e(s["bucket"])}/{e(s.get("folder", ""))}</code>' + (
                 f' <span class="sd-help">files matching <code>{e(s["match"])}</code></span>' if s.get("match") else "")
+        if p.kind == "s3-put" and isinstance(s.get("bucket"), str):
+            return f'<code>s3://{e(s["bucket"])}/{e(s.get("path", ""))}</code>' + "".join(
+                f' <span class="sd-help">{text}</span>' for text in (
+                    f'files matching <code>{e(s["files"])}</code>' if s.get("files") else "",
+                    "with values.json" if s.get("values") == "json" else "") if text)
         return ""
 
     def _plugin_form(self, session, kind, options, values):
@@ -695,21 +700,23 @@ class Portal:
                 chosen = value or k.defaults.get(name, prop["enum"][0])
                 opts = "".join(f'<option value="{e(v)}"{" selected" if v == chosen else ""}>{e(v)}</option>' for v in prop["enum"])
                 fields.append(f'<label class="sd-field"><span class="sd-label">{e(label)}</span><select class="sd-input" '
-                              f'name="s-{e(name)}" aria-describedby="s-{e(name)}-help">{opts}</select>'
-                              f'<span class="sd-help" id="s-{e(name)}-help">{e(hint)}</span></label>')
+                              f'name="s-{e(name)}" aria-describedby="{e(kind)}-{e(name)}-help">{opts}</select>'
+                              f'<span class="sd-help" id="{e(kind)}-{e(name)}-help">{e(hint)}</span></label>')
             else:
                 req = " required" if name in required else ""
                 fields.append(f'<label class="sd-field"><span class="sd-label">{e(label)}</span><input class="sd-input" type="text" '
-                              f'name="s-{e(name)}" value="{e(value)}"{req} aria-describedby="s-{e(name)}-help">'
-                              f'<span class="sd-help" id="s-{e(name)}-help">{e(hint)}</span></label>')
+                              f'name="s-{e(name)}" value="{e(value)}"{req} aria-describedby="{e(kind)}-{e(name)}-help">'
+                              f'<span class="sd-help" id="{e(kind)}-{e(name)}-help">{e(hint)}</span></label>')
         name_value = values.get("name", "") if values.get("kind") == kind else ""
+        name_hint = ("Like scans or supplier-drop. Rules see it as the sender." if k.direction == "in"
+                     else "Like archive. A rule's send move names it.")
         return (f'<section class="sd-panel"><h2>Add: {e(kind)}</h2><p class="sd-help">{e(k.label)}. Keys are never typed '
                 f'here: name a file that holds them.</p><form method="post" action="/admin/plugins" class="sd-row">'
                 f'{self._csrf(session.csrf)}<input type="hidden" name="kind" value="{e(kind)}">'
                 f'<label class="sd-field"><span class="sd-label">Mailbox</span><select class="sd-input" name="company">{options}</select></label>'
                 f'<label class="sd-field"><span class="sd-label">Name</span><input class="sd-input" type="text" name="name" '
-                f'value="{e(name_value)}" required aria-describedby="plugin-name-help"><span class="sd-help" id="plugin-name-help">'
-                f'Like scans or supplier-drop. Rules see it as the sender.</span></label>'
+                f'value="{e(name_value)}" required aria-describedby="{e(kind)}-name-help"><span class="sd-help" id="{e(kind)}-name-help">'
+                f'{name_hint}</span></label>'
                 f'{"".join(fields)}<button class="sd-button" type="submit">Add</button></form></section>')
 
     def _plugins_page(self, session, store, error="", notice="", values=None):

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from smpldoc.domain.deliver import valid_address, valid_name
 from smpldoc.domain.errors import HookError
 from smpldoc.domain.hooks import validate_hook
-from smpldoc.domain.plugins import MAX_PLUGINS, Plugin, validate_plugin
+from smpldoc.domain.plugins import KINDS, MAX_PLUGINS, Plugin, validate_plugin
 from smpldoc.domain.ids import new_id
 from smpldoc.domain.models import Company, Condition, Document, Event, FieldValue, Hook, Job, PENDING, Rule, Target
 
@@ -453,6 +453,9 @@ class SqliteStore:
             name, url, fields, keep, wait, on_fail = validate_hook(name, url, fields, keep, wait, on_fail)
         except HookError as e:
             raise ValueError(str(e)) from None
+        taken = self.get_plugin(company_id, name)
+        if taken and taken.kind in KINDS and KINDS[taken.kind].direction == "out":
+            raise ValueError(f"an upload plugin is already named {name!r}; a send rule names one or the other, so pick another name")
         settings = json.dumps({"fields": list(fields), "keep": list(keep), "wait": wait, "on_fail": on_fail})
         try:
             self.db.execute("INSERT INTO webhook VALUES (?,?,?,?)", (company_id, name, url, settings))
@@ -475,6 +478,8 @@ class SqliteStore:
     @_journaled
     def add_plugin(self, company_id, name, kind, settings):
         settings = validate_plugin(name, kind, settings)  # PluginError: the reason, safe to show
+        if KINDS[kind].direction == "out" and self.get_hook(company_id, name):
+            raise ValueError(f"a webhook is already named {name!r}; a send rule names one or the other, so pick another name")
         if self.db.execute("SELECT COUNT(*) FROM plugin WHERE company_id = ?", (company_id,)).fetchone()[0] >= MAX_PLUGINS:
             raise ValueError(f"a company can have at most {MAX_PLUGINS} plugins")
         try:
