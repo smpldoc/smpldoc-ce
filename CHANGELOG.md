@@ -20,9 +20,15 @@ All notable changes to this project are documented here. The format follows
     (`SD-RUN-104`, exit code 70).
   - Forwards and webhook calls queued with nothing done for `SMPLDOC_STALL_MINUTES` (default 60) are
     reported (`SD-RUN-105`), and `/health` shows the new part `engine.flow` as degraded.
+- **Every release tests the image people actually pull.** After publishing, `_manual:release` pulls the
+  image back by digest with no sign-in, checks its signature and runs the end-to-end and PDF and image
+  tests on `linux/amd64` and on `linux/arm64` (Apple Silicon Macs on Docker Desktop, AWS Graviton). Until
+  now the arm64 image was never run before release. The GitHub release stays a draft until both pass.
 
 ### Changed
 
+- Both example compose files cap the container's log at three files of 10 MB, so a busy or failing
+  container cannot fill the machine's disk. Docker keeps logs without limit by default.
 - The relay adapter raises `MessageTooLarge` for a message over the size limit, instead of a
   relay error that made the runner try it again.
 
