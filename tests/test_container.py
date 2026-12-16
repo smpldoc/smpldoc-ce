@@ -59,10 +59,6 @@ class ComposeTest(unittest.TestCase):
         for port in re.findall(r"(?m)^\s*-\s*\"?([^\s\"]*\d+:\d+)\"?\s*$", COMPOSE):
             self.assertTrue(port.startswith("127.0.0.1:"), port)
 
-    def test_logs_cannot_fill_the_disk(self):
-        self.assertRegex(AWS_COMPOSE, r'max-size: "\d+m"')
-        self.assertRegex(AWS_COMPOSE, r'max-file: "\d+"')
-
     def test_no_token_is_set_in_the_compose_file(self):
         # `link` saves the token on the data volume (docs/SELF_HOST.md); nobody copies one by hand.
         self.assertNotRegex(COMPOSE, r"SMPLDOC_RELAY_TOKEN(_FILE)?\s*:")
@@ -108,6 +104,10 @@ class AwsComposeTest(unittest.TestCase):
     def test_the_port_is_loopback_only(self):
         for port in re.findall(r"(?m)^\s*-\s*\"?([^\s\"]*\d+:\d+)\"?\s*$", AWS_COMPOSE):
             self.assertTrue(port.startswith("127.0.0.1:"), port)
+
+    def test_logs_cannot_fill_the_disk(self):
+        self.assertRegex(AWS_COMPOSE, r'max-size: "\d+m"')
+        self.assertRegex(AWS_COMPOSE, r'max-file: "\d+"')
 
 
 if __name__ == "__main__":
