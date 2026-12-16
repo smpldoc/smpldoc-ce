@@ -4,8 +4,7 @@ How to keep a copy of your data, get smpldoc-ce running again after something br
 another machine or another cloud. Why this works is in [DURABILITY.md](DURABILITY.md); what the
 container fixes on its own is in [RESILIENCE.md](RESILIENCE.md).
 
-**How finished this is:** every command here exists in 0.1.3, except `storage-copy` and the region `auto`,
-which come in the next release. The image test runs both moves end to end on every change
+**How finished this is:** every command here exists in 0.1.4. `storage-copy` and the region `auto` are new in 0.1.4. The image test runs both moves end to end on every change
 (`scripts/image_smoke.py`, stages `move` and `bucket`).
 
 ## The idea in one paragraph
@@ -135,7 +134,7 @@ your second copy.
    ```bash
    SMPLDOC_STORAGE=s3
    SMPLDOC_STORAGE_BUCKET=my-bucket
-   SMPLDOC_STORAGE_REGION=auto                                   # R2; 0.1.3 needs us-east-1, which R2 reads as auto. On AWS, the bucket's region
+   SMPLDOC_STORAGE_REGION=auto                                   # R2 (0.1.3 needed us-east-1, which R2 reads as auto). On AWS, the bucket's region
    SMPLDOC_STORAGE_PREFIX=smpldoc/
    SMPLDOC_STORAGE_ENDPOINT=https://<account id>.r2.cloudflarestorage.com   # leave out for AWS
    ```
@@ -155,7 +154,7 @@ it could still write to its own bucket, and that copy is now out of date.
 
 ## Between folder storage and a bucket
 
-From the release after 0.1.3, `storage-copy` moves your data from the data volume into a bucket, or back.
+From 0.1.4, `storage-copy` moves your data from the data volume into a bucket, or back.
 Use it to start on one machine and move to a bucket later, or to bring your data out of a cloud you are
 leaving.
 
