@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
   on the account page with a link to the fix. Relay only; a failed report is logged and never stops the
   container (`docs/RELAY_PROTOCOL.md`, "Health report").
 
+## [0.1.4] - 2026-12-16
+
+### Added
+
 - **`deploy/aws/storage.yaml`**: a CloudFormation template for `SMPLDOC_STORAGE=s3`. It makes a private,
   encrypted, versioned bucket kept when the stack is deleted, a policy that can list, read and write under
   one folder and never delete, an EC2 instance profile and an ECS task role that use it, and an output
