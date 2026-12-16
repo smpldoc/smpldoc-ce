@@ -5,7 +5,8 @@
 It drives the three lanes of a real container through the documented commands and pages only:
 
 - lifecycle: it starts, reports every part healthy, keeps its data across a restart, and says its
-  versions in `status` and `/metrics`;
+  versions in `status` and `/metrics`; its data folder moves to a new volume with the commands in
+  docs/RECOVERY.md and the jobs, journal and portal admin come across;
 - engine: mail from a local stand-in relay is collected, read, matched by a rule and acknowledged,
   so a held job and a ready job come out the other side with the value read from the attachment;
 - ui: the first admin is set up with the one-time code, signs in, sees both jobs, and the portal
@@ -242,6 +243,39 @@ def restart(box):
     check(json.loads(get(f"{box.url}/health").read()).get("status") == "pass", "/health passes after the restart")
 
 
+def tar(volume, image, *args, stdin=None):
+    """`tar` in the image itself, as docs/RECOVERY.md shows: it runs as the container's user, so the files it
+    writes keep the owner the app needs, and its archive goes to stdout so no folder needs special rights."""
+    done = subprocess.run(["docker", "run", "--rm", "-i", *HARDENING, "--user", "10001:10001", "-v", f"{volume}:/data",
+                           "--entrypoint", "tar", image, *args], input=stdin, capture_output=True, check=False)
+    if done.returncode != 0:
+        raise SmokeError(f"tar {args[0]} failed ({done.returncode}): {done.stderr.decode(errors='replace')[-400:]}")
+    return done.stdout
+
+
+def move(box):
+    """docs/RECOVERY.md, "Move to another machine": stop, copy the data folder out, into a new empty volume,
+    `restore`, start. Everything comes across: jobs, the journal and the portal admin."""
+    print("move")
+    box.stop()
+    archive = tar(box.volume, box.image, "czf", "-", "-C", "/data", ".")
+    check(len(archive) > 1000, f"the data folder streams out as one archive ({len(archive)} bytes)")
+    old_volume = box.volume
+    box.volume = old_volume + "-moved"
+    try:
+        tar(box.volume, box.image, "xzf", "-", "-C", "/data", stdin=archive)
+        check("restored" in box.once("restore"), "`restore` rebuilds the database on the new volume")
+        check("journal ok" in box.once("journal-verify"), "the journal's hash chain is whole after the move")
+        box.start()
+        lines = [line for line in box.exec("jobs", "acme").splitlines() if line.strip()]
+        check(len(lines) == 2, "both jobs are there on the new volume")
+        check(get(f"{box.url}/setup").status == 404, "the portal admin came across (setup stays closed)")
+    finally:
+        box.stop()
+        subprocess.run(["docker", "volume", "rm", "-f", box.volume], capture_output=True, check=False)
+        box.volume = old_volume
+
+
 def main(argv):
     if len(argv) != 1:
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
@@ -253,6 +287,7 @@ def main(argv):
         engine(box, relay)
         ui(box)
         restart(box)
+        move(box)
         print("logs")
         logs = box.logs()
         check(TOKEN not in logs, "the relay token is never logged")
