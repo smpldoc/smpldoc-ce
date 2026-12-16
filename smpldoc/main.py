@@ -387,6 +387,13 @@ def _bundle_validate(args, out, err) -> int:
     return 0
 
 
+def portal_plugins(data_dir, env):
+    """For the portal's Plugins page (docs/PLUGINS.md): the running container's plugin states, and a live test that
+    runs in its own process like every plugin call, with a shorter limit so a page never waits long."""
+    from smpldoc.plugin_host import PluginHost, read_states
+    return (lambda: read_states(data_dir)), (lambda plugin: PluginHost(None, data_dir, env=env, timeout=20).test(plugin))
+
+
 def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdin=None):
     env = os.environ if env is None else env
     out, err = out or sys.stdout, err or sys.stderr
@@ -588,7 +595,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         accounts = open_accounts(config.data_dir)
         portal = Portal(accounts, lambda actor="portal": _open(config, actor=actor, env=env), mode=config.portal,
                         public_url=config.public_url, relay=lambda: _relay_info(config), log=log, collect=collect,
-                        health=health)
+                        health=health, **dict(zip(("plugin_states", "plugin_test"), portal_plugins(config.data_dir, env), strict=True)))
     server = build_server(config.bind, config.port, routes, portal=portal)
     # The portal's server in its own thread, started again if it stops on an error (SD-UI-202).
     threading.Thread(target=lambda: supervise(server.serve_forever, log, stop.wait), daemon=True).start()

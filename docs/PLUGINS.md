@@ -4,8 +4,8 @@ A plugin is a **typed setup** of something the container already knows how to do
 fill in its settings. The container checks every setup, tests it on request, runs it apart from
 everything else, and tells you whether it loaded, was refused or is broken.
 
-**Status: building.** The plugin manager and the first kind, `s3-watch`, work from the command line.
-Next: a Plugins page in the portal, then more kinds (uploading files to a bucket, Azure Blob, then
+**Status: building.** The plugin manager and the first kind, `s3-watch`, work from the command line and
+from the portal's **Admin → Plugins** page. Next: more kinds (uploading files to a bucket, Azure Blob, then
 Slack or Teams messages and AWS Lambda from [INTEGRATIONS.md](INTEGRATIONS.md)).
 
 ## What a plugin is, and is not
@@ -67,6 +67,20 @@ The import file is what `plugin-export` writes:
 A company can have up to 20 plugins. The state that `plugins` shows is what the running container last
 saw (`<data>/plugins/state.json`: names, kinds, states and codes only); "not run yet" means the container
 has not started with it.
+
+## In the portal
+
+Admins see **Admin → Plugins**. It does what the commands do, with the same checks:
+
+- Each mailbox lists its plugins, where each one looks, and its state: **Loaded**, **Broken** (with its
+  code), **Refused** (with the reason) or **Not run yet**. **Test** runs a live check and shows the answer;
+  **Delete** removes the plugin.
+- **Add** shows a form for each kind, built from the kind's settings: a list where a setting has fixed
+  choices, a hint under every field. A mistake keeps what you typed and says what is wrong. There is no
+  field for a key: a setting can only name a file that holds one.
+- **Export as a file** downloads the mailbox's setups. **Import from a file** takes that file pasted in;
+  one mistake, or a name already in use, adds none.
+- Below feature level 2 the page shows how to turn plugins on and has no form.
 
 ## `s3-watch`: a bucket folder as an inbox
 
