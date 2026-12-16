@@ -73,5 +73,5 @@ with code has its own version and files in `smpldoc/features.json`
 | deploy-self-host | Guide and compose file for one machine with Docker and a relay | built | `tests/test_self_host_doc.py`, `tests/test_container.py` | `SELF_HOST.md`. Runs the signed 0.1.0 image by digest |
 | deploy-kubernetes | Kubernetes example (kustomize) and guide | built | `tests/test_kubernetes.py`, CI `kubernetes` job | `DEPLOY_KUBERNETES.md`. Applied to a throwaway cluster under the `restricted` Pod Security Standard on every pull request |
 | deploy-aws | CloudFormation stacks (mail intake, bucket storage) and guide | building | `tests/test_cloudformation.py`, `tests/test_storage_template.py`, `cfn-lint` | Linted and statically checked, not yet deployed into a real account |
-| deploy-cloudflare | Deploy guide | planned | | |
+| deploy-cloudflare | Guide: mail through the relay, storage in R2, the portal on your own domain through Cloudflare Tunnel and Access | built | `tests/test_cloudflare_doc.py` | `DEPLOY_CLOUDFLARE.md`. The engine itself does not run on Cloudflare Workers or Containers: the guide says why |
 | deploy-azure | Deploy guide | planned | | Azure has no native inbound mail like SES: use the relay |

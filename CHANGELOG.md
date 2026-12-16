@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A Cloudflare guide** (`docs/DEPLOY_CLOUDFLARE.md`): take mail in through the relay, keep the journal,
+  originals and bundles in an R2 bucket, and open the portal on your own domain through Cloudflare Tunnel
+  with Cloudflare Access in front, with no open port. It also says why the engine itself does not run on
+  Cloudflare Workers or Containers.
+
 ### Changed
 
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run
