@@ -12,6 +12,12 @@ All notable changes to this project are documented here. The format follows
   originals and bundles in an R2 bucket, and open the portal on your own domain through Cloudflare Tunnel
   with Cloudflare Access in front, with no open port. It also says why the engine itself does not run on
   Cloudflare Workers or Containers.
+- **`s3-put`**, an upload plugin kind (`docs/PLUGINS.md`): a rule's `send` move (or a person) sends a job to it, and it writes
+  the job's files, and its values as `values.json` if you like, to an S3-compatible bucket at a path built
+  from `{company}`, `{job}`, `{date}`, `{file}`, `{value.NAME}` and other placeholders. Every placeholder is
+  cleaned to a safe path piece, and the plugin writes nothing outside the template's fixed start. The job
+  gets `<plugin>.files` for rules to read next; a failure holds it. A webhook and an upload plugin never
+  share a name in a mailbox.
 
 ### Changed
 
@@ -38,12 +44,6 @@ All notable changes to this project are documented here. The format follows
 - **Admin → Plugins** in the portal: list each mailbox's plugins with their state, test, add (a form
   built from the kind's settings), delete, export to a file and import from one, with the same checks
   as the commands. Below feature level 2 it says how to turn plugins on.
-- **`s3-put`**, an upload plugin kind: a rule's `send` move (or a person) sends a job to it, and it writes
-  the job's files, and its values as `values.json` if you like, to an S3-compatible bucket at a path built
-  from `{company}`, `{job}`, `{date}`, `{file}`, `{value.NAME}` and other placeholders. Every placeholder is
-  cleaned to a safe path piece, and the plugin writes nothing outside the template's fixed start. The job
-  gets `<plugin>.files` for rules to read next; a failure holds it. A webhook and an upload plugin never
-  share a name in a mailbox.
 - **`s3-watch`**, the first plugin kind: watch a folder of an S3-compatible bucket (AWS S3, Cloudflare
   R2, MinIO, Backblaze B2, Wasabi) and make a job of each new file whose name matches a pattern. Read
   only. Rules can tell its jobs apart by `from` (the plugin) and `subject` (the file's path).
