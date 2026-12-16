@@ -4,7 +4,7 @@ How to run smpldoc-ce on one machine you control, with mail coming in through a 
 shortest path from nothing to a working container. For SES and a bucket in your own AWS account
 instead of a relay, read [DEPLOY_AWS.md](DEPLOY_AWS.md).
 
-**How finished this is:** version 0.1.3 is released as a signed image. The container, the relay link,
+**How finished this is:** version 0.1.4 is released as a signed image. The container, the relay link,
 the portal and the commands below are built and tested.
 
 ## What you need
@@ -34,12 +34,12 @@ Put your own relay's address in `.env` instead if you run one.
 
 ## 2. Check the image and pull it
 
-`compose.yaml` names the 0.1.3 image by its digest, `sha256:b57f410165e9e00681322e44ba6b272df751e591d902e739ca4ab04367074700`, so it can never change
+`compose.yaml` names the 0.1.4 image by its digest, `sha256:a46b56240a25f246207c562f5d2fea787d84ccc4109d78d9f513860c4d551fa7`, so it can never change
 under you. Check that the release workflow signed it, with
 [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or later (cosign 2 does not find the signature):
 
 ```bash
-cosign verify ghcr.io/smpldoc/smpldoc-ce@sha256:b57f410165e9e00681322e44ba6b272df751e591d902e739ca4ab04367074700 \
+cosign verify ghcr.io/smpldoc/smpldoc-ce@sha256:a46b56240a25f246207c562f5d2fea787d84ccc4109d78d9f513860c4d551fa7 \
   --certificate-identity-regexp '^https://github.com/smpldoc/smpldoc-ce/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 docker compose pull

@@ -1,0 +1,143 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  smpldoc-ce bucket storage (SMPLDOC_STORAGE=s3). A private, versioned, encrypted S3 bucket for the
+  journal, documents and bundles, and a role that can list, read and write under one folder of it and
+  nothing else. The container uses the role, so no access key is made or stored. Guides:
+  docs/DEPLOY_AWS.md and docs/IDENTITY.md
+
+Parameters:
+  StoragePrefix:
+    Type: String
+    Default: smpldoc/
+    Description: The folder in the bucket smpldoc-ce uses (SMPLDOC_STORAGE_PREFIX). Ends with a slash, for example smpldoc/.
+    AllowedPattern: "^([A-Za-z0-9][A-Za-z0-9._-]*/)+$"
+    MaxLength: 200
+  NoncurrentVersionDays:
+    Type: Number
+    Default: 90
+    MinValue: 7
+    Description: An older version of an object, kept by versioning after it is replaced, is deleted after this many days. Current objects never expire.
+
+Resources:
+  StorageBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: !Ref NoncurrentVersionDays
+          - Id: abort-stuck-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  StorageBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StorageBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyPlainHttp
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt StorageBucket.Arn
+              - !Sub "${StorageBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  StoragePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Lets smpldoc-ce list, read and write its own folder of its storage bucket, and nothing else. It never deletes.
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ListOwnPrefix
+            Effect: Allow
+            Action: s3:ListBucket
+            Resource: !GetAtt StorageBucket.Arn
+            Condition:
+              StringLike:
+                s3:prefix:
+                  - !Sub "${StoragePrefix}"
+                  - !Sub "${StoragePrefix}*"
+          - Sid: ReadAndWriteOwnPrefix
+            Effect: Allow
+            Action:
+              - s3:GetObject
+              - s3:PutObject
+            Resource: !Sub "${StorageBucket.Arn}/${StoragePrefix}*"
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref StoragePolicy
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref InstanceRole
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      ManagedPolicyArns:
+        - !Ref StoragePolicy
+
+Outputs:
+  BucketName:
+    Description: The private, versioned bucket smpldoc-ce stores its journal, documents and bundles in.
+    Value: !Ref StorageBucket
+  InstanceProfileName:
+    Description: Attach this to the EC2 instance that runs smpldoc-ce.
+    Value: !Ref InstanceProfile
+  TaskRoleArn:
+    Description: Use this as the task role if you run smpldoc-ce on ECS.
+    Value: !GetAtt TaskRole.Arn
+  PolicyArn:
+    Description: Or attach this policy to a role the container already has, such as the one from mail-intake.yaml.
+    Value: !Ref StoragePolicy
+  SmpldocSettings:
+    Description: "The settings smpldoc-ce needs. No keys: it uses the role."
+    Value: !Sub "SMPLDOC_STORAGE=s3 SMPLDOC_STORAGE_BUCKET=${StorageBucket} SMPLDOC_STORAGE_REGION=${AWS::Region} SMPLDOC_STORAGE_PREFIX=${StoragePrefix}"
