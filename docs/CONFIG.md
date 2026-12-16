@@ -61,6 +61,7 @@ python -m smpldoc rules acme               # rules, forward targets and job move
 python -m smpldoc add-company acme "Acme"  # a company's mail address is acme@<your domain>
 python -m smpldoc journal-verify           # check the journal's hash chain; safe beside a running container
 python -m smpldoc preflight                # every upgrade check with this image, as JSON; reads only (UPGRADES.md)
+python -m smpldoc report [--logs FILE]     # a redacted support file for a bug report; --logs - reads docker compose logs (UPGRADES.md)
 python -m smpldoc restore                  # rebuild the database from the journal (stop the container first)
 python -m smpldoc replay --to 120 then.db  # the state as of event 120, in a new file, for reading
 python -m smpldoc job-rewind acme JOB 120  # put one job back as it was at event 120 (a new event)

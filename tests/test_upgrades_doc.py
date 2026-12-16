@@ -33,9 +33,16 @@ class UpgradeGuideTest(unittest.TestCase):
             self.assertIn(command, USAGE, f"{command} is not a command of this version")
 
     def test_planned_parts_are_marked_planned(self):
-        for planned in ("`report` and a canary",):
-            line = next(line for line in GUIDE.splitlines() if line.startswith(f"| {planned}"))
-            self.assertIn("planned", line.lower(), f"{planned} is described as built: {line}")
+        planned = [line for line in GUIDE.splitlines() if line.startswith("|") and "| Planned" in line]
+        for line in planned:
+            self.assertNotIn("Built", line)
+
+    def test_the_canary_and_report_sections_say_what_they_do(self):
+        self.assertIn("## After the switch", GUIDE)
+        self.assertIn("## Report a problem", GUIDE)
+        self.assertIn("SD-UPG-101", GUIDE)
+        self.assertIn("run --rm smpldoc report", GUIDE)
+        self.assertIn("never rolls back on its own", GUIDE)
 
     def test_the_upgrade_test_is_built_and_says_what_it_checks(self):
         line = next(line for line in GUIDE.splitlines() if line.startswith("| Upgrade test on every pull request"))

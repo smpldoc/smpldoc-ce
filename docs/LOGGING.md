@@ -26,7 +26,7 @@ Every line is in exactly one lane. A problem in one lane does not mean the other
 |---|---|---|
 | `engine` | Collecting mail and every step of a job | `engine.mail_in`, `engine.runner`, `engine.extract`, `engine.bundle`, `engine.rules`, `engine.finish`, `engine.deliver`, `engine.send` |
 | `ui` | The portal: sign-in, job moves, people | `ui.portal`, `ui.auth`, `ui.jobs`, `ui.people` |
-| `lifecycle` | Starting and stopping, and what the container needs from you | `lifecycle.container`, `lifecycle.portal` |
+| `lifecycle` | Starting and stopping, and what the container needs from you | `lifecycle.container`, `lifecycle.portal`, `lifecycle.upgrade` |
 
 The journal is the fourth record: who changed what, kept for good ([DURABILITY.md](DURABILITY.md)).
 The log never copies it.

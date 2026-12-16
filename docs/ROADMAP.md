@@ -90,7 +90,7 @@ upgrade is a short, checked restart of the signed image. One pull request each, 
 4. **`preflight`** (built): one read-only check of the operator's data with the new image, as JSON.
 5. **Upgrade test in `_auto:deploy`** (built): data written by each of the last three releases is upgraded,
    checked, rolled back and checked again on every pull request.
-6. **`report` and a canary:** a redacted support file, and a check on the first jobs after a switch.
+6. **`report` and a canary** (built): a redacted support file, and a check on the first jobs after a switch.
 
 ## Later
 
