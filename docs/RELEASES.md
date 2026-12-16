@@ -67,6 +67,7 @@ status` and `/metrics` show them for a running container, so two images can be c
 | Every action pinned to a full commit SHA, every base image to a digest | `scripts/check_repo.py` (CI) |
 | No `pull_request_target`, read-only default permissions, no download piped to a shell | `scripts/check_repo.py` (CI) |
 | No committed secret, personal address or private link | `scripts/check_repo.py` (CI), GitHub secret scanning |
+| The only stored secret is an optional, read-only Docker Hub token that `_auto:deploy` uses to pull the base image; `_manual:release` uses none ([decision 0007](decisions/0007-optional-docker-hub-login-in-ci.md)) | `tests/test_ci_docker_login.py` |
 | Code scanning (CodeQL) and OpenSSF Scorecard | GitHub code scanning, `scorecard.yml` |
 | Image scanned for high and critical vulnerabilities on every pull request, and again on the tagged commit before publishing | `_auto:deploy`, `_manual:release` |
 | The built image is run end to end (mail in, rules, portal sign-in, restart, clean logs) | `scripts/image_smoke.py` in `_auto:deploy` and `_manual:release` |
