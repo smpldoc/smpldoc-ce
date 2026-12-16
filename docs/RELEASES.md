@@ -62,7 +62,7 @@ status` and `/metrics` show them for a running container, so two images can be c
 
 | Control | Where |
 | --- | --- |
-| `main` takes changes only through reviewed pull requests with passing checks | Repository rules |
+| Only maintainers can change `main`, and it cannot be deleted or force-pushed. Changes arrive as pull requests, and a release re-runs every check on the tagged commit before it publishes | Repository rules, `_manual:release` |
 | Version tags cannot be moved or deleted; releases cannot be edited | Repository rules, immutable releases |
 | Every action pinned to a full commit SHA, every base image to a digest | `scripts/check_repo.py` (CI) |
 | No `pull_request_target`, read-only default permissions, no download piped to a shell | `scripts/check_repo.py` (CI) |
