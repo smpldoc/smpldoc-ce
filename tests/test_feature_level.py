@@ -19,6 +19,9 @@ from tests.contracts import journaled
 from tests.test_journaled_store import busy_day, dump
 
 
+NEWER = levels.MAX_LEVEL + 1  # what a newer release would read up to
+
+
 def store_on(journal):
     return JournaledStore(SqliteStore(":memory:"), journal, scratch=lambda: SqliteStore(":memory:"))
 
@@ -143,13 +146,13 @@ class RaisingTheLevel(unittest.TestCase):
             self.assertEqual(dump(view), dump(self.store.view))
 
     def test_an_older_image_refuses_a_data_folder_raised_past_it(self):
-        with mock.patch.object(levels, "MAX_LEVEL", 2):
-            self.store.raise_feature_level(2)
+        with mock.patch.object(levels, "MAX_LEVEL", NEWER):
+            self.store.raise_feature_level(NEWER)
         with self.assertRaises(JournalTooNew) as caught:
-            store_on(self.store.journal)  # this image: MAX_LEVEL 1
+            store_on(self.store.journal)  # this image
         message = str(caught.exception)
-        self.assertIn("feature level 2", message)
-        self.assertIn("reads up to 1", message)
+        self.assertIn(f"feature level {NEWER}", message)
+        self.assertIn(f"reads up to {levels.MAX_LEVEL}", message)
         self.assertIn("UPGRADES.md", message)
 
 
@@ -181,18 +184,18 @@ class Commands(unittest.TestCase):
         code, out, _ = self.cli("feature-level")
         self.assertEqual(code, 0)
         self.assertIn("feature level 1", out)
-        self.assertIn("reads up to 1", out)
+        self.assertIn(f"reads up to {levels.MAX_LEVEL}", out)
 
     def test_raise_at_the_highest_level_changes_nothing(self):
+        self.assertEqual(self.cli("feature-level", "raise")[0], 0)
         code, out, _ = self.cli("feature-level", "raise")
         self.assertEqual(code, 0)
         self.assertIn("already", out)
 
     def test_raise_warns_that_older_versions_stop_working(self):
-        with mock.patch.object(levels, "MAX_LEVEL", 2):
-            code, out, _ = self.cli("feature-level", "raise")
+        code, out, _ = self.cli("feature-level", "raise")
         self.assertEqual(code, 0)
-        self.assertIn("raised to 2", out)
+        self.assertIn(f"raised to {levels.MAX_LEVEL}", out)
         self.assertIn("older", out)
 
     def test_bad_arguments_print_usage(self):
@@ -204,14 +207,14 @@ class Commands(unittest.TestCase):
         self.assertEqual(json.loads(out)["feature_level"], {"data": 1, "image": levels.MAX_LEVEL})
 
     def test_commands_on_a_folder_from_a_newer_version_stop_with_the_code(self):
-        with mock.patch.object(levels, "MAX_LEVEL", 2):
+        with mock.patch.object(levels, "MAX_LEVEL", NEWER):
             self.assertEqual(self.cli("feature-level", "raise")[0], 0)
         code, _, err = self.cli("jobs", "acme")
         self.assertEqual(code, 3)
         self.assertIn("SD-STORE-105", err)
 
     def test_run_refuses_to_start_and_logs_the_code(self):
-        with mock.patch.object(levels, "MAX_LEVEL", 2):
+        with mock.patch.object(levels, "MAX_LEVEL", NEWER):
             self.cli("feature-level", "raise")
         env = {**self.env, "SMPLDOC_RELAY_URL": "https://relay.example.test", "SMPLDOC_RELAY_TOKEN": "tok",
                "SMPLDOC_PORTAL": "off", "SMPLDOC_PORT": "18089"}  # refused before it listens
@@ -220,7 +223,7 @@ class Commands(unittest.TestCase):
         lines = [json.loads(line) for line in err.getvalue().splitlines() if line.startswith("{")]
         refused = [line for line in lines if line.get("event") == "refused"]
         self.assertEqual(len(refused), 1)
-        self.assertEqual((refused[0]["code"], refused[0]["lane"], refused[0]["image_reads_up_to"]), ("SD-STORE-105", "lifecycle", 1))
+        self.assertEqual((refused[0]["code"], refused[0]["lane"], refused[0]["image_reads_up_to"]), ("SD-STORE-105", "lifecycle", levels.MAX_LEVEL))
         self.assertIn("Refusing to start", err.getvalue())
 
     def test_the_code_is_in_the_catalog_as_an_error(self):

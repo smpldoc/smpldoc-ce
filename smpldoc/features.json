@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.3.0",
+      "version": "1.4.0",
       "status": "built",
       "paths": [
         "smpldoc/__init__.py",
@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "built",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -95,7 +95,7 @@
       ]
     },
     "store-sqlite": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "built",
       "paths": [
         "smpldoc/adapters/sqlite_store.py"
@@ -110,7 +110,7 @@
       ]
     },
     "journaled-store": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "built",
       "paths": [
         "smpldoc/domain/journaled_store.py"
@@ -124,7 +124,7 @@
       ]
     },
     "blob-s3": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/adapters/s3_storage.py",
@@ -256,7 +256,7 @@
       ]
     },
     "feature-versions": {
-      "version": "1.0.1",
+      "version": "1.0.2",
       "status": "built",
       "paths": [
         "smpldoc/features.json",
@@ -285,7 +285,7 @@
       ]
     },
     "log-lanes": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "built",
       "paths": [
         "smpldoc/logs.py",
@@ -293,14 +293,14 @@
       ]
     },
     "component-health": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "built",
       "paths": [
         "smpldoc/health.py"
       ]
     },
     "feature-level": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "built",
       "paths": [
         "smpldoc/domain/levels.py"
@@ -335,6 +335,23 @@
         "smpldoc/watchdog.py",
         "smpldoc/domain/strikes.py",
         "smpldoc/adapters/fs_strikes.py"
+      ]
+    },
+    "plugins": {
+      "version": "0.1.0",
+      "status": "building",
+      "paths": [
+        "smpldoc/domain/plugins.py",
+        "smpldoc/plugin_host.py",
+        "smpldoc/plugin_cli.py",
+        "smpldoc/plugin_kinds/__init__.py"
+      ]
+    },
+    "plugin-s3-watch": {
+      "version": "0.1.0",
+      "status": "building",
+      "paths": [
+        "smpldoc/plugin_kinds/s3_watch.py"
       ]
     }
   }

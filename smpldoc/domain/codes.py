@@ -3,7 +3,7 @@
 A code names a kind of problem, never one occurrence. It is never reused for something else: a code
 that is no longer raised stays listed in docs/ERRORS.md as retired. Areas: MAIL (collecting mail),
 RUN (the collection cycle), READ (reading documents), STORE (bundles and saved results), RULE (routing
-rules), SEND (forwarding), UI (the portal), UPG (after an upgrade). Each entry is (level, what happened, what to do).
+rules), SEND (forwarding), PLUG (plugins), UI (the portal), UPG (after an upgrade). Each entry is (level, what happened, what to do).
 """
 
 CODES = {
@@ -72,6 +72,16 @@ CODES = {
     "SD-HOOK-102": ("error", "Sending a job to its webhook failed on every attempt, or the webhook refused it.",
                     "Check that the webhook's service is up and its address is right (hooks), then send the job "
                     "again from the portal (INTEGRATIONS.md)."),
+    "SD-PLUG-101": ("warn", "A plugin call failed: its service could not be reached, refused the keys, or the plugin's "
+                            "process crashed or ran out of time. The rest of the container is not affected.",
+                    "Nothing to do unless SD-PLUG-102 follows for the same plugin. Its files wait where they are."),
+    "SD-PLUG-102": ("error", "A plugin failed three times in a row and is paused for 15 minutes, then tried again. Mail, "
+                             "jobs and other plugins carry on.",
+                    "Run plugin-test COMPANY NAME to see why (a bucket, its keys or its address), fix the setup, and it "
+                    "resumes by itself. If it keeps happening, run report and attach the file to a bug report."),
+    "SD-PLUG-103": ("error", "A plugin's saved settings are refused by this version's checks, so it does not run.",
+                    "Run plugins COMPANY to see the reason, then plugin-delete and plugin-add it with settings this "
+                    "version accepts (PLUGINS.md)."),
     "SD-UI-101": ("warn", "A portal sign-in failed.",
                   "Expected now and then. Many in a row mean someone is guessing: the account locks itself. Check who "
                   "can reach the portal."),

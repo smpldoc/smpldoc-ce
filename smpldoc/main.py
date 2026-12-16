@@ -30,6 +30,7 @@ from smpldoc.collect import Collector
 from smpldoc.adapters.webhook_out import WebhookOut
 from smpldoc.mail_source import build_mail_in, build_mail_out
 from smpldoc.portal.cli import COMMANDS as PEOPLE_COMMANDS, open_accounts, run_people
+from smpldoc.plugin_cli import COMMANDS as PLUGIN_COMMANDS, run_plugins
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 _clean = clean
@@ -455,6 +456,9 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
                                 pace=RELAY_PACE if config.relay_url else 0, lease=RELAY_LEASE if config.relay_url else None)
             finally:
                 store.close()
+        if command in PLUGIN_COMMANDS:  # docs/PLUGINS.md
+            config = load(env, need_relay=False)
+            return run_plugins(command, args, lambda: _open(config, env=env), config.data_dir, env, out, err, stdin)
         if command in ADMIN_COMMANDS:
             store = _open(load(env, need_relay=False), env=env)
             try:
@@ -499,7 +503,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ...]  (see docs/ROUTING.md, docs/INTEGRATIONS.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ... | plugin-kinds | plugins | plugin-add | plugin-test | plugin-delete | plugin-import | plugin-export]  (see docs/ROUTING.md, docs/INTEGRATIONS.md, docs/PLUGINS.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
@@ -562,6 +566,9 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         from smpldoc.adapters.local_reader import LocalReader
         reader = LocalReader(os.path.join(config.data_dir, "scratch"), languages=config.reader_languages,
                              max_pages=config.reader_max_pages, progress=pulse.tick)
+    # Plugins that bring work in sit beside the mail source, each call in its own process (docs/PLUGINS.md).
+    from smpldoc.plugin_host import PluginHost, PluginMailIn
+    mail_in = PluginMailIn(mail_in, PluginHost(store, config.data_dir, env=env, log=log, max_bytes=config.max_message_bytes))
     runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,

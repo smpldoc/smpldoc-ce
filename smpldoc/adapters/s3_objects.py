@@ -73,6 +73,11 @@ class S3Objects:
 
     def list(self, prefix, start_after=None):
         """Keys under prefix (relative to this client's prefix), in order, after start_after."""
+        for key, _size, _etag in self.entries(prefix, start_after):
+            yield key
+
+    def entries(self, prefix, start_after=None):
+        """(key, size, etag) under prefix, as list() gives keys. Size is -1 and etag "" when the listing leaves them out."""
         token = None
         while True:
             q = f"list-type=2&max-keys={self.page}&prefix={quote(self.prefix + prefix, safe='')}"
@@ -91,9 +96,11 @@ class S3Objects:
             for el in root:
                 tag = el.tag.rsplit("}", 1)[-1]
                 if tag == "Contents":
-                    key = next((c.text for c in el if c.tag.endswith("Key")), None) or ""
+                    fields = {c.tag.rsplit("}", 1)[-1]: (c.text or "") for c in el}
+                    key = fields.get("Key", "")
+                    size = fields.get("Size", "")
                     if key.startswith(self.prefix):
-                        yield key[len(self.prefix):]
+                        yield key[len(self.prefix):], int(size) if size.isdigit() else -1, fields.get("ETag", "").strip('"')
                 elif tag == "IsTruncated":
                     truncated = (el.text or "").strip() == "true"
                 elif tag == "NextContinuationToken":

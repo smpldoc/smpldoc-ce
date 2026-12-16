@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from smpldoc.domain.deliver import valid_address, valid_name
 from smpldoc.domain.errors import HookError
 from smpldoc.domain.hooks import validate_hook
+from smpldoc.domain.plugins import MAX_PLUGINS, Plugin, validate_plugin
 from smpldoc.domain.ids import new_id
 from smpldoc.domain.models import Company, Condition, Document, Event, FieldValue, Hook, Job, PENDING, Rule, Target
 
@@ -43,6 +44,8 @@ CREATE TABLE IF NOT EXISTS forward_target (
   company_id TEXT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, PRIMARY KEY (company_id, name));
 CREATE TABLE IF NOT EXISTS webhook (
   company_id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, settings TEXT NOT NULL, PRIMARY KEY (company_id, name));
+CREATE TABLE IF NOT EXISTS plugin (
+  company_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, settings TEXT NOT NULL, PRIMARY KEY (company_id, name));
 CREATE TABLE IF NOT EXISTS journal_state (id INTEGER PRIMARY KEY CHECK (id = 1), applied INTEGER NOT NULL);
 INSERT OR IGNORE INTO journal_state VALUES (1, 0);
 -- Its own table, not a column of journal_state: 0.1.1 inserts exactly two values there (docs/UPGRADES.md).
@@ -204,7 +207,7 @@ class SqliteStore:
                                (level, level)).rowcount > 0
 
     def has_data(self):
-        return any(self.db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("company", "job", "rule", "forward_target", "webhook"))
+        return any(self.db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("company", "job", "rule", "forward_target", "webhook", "plugin"))
 
     def _new_id(self):
         return self._apply.new_id()
@@ -467,3 +470,30 @@ class SqliteStore:
     @_journaled
     def delete_hook(self, company_id, name):
         return self.db.execute("DELETE FROM webhook WHERE company_id = ? AND name = ?", (company_id, name)).rowcount > 0
+
+    # ---- plugins (docs/PLUGINS.md) -------------------------------------------------------------
+    @_journaled
+    def add_plugin(self, company_id, name, kind, settings):
+        settings = validate_plugin(name, kind, settings)  # PluginError: the reason, safe to show
+        if self.db.execute("SELECT COUNT(*) FROM plugin WHERE company_id = ?", (company_id,)).fetchone()[0] >= MAX_PLUGINS:
+            raise ValueError(f"a company can have at most {MAX_PLUGINS} plugins")
+        try:
+            self.db.execute("INSERT INTO plugin VALUES (?,?,?,?)", (company_id, name, kind, json.dumps(settings, sort_keys=True)))
+        except sqlite3.IntegrityError:
+            raise ValueError(f"a plugin named {name!r} already exists") from None
+        return Plugin(company_id, name, kind, settings)
+
+    def get_plugin(self, company_id, name):
+        row = self.db.execute("SELECT company_id, name, kind, settings FROM plugin WHERE company_id = ? AND name = ?",
+                              (company_id, name)).fetchone()
+        return Plugin(*row[:3], json.loads(row[3])) if row else None
+
+    def list_plugins(self, company_id=None):
+        """One company's plugins, or every company's (the container runs them all)."""
+        where, args = ("WHERE company_id = ?", (company_id,)) if company_id is not None else ("", ())
+        return [Plugin(*r[:3], json.loads(r[3])) for r in
+                self.db.execute(f"SELECT company_id, name, kind, settings FROM plugin {where} ORDER BY company_id, name", args)]  # noqa: S608 - fixed text
+
+    @_journaled
+    def delete_plugin(self, company_id, name):
+        return self.db.execute("DELETE FROM plugin WHERE company_id = ? AND name = ?", (company_id, name)).rowcount > 0

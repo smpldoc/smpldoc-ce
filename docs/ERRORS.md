@@ -173,6 +173,31 @@ Nothing to do unless SD-HOOK-102 follows for the same trace.
 Check that the webhook's service is up and its address is right (hooks), then send the job again from
 the portal ([INTEGRATIONS.md](INTEGRATIONS.md)).
 
+## Plugins (`PLUG`)
+
+### SD-PLUG-101
+
+**warn.** A plugin call failed: its service could not be reached, refused the keys, or the plugin's
+process crashed or ran out of time. The rest of the container is not affected.
+
+Nothing to do unless SD-PLUG-102 follows for the same plugin. Its files wait where they are.
+
+### SD-PLUG-102
+
+**error.** A plugin failed three times in a row and is paused for 15 minutes, then tried again. Mail,
+jobs and other plugins carry on.
+
+Run `plugin-test COMPANY NAME` to see why (a bucket, its keys or its address), fix the setup, and it
+resumes by itself. If it keeps happening, run `report` and attach the file to a bug report
+([PLUGINS.md](PLUGINS.md)).
+
+### SD-PLUG-103
+
+**error.** A plugin's saved settings are refused by this version's checks, so it does not run.
+
+Run `plugins COMPANY` to see the reason, then `plugin-delete` and `plugin-add` it with settings this
+version accepts ([PLUGINS.md](PLUGINS.md)).
+
 ## The portal (`UI`)
 
 ### SD-UI-101

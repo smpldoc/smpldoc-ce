@@ -16,13 +16,15 @@ than guess. Pure functions: nothing here touches a file.
 """
 
 # The highest feature level this version reads and can raise a data folder to.
-MAX_LEVEL = 1
+MAX_LEVEL = 2
 
 # Store method -> {event version: the feature level needed to write it}.
 VERSIONS = {method: {1: 1} for method in (
     "add_company", "create_job", "set_status", "complete_job", "move_job", "settle_delivery", "restore_job",
     "add_event", "add_rule", "set_rule_enabled", "delete_rule", "add_target", "delete_target", "settle_send", "wait_send", "add_hook",
     "delete_hook", "set_feature_level")}
+# Level 2: plugins (docs/PLUGINS.md). A version that reads only level 1 stops at start on a folder raised to 2.
+VERSIONS.update({"add_plugin": {1: 2}, "delete_plugin": {1: 2}})
 
 UPCAST = {}    # (method, version) -> function: args at that version -> args at version + 1
 DOWNCAST = {}  # (method, version) -> function: args at that version -> args at version - 1

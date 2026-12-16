@@ -15,6 +15,7 @@ finished that part is.
 | [LOGGING.md](LOGGING.md) | The log: engine, ui and lifecycle lanes, one trace per job, and what a line never holds |
 | [ERRORS.md](ERRORS.md) | Every error code in the log: what happened and what to do |
 | [INTEGRATIONS.md](INTEGRATIONS.md) | Send a job to a webhook (n8n, Zapier, Make, your own API), wait for the answer and keep it |
+| [PLUGINS.md](PLUGINS.md) | Plugins: typed setups the container checks, tests and runs apart from everything else. First kind: watch a bucket folder and make a job of each new file |
 | [SCALING.md](SCALING.md) | How much one container takes: the `load` command, batching or queue processing, and the plan for workers |
 | [RESILIENCE.md](RESILIENCE.md) | What runs inside the container, what restarts what, and how it recovers from too-large mail, a job that keeps breaking, a hang, and work that stops moving |
 | [MONITORING.md](MONITORING.md) | Health per part at `/health`, and watching it from Prometheus or Grafana: when mail was last collected, and alerts when it stops |

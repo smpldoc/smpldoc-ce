@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Plugins** (`docs/PLUGINS.md`). A management layer for typed setups of kinds that ship in the image:
+  `plugin-kinds`, `plugin-add`, `plugins`, `plugin-test`, `plugin-delete`, `plugin-import` and
+  `plugin-export`. Every setup is checked against its kind's settings before it is saved or run, and a
+  typo or a wrong type is refused with the reason. Each call into a plugin runs in its own short-lived
+  process with a time and memory limit; three failures in a row pause that plugin for 15 minutes
+  (`SD-PLUG-101`, `SD-PLUG-102`), a setup this version refuses is never run (`SD-PLUG-103`), and
+  `/health` shows the new part `engine.plugins`. Mail, jobs and other plugins carry on. Plugins are
+  journal events at **feature level 2**: run `feature-level raise` (after a backup) to use them.
+- **`s3-watch`**, the first plugin kind: watch a folder of an S3-compatible bucket (AWS S3, Cloudflare
+  R2, MinIO, Backblaze B2, Wasabi) and make a job of each new file whose name matches a pattern. Read
+  only. Rules can tell its jobs apart by `from` (the plugin) and `subject` (the file's path).
+
 - **Self-healing.** The container now gets itself out of four kinds of trouble on its own
   (`docs/RESILIENCE.md`, which also shows what runs inside the container):
   - Mail over `SMPLDOC_MAX_MESSAGE_BYTES` is no longer fetched again every cycle until the relay drops

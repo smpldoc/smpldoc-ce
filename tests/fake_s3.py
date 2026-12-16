@@ -4,6 +4,7 @@ Every request must be signed; the signature is recomputed from the request as re
 import hashlib
 import re
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
@@ -17,6 +18,7 @@ ACCESS, SECRET, REGION = "TESTACCESSKEY", "test-secret-key", "us-east-1"
 class FakeS3:
     def __init__(self, bucket="mail", list_body=None):
         self.bucket, self.objects, self.requests, self.list_body = bucket, {}, [], list_body
+        self.hang = 0
         self.lock = threading.Lock()
         s3 = self
 
@@ -52,6 +54,8 @@ class FakeS3:
                 return parts[0], (parts[1] if len(parts) > 1 else ""), u.query
 
             def do_GET(self):
+                if s3.hang:  # a bucket that never answers in time
+                    time.sleep(s3.hang)
                 if not self._verify():
                     return self._reply(403, b"<Error><Code>SignatureDoesNotMatch</Code></Error>")
                 bucket, key, query = self._split()
@@ -68,7 +72,8 @@ class FakeS3:
                         '<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
                         f"<Name>{bucket}</Name><KeyCount>{len(keys)}</KeyCount><IsTruncated>{'true' if more else 'false'}</IsTruncated>"
                         + (f"<NextContinuationToken>{escape(keys[-1])}</NextContinuationToken>" if more else "")
-                        + "".join(f"<Contents><Key>{escape(k)}</Key><Size>{len(s3.objects[k])}</Size></Contents>" for k in keys)
+                        + "".join(f"<Contents><Key>{escape(k)}</Key><Size>{len(s3.objects[k])}</Size>"
+                                  f"<ETag>&quot;{hashlib.md5(s3.objects[k], usedforsecurity=False).hexdigest()}&quot;</ETag></Contents>" for k in keys)
                         + "</ListBucketResult>")
                     return self._reply(200, body.encode(), [("Content-Type", "application/xml")])
                 if key not in s3.objects:

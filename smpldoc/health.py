@@ -23,6 +23,7 @@ PARTS = {  # part: (critical, what people call it)
     "engine.rules": (False, "Routing rules"),
     "engine.deliver": (False, "Forwarding"),
     "engine.send": (False, "Webhooks"),
+    "engine.plugins": (False, "Plugins"),
     "engine.flow": (False, "Jobs moving"),
     "ui.portal": (False, "The portal"),
     "lifecycle.upgrade": (False, "The last upgrade"),
@@ -30,7 +31,7 @@ PARTS = {  # part: (critical, what people call it)
 # Which part a log line's component belongs to.
 PART_OF = {"engine.mail_in": "engine.mail_in", "engine.runner": "engine.runner", "engine.extract": "engine.extract",
            "engine.bundle": "engine.storage", "engine.finish": "engine.storage", "engine.rules": "engine.rules",
-           "engine.deliver": "engine.deliver", "engine.send": "engine.send", "engine.flow": "engine.flow", "ui.portal": "ui.portal", "ui.auth": "ui.portal", "ui.jobs": "ui.portal",
+           "engine.deliver": "engine.deliver", "engine.send": "engine.send", "engine.plugins": "engine.plugins", "engine.flow": "engine.flow", "ui.portal": "ui.portal", "ui.auth": "ui.portal", "ui.jobs": "ui.portal",
            "ui.people": "ui.portal", "lifecycle.upgrade": "lifecycle.upgrade"}
 # Warnings that mean a part is not working now. Others are a retry in progress, or expected (a wrong password).
 BROKEN_WARNINGS = frozenset({"SD-MAIL-101", "SD-SEND-104", "SD-UPG-101", "SD-RUN-105"})
