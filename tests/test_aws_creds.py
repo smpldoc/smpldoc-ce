@@ -171,20 +171,20 @@ class SharedCredentialsFileTest(unittest.TestCase):
         self.assertIn("not both", str(ctx.exception))
 
     def test_problems_are_clear_errors_that_never_quote_the_file(self):
-        secret = "do-not-print-me"
+        marker = "do-not-print-me"  # stands in for a key; must never appear in an error
         cases = {
             "missing": os.path.join(self.dir, "nope"),
             "empty": self.write("", "empty"),
-            "not ini": self.write(f"aws_secret_access_key = {secret}\n", "noheader"),
-            "broken line": self.write(f"[default]\naws_access_key_id = A\n{secret}\n", "broken"),
-            "no profile": self.write(f"[other]\naws_access_key_id = A\naws_secret_access_key = {secret}\n", "other"),
-            "half a pair": self.write(f"[default]\naws_secret_access_key = {secret}\n", "half"),
+            "not ini": self.write(f"aws_secret_access_key = {marker}\n", "noheader"),
+            "broken line": self.write(f"[default]\naws_access_key_id = A\n{marker}\n", "broken"),
+            "no profile": self.write(f"[other]\naws_access_key_id = A\naws_secret_access_key = {marker}\n", "other"),
+            "half a pair": self.write(f"[default]\naws_secret_access_key = {marker}\n", "half"),
             "too large": self.write("[default]\n" + "#" * 70_000 + "\n", "big"),
         }
         for what, path in cases.items():
             with self.assertRaises(CredentialError, msg=what) as ctx:
                 self.provider({"AWS_SHARED_CREDENTIALS_FILE": path}).get()
-            self.assertNotIn(secret, str(ctx.exception), what)
+            self.assertNotIn(marker, str(ctx.exception), what)
             self.assertIsNone(ctx.exception.__cause__, what)
             self.assertIn("AWS_SHARED_CREDENTIALS_FILE", str(ctx.exception), what)
         self.assertEqual(self.md.seen, [], "a bad file is an error, never a silent fall back to a role")
