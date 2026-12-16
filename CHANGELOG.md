@@ -14,6 +14,12 @@ All notable changes to this project are documented here. The format follows
   source, and refuses a running container or a target that already has a journal (`docs/RECOVERY.md`).
 - `SMPLDOC_STORAGE_REGION=auto`, the region Cloudflare R2's own docs give, is accepted when
   `SMPLDOC_STORAGE_ENDPOINT` is set. `us-east-1` still works for R2.
+
+- **`docs/IDENTITY.md`**: how the container proves who it is to the relay, buckets, mail servers and
+  webhooks; the exact access policy for bucket storage and for mail in; a token for one R2 bucket, a
+  MinIO user and an IAM user; secrets on Docker Compose, Kubernetes and ECS; and what is not built yet.
+  A test keeps its policies equal to what the code and the AWS template use.
+
 - **S3 keys from a file.** `AWS_SHARED_CREDENTIALS_FILE` names a key file in the AWS credentials format
   (profile `AWS_PROFILE`, default `default`), so a Cloudflare R2 or MinIO key, or an AWS key used from
   outside AWS, can be a Docker or Kubernetes secret instead of an environment variable. Only static keys
@@ -32,6 +38,13 @@ All notable changes to this project are documented here. The format follows
     (`SD-RUN-104`, exit code 70).
   - Forwards and webhook calls queued with nothing done for `SMPLDOC_STALL_MINUTES` (default 60) are
     reported (`SD-RUN-105`), and `/health` shows the new part `engine.flow` as degraded.
+- **Kubernetes example** (`deploy/kubernetes`, `docs/DEPLOY_KUBERNETES.md`): one locked-down pod for EKS,
+  AKS, GKE or your own cluster. It passes the `restricted` Pod Security Standard, has no Kubernetes API
+  token, publishes nothing outside the cluster, lets nothing connect in, and links to the relay once from
+  an init step. Every pull request applies it to a throwaway cluster and checks it.
+- **Weekly scan of the released image.** `_auto:deploy` now also runs every Monday, and scans the image
+  `compose.yaml` names, for both platforms, against new vulnerability data. A failed run means a patch
+  release.
 - **Every release tests the image people actually pull.** After publishing, `_manual:release` pulls the
   image back by digest with no sign-in, checks its signature and runs the end-to-end and PDF and image
   tests on `linux/amd64` and on `linux/arm64` (Apple Silicon Macs on Docker Desktop, AWS Graviton). Until

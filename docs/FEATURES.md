@@ -69,6 +69,7 @@ with code has its own version and files in `smpldoc/features.json`
 | mcp | MCP server: search cards, read bundles | planned | | Read only by default, same OIDC tokens |
 | container-release | Sign, SBOM and publish the image on a version tag | building | `tests/test_release_workflow.py` | `_manual:release`, `RELEASES.md`. Runs for the first time at the first release |
 | deploy-self-host | Guide and compose file for one machine with Docker and a relay | built | `tests/test_self_host_doc.py`, `tests/test_container.py` | `SELF_HOST.md`. Runs the signed 0.1.0 image by digest |
+| deploy-kubernetes | Kubernetes example (kustomize) and guide | built | `tests/test_kubernetes.py`, CI `kubernetes` job | `DEPLOY_KUBERNETES.md`. Applied to a throwaway cluster under the `restricted` Pod Security Standard on every pull request |
 | deploy-aws | CloudFormation stack and guide | building | `tests/test_cloudformation.py`, `cfn-lint` | Linted and statically checked, not yet deployed into a real account |
 | deploy-cloudflare | Deploy guide | planned | | |
 | deploy-azure | Deploy guide | planned | | Azure has no native inbound mail like SES: use the relay |

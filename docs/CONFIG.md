@@ -86,7 +86,8 @@ Bucket storage needs `s3:ListBucket` on the bucket (for the prefix) and `s3:GetO
    Set this or the two variables, not both. To change a key, replace the file and restart the container.
 3. An ECS task role, then an EC2 instance role (IMDSv2). Preferred on AWS: no key is stored at all.
 
-See [DEPLOY_AWS.md](DEPLOY_AWS.md). A key file for an R2 token limited to one bucket, with Docker Compose:
+See [DEPLOY_AWS.md](DEPLOY_AWS.md), and [IDENTITY.md](IDENTITY.md) for the exact access policies and secrets on
+Compose, Kubernetes and ECS. A key file for an R2 token limited to one bucket, with Docker Compose:
 
 ```ini
 # r2_credentials: readable by the container's user only (chown 10001, chmod 400), never committed
