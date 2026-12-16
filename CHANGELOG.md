@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-16
+
 ### Added
 
 - **`deploy/aws/storage.yaml`**: a CloudFormation template for `SMPLDOC_STORAGE=s3`. It makes a private,
