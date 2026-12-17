@@ -39,7 +39,7 @@ Every page, grouped by what you are trying to do.
 | [BUNDLE_FORMAT.md](BUNDLE_FORMAT.md) | The document bundle: files, schemas, versions |
 | [RELAY_PROTOCOL.md](RELAY_PROTOCOL.md) | How the container pulls mail from a relay, so anyone can run one |
 | [RELEASES.md](RELEASES.md) | How a release is made and signed, and how to check one before you run it |
-| [decisions/](decisions/) | Records of security choices: releases from reviewed tags, portal access, upgrades by restart, the optional Docker Hub login in CI |
+| [decisions/](decisions/) | Records of security choices: releases from reviewed tags, portal access, upgrades by restart |
 
 ## About the project
 
