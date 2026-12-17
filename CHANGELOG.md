@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A pull request text check** (`scripts/check_pr_text.py`, run by CI on pull requests): the title, description
+  and commit messages must not carry a secret, a private chat or session link, a personal address, or a
+  `Co-Authored-By:` or `Claude-Session:` trailer, because a squash merge copies them into `main`. The secret
+  check (here and in `scripts/check_repo.py`) also knows Stripe, Clerk, Google, npm, PyPI, GitLab, Docker Hub,
+  Anthropic, OpenAI, SendGrid and Slack webhook key shapes.
+
 - **`SMPLDOC_RELAY_HEALTH=on`**, off by default: the container tells the relay it collects from which of its
   parts work, at start and at most every 10 minutes, with the same token. Each part's name, state and error
   code from `/health`, never a job, a company, an address or a message. The hosted relay shows a broken part

@@ -12,6 +12,24 @@ PRIVATE_KEY = "-----" + "BEGIN RSA PRIVATE KEY" + "-----"
 GITHUB_TOKEN = "gh" + "p_" + "a" * 36
 PERSONAL_EMAIL = "someone" + "@" + "gmail.com"
 SESSION_LINK = "https://claude.ai/code/" + "session_" + "0123abc"
+# Common provider key shapes, each built from pieces for the same reason.
+PROVIDER_KEYS = {
+    "AWS temporary key id": "AS" + "IA" + "ABCDEFGHIJKLMNOP",
+    "GitHub fine-grained token": "github" + "_pat_" + "A1b2" * 6,
+    "Stripe or Clerk live key": "sk" + "_live_" + "a1B2" * 6,
+    "Stripe or Clerk test key": "sk" + "_test_" + "a1B2" * 6,
+    "Stripe restricted key": "rk" + "_live_" + "a1B2" * 6,
+    "webhook signing secret": "wh" + "sec_" + "a1B2" * 8,
+    "Google API key": "AI" + "za" + "Sy" + "a1B2_c3D4-" * 3 + "abc",
+    "npm token": "np" + "m_" + "a1B2" * 9,
+    "GitLab token": "gl" + "pat-" + "a1B2" * 5,
+    "Docker Hub token": "dckr" + "_pat_" + "a1B2" * 7,
+    "Anthropic key": "sk" + "-ant-" + "api03-" + "a1B2" * 10,
+    "OpenAI project key": "sk" + "-proj-" + "a1B2" * 10,
+    "SendGrid key": "S" + "G." + "a1B2" * 5 + "ab" + "." + "a1B2" * 10 + "abc",
+    "Slack webhook": "https://hooks." + "slack.com/services/" + "T0123ABCD/B0123ABCD/" + "a1B2" * 6,
+    "PyPI token": "py" + "pi-" + "AgEIcHlwaS5vcmc" + "a1B2" * 15,
+}
 
 
 def workflow(body: str) -> str:
@@ -72,8 +90,18 @@ class SecretTests(unittest.TestCase):
             with self.subTest(secret=secret[:8]):
                 self.assertEqual(len(cr.check_leaks(f"value = {secret}\n", "f.txt")), 1)
 
+    def test_provider_key_shapes_are_found(self):
+        for label, secret in PROVIDER_KEYS.items():
+            with self.subTest(label=label):
+                self.assertEqual(len(cr.check_leaks(f"KEY={secret}\n", "f.env")), 1, label)
+
     def test_ordinary_text_passes(self):
         self.assertEqual(cr.check_leaks("The access key id is read from the platform role.\n", "f.md"), [])
+
+    def test_names_that_only_start_like_a_key_pass(self):
+        text = ("Set CLERK_SECRET_KEY to your sk_live_ key; npm_config_cache and task_test_ are names. "
+                "Paste the whsec_ value; AIza keys are Google's.\n")
+        self.assertEqual(cr.check_leaks(text, "f.md"), [])
 
 
 class PersonalDataTests(unittest.TestCase):
