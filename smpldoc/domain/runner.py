@@ -159,9 +159,9 @@ class Runner:
                   "limit": self.max_message_bytes})
 
     def _check_flow(self) -> None:
-        """Work that should be moving but is not (docs/OPERATIONS.md, "Queued but not moving"): a forward or a
-        webhook call queued with nothing done for SMPLDOC_STALL_MINUTES, or a job left unfinished after
-        this cycle. Said when it starts, again each hour while it lasts, and once when it clears."""
+        """Work that should be moving but is not (docs/OPERATIONS.md, "Says it is working, but nothing comes
+        out"): a forward or a webhook call queued with nothing done for SMPLDOC_STALL_MINUTES, or a job left
+        unfinished after this cycle. Said when it starts, again each hour while it lasts, and once when it clears."""
         if not self.stall_seconds:
             return
         now, stuck = self.clock(), Counter()

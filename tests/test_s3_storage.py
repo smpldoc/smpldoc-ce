@@ -1,5 +1,6 @@
-"""Step 6 of docs/ARCHITECTURE.md: the journal, originals and bundles in an S3-compatible bucket, so the
-container is only a worker. The same contract tests as the folder adapters, against a local fake S3."""
+"""Bucket storage (docs/ARCHITECTURE.md, "Where it is stored"): the journal, originals and bundles in an
+S3-compatible bucket, so the container is only a worker. The same contract tests as the folder adapters,
+against a local fake S3."""
 import io
 import os
 import tempfile

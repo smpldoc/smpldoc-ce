@@ -1,5 +1,5 @@
-"""Step 4 of docs/ARCHITECTURE.md: nothing changes except through the journal, and the database is a
-view that can be rebuilt from it exactly."""
+"""The journaled store (docs/ARCHITECTURE.md, "The journal"): nothing changes except through the
+journal, and the database is a view that can be rebuilt from it exactly."""
 import os
 import tempfile
 import unittest
