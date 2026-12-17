@@ -63,7 +63,7 @@ class BundleStore(Protocol):
 
 
 class Journal(Protocol):
-    """The append-only, hash-chained record of every change (docs/DURABILITY.md). One writer at a time."""
+    """The append-only, hash-chained record of every change (docs/ARCHITECTURE.md). One writer at a time."""
 
     def append(self, type_: str, company: str, actor: str, data: dict) -> dict:
         """Number, hash and store one event, durably, before returning it. Raises ValueError, storing

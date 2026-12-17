@@ -1,4 +1,4 @@
-"""Log lines (docs/LOGGING.md): one JSON object per line, written to standard error.
+"""Log lines (docs/OPERATIONS.md): one JSON object per line, written to standard error.
 
 Every line names its lane (engine, ui or lifecycle) and the part that wrote it, so an engine fault
 and a portal fault never look alike. A warning or an error carries a code from domain/codes.py. A
@@ -19,7 +19,7 @@ NEVER = frozenset({"sender", "from", "to", "recipient", "subject", "body", "text
 
 
 class LogProblem(ValueError):
-    """A log line breaks docs/LOGGING.md (raised only in strict mode, which the tests use)."""
+    """A log line breaks docs/OPERATIONS.md (raised only in strict mode, which the tests use)."""
 
 
 def _now():

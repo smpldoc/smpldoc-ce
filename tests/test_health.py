@@ -1,4 +1,4 @@
-"""Health per part (docs/MONITORING.md, "Health per part"): every part of the container reports its own
+"""Health per part (docs/OPERATIONS.md, "Health per part"): every part of the container reports its own
 state from the log lines it writes, so a broken part is named and the rest keep working."""
 import io
 import json

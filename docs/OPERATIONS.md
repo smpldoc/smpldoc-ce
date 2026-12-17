@@ -221,7 +221,7 @@ flowchart TB
       end
     end
   end
-  vol[(Data volume: smpldoc.db, journal/, blobs/, bundles/, accounts.db, strikes.json, upgrade.json)]
+  vol[(Data volume: smpldoc.db, journal/, blobs/, bundles/, accounts.db, strikes.json, upgrade.json, relay-pace.json)]
   engine --> vol
   portal --> vol
   platform -. starts again on exit .-> proc
@@ -370,8 +370,10 @@ The smaller one is the container's capacity. `load` says "busy" when the busiest
 or more, so a burst twice the usual size is still taken without a backlog.
 
 - **The relay sets the pace.** It hands out up to 100 messages a pull, and answers `429` with
-  `Retry-After` when asked too soon; the container waits that long. The hosted relay shows its limits
-  at [smpldoc.com/start](https://smpldoc.com/start/).
+  `Retry-After` when asked too soon; the container follows `Retry-After`. It notes the pace it saw in
+  `relay-pace.json` in the data folder (a number of seconds and a time), and `load` and the portal's
+  Jobs page use it. Until a pace is seen, `load` uses `SMPLDOC_POLL_SECONDS` and says so. The hosted
+  relay shows its limits at [smpldoc.com/start](https://smpldoc.com/start/).
 - **A pull must finish within the lease** (5 minutes). The relay hides mail it handed out for that
   long, and hands out again what is not acknowledged by then. `load` caps its suggestion at what fits
   and warns if `SMPLDOC_BATCH` is already larger.

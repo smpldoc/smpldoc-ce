@@ -119,7 +119,7 @@ class MemoryWebhook:
 
 
 class MemoryJournal:
-    """The journal in memory (docs/DURABILITY.md). Same rules as the folder journal; nothing persisted."""
+    """The journal in memory (docs/ARCHITECTURE.md). Same rules as the folder journal; nothing persisted."""
 
     def __init__(self, clock=None):
         import threading

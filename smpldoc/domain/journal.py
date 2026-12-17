@@ -1,4 +1,4 @@
-"""The journal's rules (docs/DURABILITY.md), as pure functions. Adapters store events; this module
+"""The journal's rules (docs/ARCHITECTURE.md), as pure functions. Adapters store events; this module
 decides what a valid event is, how it is hashed, and whether a run of events is intact.
 
 An event is a dict with exactly FIELDS plus "hash". The hash is the SHA-256 of the event without

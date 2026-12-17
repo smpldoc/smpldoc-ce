@@ -156,6 +156,7 @@ Nothing is ever rewound by deleting events. Going back is always a new event, so
 | Originals and documents | `blobs/<company>/<first two letters>/<hash>` in a folder, `blob/<company>/<hash>` in a bucket | Written once, never changed |
 | Bundles | `bundles/` ([BUNDLE_FORMAT.md](BUNDLE_FORMAT.md)) | Rebuilt from originals when the format changes |
 | Current state | SQLite on the container's disk | A cache. `restore` rebuilds it |
+| Local notes: `strikes.json`, `upgrade.json`, `relay-pace.json` | The data folder | Work counts, the last version switch and the relay's observed pace. Not events: losing them loses nothing |
 | Secrets (relay token, mail password) | Your platform's secret store or secret files | Never in the journal or the bucket |
 
 Storage is a folder on a volume or an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO), chosen with

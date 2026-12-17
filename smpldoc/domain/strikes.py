@@ -1,4 +1,4 @@
-"""Strikes (docs/RESILIENCE.md, "A job that keeps breaking"): how many times a piece of work was started
+"""Strikes (docs/OPERATIONS.md, "A job that keeps breaking"): how many times a piece of work was started
 and not finished. The runner takes a strike before it starts a job, a forward or a webhook call, and
 clears it only when the work ends without an unexpected error. So an error, a crash, an out-of-memory
 kill or a hang that the watchdog ends all leave the strike behind, and a restart sees it. After LIMIT

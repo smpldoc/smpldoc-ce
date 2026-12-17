@@ -1,5 +1,5 @@
-/* smpldoc portal. Tokens and rules: docs/DESIGN.md. Calm, stable, friendly. System fonts only.
-   Always light, also on devices set to dark (docs/DESIGN.md, Rules). */
+/* smpldoc portal. Calm, stable, friendly. System fonts only, nothing loaded from elsewhere.
+   Always light, also on devices set to dark. Brand rules: CONTRIBUTING.md, "Brand". */
 :root {
   --surface: #f7f7f4; --surface-raised: #ffffff; --surface-sunken: #efeee9;
   --line: #e3e2dc; --line-control: #8b8a82;

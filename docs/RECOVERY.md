@@ -22,7 +22,7 @@ three moves: **get the storage back, run `restore`, link and start.**
 | Relay key (`relay_token`) | The data folder | Run `link` again |
 | Mail server password, webhook secret | Your secret files or settings (`SMPLDOC_SMTP_PASSWORD_FILE`, `SMPLDOC_HOOK_SECRET_FILE`) | Put them in the new place's settings again |
 | Settings | `.env` and `compose.yaml` (or your platform's task settings) | Keep a copy with your backup. Never keep the secrets in it |
-| `strikes.json`, `upgrade.json` | The data folder | Nothing important: work counts start again |
+| `strikes.json`, `upgrade.json`, `relay-pace.json` | The data folder | Nothing important: work counts start again, and the relay's pace is seen again |
 
 Mail that has not been collected yet is not in any of these. It waits at the relay (or in your inbox
 bucket with SES), so a container that is down for a while loses no mail. The hosted relay shows how

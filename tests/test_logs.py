@@ -1,4 +1,4 @@
-"""The log line standard (docs/LOGGING.md): one JSON object per line, in a lane, from a named part,
+"""The log line standard (docs/OPERATIONS.md): one JSON object per line, in a lane, from a named part,
 with a listed code on every warning and error, and never anything that came from mail."""
 import io
 import json

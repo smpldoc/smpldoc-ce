@@ -1,4 +1,4 @@
-"""The journal (docs/DURABILITY.md): the hash chain, and the folder adapter's guarantees."""
+"""The journal (docs/ARCHITECTURE.md): the hash chain, and the folder adapter's guarantees."""
 import json
 import os
 import tempfile

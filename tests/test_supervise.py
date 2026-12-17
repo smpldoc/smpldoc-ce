@@ -1,5 +1,5 @@
 """The portal's web server runs in its own thread. If it stops on an error, only it is started again,
-the log says so, and the engine is not touched (docs/MONITORING.md, "Health per part")."""
+the log says so, and the engine is not touched (docs/OPERATIONS.md, "Health per part")."""
 import unittest
 
 from smpldoc.http_server import supervise

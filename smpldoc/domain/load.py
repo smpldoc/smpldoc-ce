@@ -1,4 +1,4 @@
-"""How busy a container is, from the step history it already keeps (docs/SCALING.md).
+"""How busy a container is, from the step history it already keeps (docs/OPERATIONS.md).
 
 Each step event marks the end of a step, so the time between a job's events is the time the runner spent
 on it. From that: how many jobs arrive (per day, in the busiest hour), how long each step and the whole

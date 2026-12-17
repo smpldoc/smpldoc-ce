@@ -1,5 +1,5 @@
 """A small S3-compatible object client on the standard library: get, put (optionally create-only),
-and a paged listing. Used by the bucket storage adapters (docs/DURABILITY.md). Every key is relative
+and a paged listing. Used by the bucket storage adapters (docs/ARCHITECTURE.md). Every key is relative
 to one prefix and is checked, so nothing can be read or written outside it."""
 import hashlib
 import re

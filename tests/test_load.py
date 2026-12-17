@@ -1,4 +1,4 @@
-"""How busy a container is, measured from the step history it already keeps (docs/SCALING.md)."""
+"""How busy a container is, measured from the step history it already keeps (docs/OPERATIONS.md)."""
 import unittest
 from datetime import datetime, timedelta, timezone
 

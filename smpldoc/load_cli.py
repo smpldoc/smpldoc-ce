@@ -1,4 +1,4 @@
-"""`load`: how busy this container is and what to do about it (docs/SCALING.md). Counts and times only."""
+"""`load`: how busy this container is and what to do about it (docs/OPERATIONS.md). Counts and times only."""
 from datetime import datetime, timedelta, timezone
 
 from smpldoc.domain import load as load_mod
@@ -90,5 +90,5 @@ def run_load(args, store, poll_seconds, batch, out, err, now=None, pace=0, lease
                   + (": the relay's pace is the limit, so ask your relay to collect more often." if pace > poll_seconds
                      else ": also lower SMPLDOC_POLL_SECONDS."), file=out)
     elif r.advice == "c":
-        print(f"The slowest step is {_slowest(r)}. See docs/SCALING.md for what shortens it and when to add workers.", file=out)
+        print(f"The slowest step is {_slowest(r)}. See docs/OPERATIONS.md for what shortens it and when to add workers.", file=out)
     return 0

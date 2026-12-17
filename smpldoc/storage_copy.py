@@ -1,7 +1,7 @@
 """`storage-copy --to s3|folder` (docs/RECOVERY.md): copy the journal, documents and bundles from where they
 live now (SMPLDOC_STORAGE) to the other kind of storage, so an install can move into a bucket or back out of one.
 
-The two sides keep their own layouts (docs/DURABILITY.md): documents are blobs/<company>/<aa>/<hash> on a
+The two sides keep their own layouts (docs/ARCHITECTURE.md): documents are blobs/<company>/<aa>/<hash> on a
 folder and blob/<company>/<hash> in a bucket, and a bundle is a folder on one and a versioned HEAD on the other.
 So documents and bundles go through the same adapters the container uses, and each event of the journal is
 written as the same canonical bytes the journal itself writes.

@@ -1,4 +1,4 @@
-"""Bucket storage (docs/DURABILITY.md): the journal, originals and bundles in an
+"""Bucket storage (docs/ARCHITECTURE.md): the journal, originals and bundles in an
 S3-compatible bucket, so the container is only a worker. A new container on the same bucket runs
 `restore` and carries on.
 

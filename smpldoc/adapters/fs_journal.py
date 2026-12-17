@@ -1,4 +1,4 @@
-"""The journal on a folder (docs/DURABILITY.md): <root>/journal/<seq, 12 digits>.json, one per event.
+"""The journal on a folder (docs/ARCHITECTURE.md): <root>/journal/<seq, 12 digits>.json, one per event.
 
 - Durable before append returns: the event is written to a temporary file, flushed to disk, then
   hard-linked to its final name, and the folder is flushed too.

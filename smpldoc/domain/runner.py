@@ -1,7 +1,7 @@
 """The job pipeline: ingest -> extract -> bundle -> rules -> finish, then deliver when a forward is queued, or
 send when a webhook call or an upload is queued (docs/INTEGRATIONS.md, docs/PLUGINS.md).
 Each step is retried with backoff and writes a step event. Unfinished jobs and queued forwards resume
-after a crash. Self-healing (docs/RESILIENCE.md): each piece of work runs under a strike, so one broken job
+after a crash. Self-healing (docs/OPERATIONS.md): each piece of work runs under a strike, so one broken job
 never stops the others and is set aside after three tries; mail over the size limit is refused without
 being fetched; work queued but not moving for SMPLDOC_STALL_MINUTES is reported. Nothing here imports a
 cloud library."""
@@ -63,7 +63,7 @@ class Runner:
         self.mail_out, self.evaluate = mail_out, evaluate or rules_mod.evaluate
         self.sleep, self.max_attempts, self.base_delay, self.batch = sleep, max_attempts, base_delay, batch
         self.max_forward_bytes, self.max_forward_files = max_forward_bytes, max_forward_files
-        # log: takes one dict per line (smpldoc/logs.py, docs/LOGGING.md). The job id is the trace.
+        # log: takes one dict per line (smpldoc/logs.py, docs/OPERATIONS.md). The job id is the trace.
         self.log, self.clock = log or (lambda fields: None), clock
         # The sending breaker: after `pause_after` forwards fail in a row, forwarding pauses for `pause_seconds`.
         # Forwards made meanwhile stay queued instead of failing; then one try decides whether to resume.
@@ -74,7 +74,7 @@ class Runner:
         self.outputs = outputs
         self._checks = {}  # job id -> (checks done, next check time) for slow webhooks; a restart checks at once
         self.max_message_bytes = max_message_bytes
-        self.strikes = strikes if strikes is not None else Strikes()  # docs/RESILIENCE.md
+        self.strikes = strikes if strikes is not None else Strikes()  # docs/OPERATIONS.md
         self.pulse = pulse or (lambda: None)  # the watchdog's pulse (smpldoc/watchdog.py): ticked as work moves
         self.stall_seconds, self._stalled, self._stall_said = stall_minutes * 60, None, 0.0
 
@@ -92,7 +92,7 @@ class Runner:
         self._check_flow()
         return summary
 
-    # ---- self-healing (docs/RESILIENCE.md) ------------------------------------------------------
+    # ---- self-healing (docs/OPERATIONS.md) ------------------------------------------------------
     def _guarded(self, key, job, work, set_aside, summary: RunSummary) -> None:
         """Run one piece of work under a strike. An unexpected error is logged and leaves the strike, and
         the cycle goes on to the next piece. Work that broke LIMIT times (errors, crashes or hangs, counted
@@ -159,7 +159,7 @@ class Runner:
                   "limit": self.max_message_bytes})
 
     def _check_flow(self) -> None:
-        """Work that should be moving but is not (docs/RESILIENCE.md, "Queued but not moving"): a forward or a
+        """Work that should be moving but is not (docs/OPERATIONS.md, "Queued but not moving"): a forward or a
         webhook call queued with nothing done for SMPLDOC_STALL_MINUTES, or a job left unfinished after
         this cycle. Said when it starts, again each hour while it lasts, and once when it clears."""
         if not self.stall_seconds:

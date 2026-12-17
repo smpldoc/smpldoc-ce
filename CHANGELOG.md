@@ -48,7 +48,8 @@ All notable changes to this project are documented here. The format follows
   the feature list, the portal design notes and three internal decision records are removed: the
   README has a short "What's next", each feature's status and one-line description are in
   `smpldoc/features.json`, and the brand rules are in `CONTRIBUTING.md`. The hosted relay's limits are
-  shown at smpldoc.com/start instead of in these pages. The docs name Python 3.15.
+  shown at smpldoc.com/start instead of in these pages. The docs name Python 3.15. Comments in the code
+  and tests that linked the merged pages point to the new ones (patch versions for those features).
 
 ## [0.1.4] - 2026-12-16
 

@@ -158,7 +158,7 @@ if __name__ == "__main__":
 
 
 class StorageSettings(unittest.TestCase):
-    """Where the journal, originals and bundles live (docs/DURABILITY.md)."""
+    """Where the journal, originals and bundles live (docs/ARCHITECTURE.md)."""
     BASE = {"SMPLDOC_DATA_DIR": "/data"}
 
     def test_the_data_folder_is_the_default(self):

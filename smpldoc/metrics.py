@@ -1,4 +1,4 @@
-"""Monitoring for the operator: an opt-in /metrics page in the Prometheus text format (docs/MONITORING.md).
+"""Monitoring for the operator: an opt-in /metrics page in the Prometheus text format (docs/OPERATIONS.md).
 
 Prometheus, Grafana Alloy or any agent that reads this format can collect it and alert when mail stops
 arriving. Only numbers and times are shown, never a sender, subject, mailbox name or anything else that

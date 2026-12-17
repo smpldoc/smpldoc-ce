@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.8.0",
+      "version": "1.8.1",
       "status": "built",
       "description": "`python -m smpldoc` and its commands",
       "paths": [
@@ -14,7 +14,7 @@
       ]
     },
     "config": {
-      "version": "1.4.1",
+      "version": "1.4.2",
       "status": "built",
       "description": "Settings from environment variables, secrets from files, unknown names are errors",
       "paths": [
@@ -38,7 +38,7 @@
       ]
     },
     "runner": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "status": "built",
       "description": "Ingest, extract, bundle, rules and finish, with retries, step events and resume after a crash",
       "paths": [
@@ -51,7 +51,7 @@
       ]
     },
     "mail-in-memory": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "built",
       "description": "An in-memory mail source for tests and trials",
       "paths": [
@@ -59,7 +59,7 @@
       ]
     },
     "mail-in-relay": {
-      "version": "1.2.1",
+      "version": "1.2.2",
       "status": "built",
       "description": "Pull mail from a relay",
       "paths": [
@@ -107,7 +107,7 @@
       ]
     },
     "store-sqlite": {
-      "version": "1.3.0",
+      "version": "1.3.1",
       "status": "built",
       "description": "Jobs, documents, values and events in SQLite, scoped by company",
       "paths": [
@@ -115,7 +115,7 @@
       ]
     },
     "journal": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "built",
       "description": "An append-only, hash-chained event journal with `journal-verify`",
       "paths": [
@@ -124,7 +124,7 @@
       ]
     },
     "journaled-store": {
-      "version": "1.2.1",
+      "version": "1.2.2",
       "status": "built",
       "description": "Every state change is a journal event first; the database is a rebuildable view",
       "paths": [
@@ -140,7 +140,7 @@
       ]
     },
     "blob-s3": {
-      "version": "1.1.1",
+      "version": "1.1.2",
       "status": "built",
       "description": "The journal, originals and bundles in an S3-compatible bucket",
       "paths": [
@@ -218,7 +218,7 @@
       ]
     },
     "cli-admin": {
-      "version": "1.1.1",
+      "version": "1.1.2",
       "status": "built",
       "description": "Commands for rules, forward targets, webhooks and job moves",
       "paths": [
@@ -251,7 +251,7 @@
       ]
     },
     "metrics": {
-      "version": "1.1.1",
+      "version": "1.1.2",
       "status": "built",
       "description": "`/metrics` in the Prometheus text format, off unless turned on",
       "paths": [
@@ -259,7 +259,7 @@
       ]
     },
     "load": {
-      "version": "1.1.0",
+      "version": "1.1.1",
       "status": "built",
       "description": "The `load` command: how busy one container is and what to change",
       "paths": [
@@ -268,7 +268,7 @@
       ]
     },
     "portal": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "status": "built",
       "description": "The web portal: jobs and job moves for members; people, forward targets, plugins and the relay for admins",
       "paths": [
@@ -330,7 +330,7 @@
       ]
     },
     "log-lanes": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "status": "built",
       "description": "Log lines in lanes, with a named part, an error code and the job id as the trace",
       "paths": [
@@ -339,7 +339,7 @@
       ]
     },
     "component-health": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "status": "built",
       "description": "Health per part at `/health`, a pause on failing forwards, and a restart of a stopped portal",
       "paths": [
@@ -388,7 +388,7 @@
       ]
     },
     "self-healing": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "built",
       "description": "Set aside a job that keeps breaking, refuse mail over the size limit, end a hung engine, report work that stops moving",
       "paths": [
@@ -398,7 +398,7 @@
       ]
     },
     "storage-copy": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "built",
       "description": "`storage-copy`: move the journal, documents and bundles between the data folder and a bucket",
       "paths": [

@@ -1,4 +1,4 @@
-"""Health per part (docs/MONITORING.md, "Health per part").
+"""Health per part (docs/OPERATIONS.md, "Health per part").
 
 Every part of the container reports its own state, so "forwarding is down" never looks like "smpldoc is
 down". The state comes from the log lines the parts already write (smpldoc/logs.py): an error, or a
