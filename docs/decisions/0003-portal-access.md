@@ -61,5 +61,5 @@ access to the machine: the terminal, `docker compose run`, the data volume.
   code from the machine, and in the default `local` mode, no sign-in form at all.
 - The operator needs a terminal once, at setup. After that, the admin works from the browser.
 - A forgotten password is fixed from the machine, never by email, so there is no reset email to abuse.
-- OIDC sign-in (Entra, Cognito, Okta, Clerk) comes later as a second way in. It will use the same
-  roles and the same "the machine always wins" commands.
+- Any second way in, such as OIDC sign-in, uses the same roles and the same "the machine always wins"
+  commands.

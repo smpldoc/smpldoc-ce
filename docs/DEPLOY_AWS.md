@@ -13,10 +13,10 @@ flowchart LR
   C --> D[(SQLite on the machine's disk)]
 ```
 
-> **Status.** The mail source is built and tested (signing checked against AWS's own examples and
-> against botocore, and against a local S3-compatible server). The CloudFormation template passes
-> `cfn-lint` and security checks in CI, **but nobody has deployed it into a real AWS account yet**.
-> Expect to report a rough edge or two, and read the template before you run it.
+> The mail source is tested against AWS's own signing examples, botocore and a local S3-compatible
+> server. The CloudFormation templates pass `cfn-lint` and security checks in CI, **but the project
+> has not deployed them into a real AWS account**. Read a template before you run it, and report any
+> rough edge.
 
 ## Before you start
 
@@ -195,5 +195,5 @@ one instance profile does both, or use this stack's own `InstanceProfileName` or
 store documents but take mail from the relay. Older versions of an object are deleted after 90 days
 (`NoncurrentVersionDays`); current objects never expire. If the machine is lost, start a new one with the
 same settings and run `python -m smpldoc restore` before starting the container
-([DURABILITY.md](DURABILITY.md)). It passes `cfn-lint` (run by hand) and the security checks in
-`tests/test_storage_template.py`, but has not been deployed into a real account yet.
+([RECOVERY.md](RECOVERY.md)). It passes `cfn-lint` and the security checks in
+`tests/test_storage_template.py`.

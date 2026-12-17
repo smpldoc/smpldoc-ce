@@ -1,6 +1,6 @@
 """The identity and secrets guide stays true to the code: it is linked, every access policy it shows is
 valid JSON that grants exactly what the code uses and nothing broader, every setting it names exists,
-and planned parts (Azure, Google Cloud, OIDC) appear only under "Not built yet"."""
+and it describes only what is built, pointing to the README for what comes next."""
 import json
 import re
 import unittest
@@ -79,12 +79,11 @@ class IdentityGuideTest(unittest.TestCase):
                       "replace the file", "never holds a cloud key"):
             self.assertIn(words, GUIDE)
 
-    def test_planned_parts_appear_only_under_not_built_yet(self):
-        self.assertIn("## Not built yet", GUIDE)
-        before = GUIDE[:GUIDE.index("## Not built yet")]
-        for planned in ("Azure", "Google Cloud", "managed identity", "OIDC"):
-            self.assertNotIn(planned, before, f"{planned} is described before Not built yet")
-            self.assertIn(planned, GUIDE[GUIDE.index("## Not built yet"):])
+    def test_it_describes_only_what_is_built(self):
+        for planned in ("Azure", "Google Cloud", "managed identity", "OIDC", "Not built yet", "Planned"):
+            self.assertNotIn(planned, GUIDE, f"{planned}: plans belong in the README's What's next")
+        self.assertIn("../README.md#whats-next", GUIDE)
+        self.assertIn("## What's next", (ROOT / "README.md").read_text())
 
 
 if __name__ == "__main__":

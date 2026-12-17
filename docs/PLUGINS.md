@@ -4,10 +4,8 @@ A plugin is a **typed setup** of something the container already knows how to do
 fill in its settings. The container checks every setup, tests it on request, runs it apart from
 everything else, and tells you whether it loaded, was refused or is broken.
 
-**Status: building.** The plugin manager and two kinds work from the command line and from the portal's
-**Admin → Plugins** page: `s3-watch` brings files in from a bucket, `s3-put` writes a job's files out to
-one. Next: more kinds (Azure Blob, then
-Slack or Teams messages and AWS Lambda from [INTEGRATIONS.md](INTEGRATIONS.md)).
+Plugins work from the command line and from the portal's **Admin → Plugins** page. Two kinds ship in
+the image: `s3-watch` brings files in from a bucket, and `s3-put` writes a job's files out to one.
 
 ## What a plugin is, and is not
 
@@ -25,7 +23,7 @@ Slack or Teams messages and AWS Lambda from [INTEGRATIONS.md](INTEGRATIONS.md)).
 | A plugin call crashes, hangs or uses too much memory | Each call runs in its own short-lived process, with a 60-second limit and a 1 GB memory limit. Only that process ends (`SD-PLUG-101`) |
 | The same plugin fails 3 times in a row | It is **broken**: paused for 15 minutes, then tried once more (`SD-PLUG-102`). It resumes by itself when a call works |
 | A saved setup that this version refuses (after an upgrade) | It is **refused** and never run (`SD-PLUG-103`) |
-| Any of the above | Mail, jobs and every other plugin carry on. `/health` shows the part `engine.plugins` as `degraded`, never the container as down ([MONITORING.md](MONITORING.md)) |
+| Any of the above | Mail, jobs and every other plugin carry on. `/health` shows the part `engine.plugins` as `degraded`, never the container as down ([OPERATIONS.md](OPERATIONS.md#health-per-part)) |
 
 A plugin's process sees only its own settings and, for the platform role, the `AWS_*` credential
 settings, the proxy and the trust store. No other setting or secret of the container.
@@ -42,7 +40,7 @@ Plugins are saved in the journal as a new kind of event, so they need **feature 
 python -m smpldoc feature-level raise
 ```
 
-From then on, versions before plugins no longer start on this data folder.
+From then on, versions before plugins do not start on this data folder.
 
 ## Commands
 

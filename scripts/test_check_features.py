@@ -10,7 +10,8 @@ import check_features as cf
 
 
 def registry(**features):
-    return {"features": {k: {"version": v[0], "status": "built", "paths": list(v[1:])} for k, v in features.items()}}
+    return {"features": {k: {"version": v[0], "status": "built", "description": f"The {k}", "paths": list(v[1:])}
+                         for k, v in features.items()}}
 
 
 class RegistryTest(unittest.TestCase):
@@ -18,15 +19,19 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(cf.check_registry(registry(runner=("1.0.0", "smpldoc/domain/runner.py"))), [])
 
     def test_bad_ids_versions_statuses_and_paths_are_named(self):
+        d = "A feature"
         bad = {"features": {
-            "Bad Id": {"version": "1.0.0", "status": "built", "paths": ["x"]},
-            "v": {"version": "1.0", "status": "built", "paths": ["x"]},
-            "s": {"version": "1.0.0", "status": "done", "paths": ["x"]},
-            "p": {"version": "1.0.0", "status": "built", "paths": []},
-            "extra": {"version": "1.0.0", "status": "built", "paths": ["x"], "owner": "me"},
+            "Bad Id": {"version": "1.0.0", "status": "built", "description": d, "paths": ["x"]},
+            "v": {"version": "1.0", "status": "built", "description": d, "paths": ["x"]},
+            "s": {"version": "1.0.0", "status": "done", "description": d, "paths": ["x"]},
+            "p": {"version": "1.0.0", "status": "built", "description": d, "paths": []},
+            "extra": {"version": "1.0.0", "status": "built", "description": d, "paths": ["x"], "owner": "me"},
+            "d": {"version": "1.0.0", "status": "built", "paths": ["x"]},
+            "d2": {"version": "1.0.0", "status": "built", "description": "two\nlines", "paths": ["x"]},
         }}
         problems = "\n".join(cf.check_registry(bad))
-        for word in ("Bad Id", "v: version", "s: status", "p: paths", "extra: unknown keys"):
+        for word in ("Bad Id", "v: version", "s: status", "p: paths", "extra: unknown keys", "d: description",
+                     "d2: description"):
             self.assertIn(word, problems)
         self.assertTrue(cf.check_registry({"nope": 1}))
 

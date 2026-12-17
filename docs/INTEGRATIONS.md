@@ -4,12 +4,8 @@ Send a job to a tool you already use, wait for its answer, and carry on with it.
 workflow tool, with nothing new to learn or run: you name a webhook once, then a rule or a person sends
 jobs to it. Every setting is a choice from a short list. There are no templates and no code.
 
-**Status: the webhook is building.** What works today is below. Next:
-- sending the files, when you turn that on
-- a portal screen
-
-Slack or Teams messages and AWS Lambda follow ([FEATURES.md](FEATURES.md)). A `send` can also name an upload
-plugin, which writes the job's files to a bucket ([PLUGINS.md](PLUGINS.md), `s3-put`).
+Webhooks are set up with commands. A `send` can also name an upload plugin, which writes the job's
+files to a bucket ([PLUGINS.md](PLUGINS.md), `s3-put`).
 
 ## Webhooks
 
@@ -122,9 +118,9 @@ again. Either guard leaves the job `ready` and says why in its history (`loop` o
 
 The job's error and history say which one happened (`HookUnreachable`, `HookRefused`, `HookBadAnswer`,
 `HookTimedOut`, `NoSuchHook`). Nothing the service answered is stored apart from the kept keys. Every send, answer and
-failure is a journal event, so it can be replayed ([DURABILITY.md](DURABILITY.md)). The log says
+failure is a journal event, so it can be replayed ([ARCHITECTURE.md](ARCHITECTURE.md#the-journal)). The log says
 `SD-HOOK-101` on each retry and `SD-HOOK-102` when it gives up ([ERRORS.md](ERRORS.md)), and
-`/health` shows webhooks as their own part, `engine.send` ([MONITORING.md](MONITORING.md)).
+`/health` shows webhooks as their own part, `engine.send` ([OPERATIONS.md](OPERATIONS.md#health-per-part)).
 
 ## Safety
 

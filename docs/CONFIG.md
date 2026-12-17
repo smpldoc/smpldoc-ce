@@ -16,8 +16,8 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_S3_ENDPOINT` | AWS | An S3-compatible server instead of AWS. `https` only (plain `http` on loopback) |
 | `SMPLDOC_S3_AUTHSERV_ID` | `amazonses.com` | Only an `Authentication-Results` header naming this server is trusted |
 | `SMPLDOC_MAIL_DOMAIN` | `mail.invalid` | Domain used to turn a mailbox folder into an address |
-| `SMPLDOC_MAX_MESSAGE_BYTES` | `25000000` | Larger messages are not fetched: they show as a failed job, `TooLarge` (relay), or are quarantined (S3). [RESILIENCE.md](RESILIENCE.md) |
-| `SMPLDOC_HANG_SECONDS` | `1800` | The watchdog ends the process when the busy engine makes no progress for this long, so the restart policy starts it again. `0`: off; otherwise 300 to 86400. [RESILIENCE.md](RESILIENCE.md) |
+| `SMPLDOC_MAX_MESSAGE_BYTES` | `25000000` | Larger messages are not fetched: they show as a failed job, `TooLarge` (relay), or are quarantined (S3). [OPERATIONS.md](OPERATIONS.md#something-too-large) |
+| `SMPLDOC_HANG_SECONDS` | `1800` | The watchdog ends the process when the busy engine makes no progress for this long, so the restart policy starts it again. `0`: off; otherwise 300 to 86400. [OPERATIONS.md](OPERATIONS.md#working-but-hung) |
 | `SMPLDOC_STALL_MINUTES` | `60` | Forwards and webhook calls queued with nothing done for this long are reported (`SD-RUN-105`), 5 to 10080 |
 | `SMPLDOC_SMTP_HOST` | none | An SMTP server, to turn forwarding on. Needs `SMPLDOC_MAIL_FROM` |
 | `SMPLDOC_SMTP_PORT` | `587` | Its port (`465` for `ssl`) |
@@ -27,22 +27,22 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_MAIL_FROM` | none | The address forwards are sent from. It must be allowed by your SMTP service |
 | `SMPLDOC_MAX_FORWARD_BYTES` | `10000000` | The most attachment bytes one forward may carry |
 | `SMPLDOC_DATA_DIR` | `/data` | The SQLite view and the lock files, plus the journal, documents (`blobs/`) and bundles (`bundles/`) when storage is `folder`. Created with mode 700 |
-| `SMPLDOC_STORAGE` | `folder` | Where the journal, documents and bundles live: `folder` (the data folder) or `s3`. With `s3` the container is only a worker: a new one on the same bucket runs `restore` and carries on ([DURABILITY.md](DURABILITY.md)) |
+| `SMPLDOC_STORAGE` | `folder` | Where the journal, documents and bundles live: `folder` (the data folder) or `s3`. With `s3` the container is only a worker: a new one on the same bucket runs `restore` and carries on ([ARCHITECTURE.md](ARCHITECTURE.md#the-journal)) |
 | `SMPLDOC_STORAGE_BUCKET` | none, required for `s3` | The bucket. Turn on versioning. Can be the mail bucket, under a different prefix |
-| `SMPLDOC_STORAGE_REGION` | none, required for `s3` | The bucket's region. For Cloudflare R2, `auto` (with `SMPLDOC_STORAGE_ENDPOINT`; from 0.1.4) or `us-east-1`, which R2 reads as `auto` |
+| `SMPLDOC_STORAGE_REGION` | none, required for `s3` | The bucket's region. For Cloudflare R2, `auto` (with `SMPLDOC_STORAGE_ENDPOINT`) |
 | `SMPLDOC_STORAGE_PREFIX` | `smpldoc/` | Folder in the bucket: `journal/`, `blob/` and `bundles/` live under it |
 | `SMPLDOC_STORAGE_ENDPOINT` | AWS | An S3-compatible server instead of AWS (Cloudflare R2, MinIO). `https` only (plain `http` on loopback). It must support create-only writes (`If-None-Match: *`) |
 | `SMPLDOC_READER` | `local` | `local`: read PDFs, TIFF, JPEG and PNG on this machine with the image's Poppler and Tesseract. `off`: store them unread. The `started` log line names the programs and their versions, or says `missing` |
 | `SMPLDOC_READER_LANGUAGES` | `eng` | Tesseract languages, joined by `+` (`eng+deu`). The image has English only: other languages need their `tesseract-ocr-*` package in your own image |
 | `SMPLDOC_READER_MAX_PAGES` | `100` | Files with more pages (1 to 2000) are not read; the job goes on and the bundle step says `too-many-pages` |
 | `SMPLDOC_POLL_SECONDS` | `30` | Seconds between pulls (1 to 3600). Errors back off up to 8 times longer |
-| `SMPLDOC_BATCH` | `10` | Messages per pull (1 to 100). A pull must finish within the relay's 5-minute lease: `load` suggests a value ([SCALING.md](SCALING.md)) |
+| `SMPLDOC_BATCH` | `10` | Messages per pull (1 to 100). A pull must finish within the relay's 5-minute lease: `load` suggests a value ([OPERATIONS.md](OPERATIONS.md#load-and-scaling)) |
 | `SMPLDOC_BIND` | `127.0.0.1` | Listen address. The image sets `0.0.0.0`; the portal's own mode decides who it answers |
 | `SMPLDOC_PORT` | `8080` | Listen port |
 | `SMPLDOC_PORTAL` | `local` | `local`: the portal answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`. `public`: only requests for `SMPLDOC_PUBLIC_URL`, with secure cookies and HSTS. `off`: health checks only ([decision 0003](decisions/0003-portal-access.md)) |
 | `SMPLDOC_PUBLIC_URL` | none, required for `public` | The https address your proxy serves the portal on, like `https://docs.example.com`. No path |
-| `SMPLDOC_LOG` | `info` | `debug` adds one log line per step that worked, with its timing. Never adds mail content ([LOGGING.md](LOGGING.md)) |
-| `SMPLDOC_METRICS` | `off` | `on` serves `/metrics` in the Prometheus text format on the same port: when mail was last collected, whether it worked, jobs handled and the relay's queue. Numbers and times only, never anything from mail ([MONITORING.md](MONITORING.md)) |
+| `SMPLDOC_LOG` | `info` | `debug` adds one log line per step that worked, with its timing. Never adds mail content ([OPERATIONS.md](OPERATIONS.md#logs)) |
+| `SMPLDOC_METRICS` | `off` | `on` serves `/metrics` in the Prometheus text format on the same port: when mail was last collected, whether it worked, jobs handled and the relay's queue. Numbers and times only, never anything from mail ([OPERATIONS.md](OPERATIONS.md#metrics)) |
 | `SMPLDOC_HOOK_SECRET_FILE` | none | File holding the secret that signs every webhook call (`Smpldoc-Signature`, [INTEGRATIONS.md](INTEGRATIONS.md)). At least 16 characters: `openssl rand -hex 32`. Or `SMPLDOC_HOOK_SECRET`, not both. Unset: calls go out unsigned |
 
 ## Commands
@@ -103,7 +103,7 @@ services:
     environment:
       SMPLDOC_STORAGE: s3
       SMPLDOC_STORAGE_BUCKET: smpldoc
-      SMPLDOC_STORAGE_REGION: us-east-1   # R2 reads this as "auto"; from 0.1.4, auto works too
+      SMPLDOC_STORAGE_REGION: auto
       SMPLDOC_STORAGE_ENDPOINT: https://<account id>.r2.cloudflarestorage.com
       AWS_SHARED_CREDENTIALS_FILE: /run/secrets/r2_credentials
     secrets: [r2_credentials]

@@ -1,6 +1,6 @@
 """The upgrade guide stays true to the code and to the safety rules: it is linked, it checks the
 signature before switching, it keeps the previous digest for rollback, every command it shows
-exists, and it never marks a planned part as built."""
+exists, and it describes only what is built."""
 import re
 import unittest
 from pathlib import Path
@@ -32,10 +32,9 @@ class UpgradeGuideTest(unittest.TestCase):
         for command in commands:
             self.assertIn(command, USAGE, f"{command} is not a command of this version")
 
-    def test_planned_parts_are_marked_planned(self):
-        planned = [line for line in GUIDE.splitlines() if line.startswith("|") and "| Planned" in line]
-        for line in planned:
-            self.assertNotIn("Built", line)
+    def test_it_describes_only_what_is_built(self):
+        for words in ("being built", "Planned", "planned", "Not built"):
+            self.assertNotIn(words, GUIDE)
 
     def test_the_canary_and_report_sections_say_what_they_do(self):
         self.assertIn("## After the switch", GUIDE)
@@ -44,11 +43,10 @@ class UpgradeGuideTest(unittest.TestCase):
         self.assertIn("run --rm smpldoc report", GUIDE)
         self.assertIn("never rolls back on its own", GUIDE)
 
-    def test_the_upgrade_test_is_built_and_says_what_it_checks(self):
-        line = next(line for line in GUIDE.splitlines() if line.startswith("| Upgrade test on every pull request"))
-        self.assertIn("| Built", line)
-        self.assertIn("## How upgrades are tested", GUIDE)
-        self.assertIn("scripts/upgrade_test.py", GUIDE)
+    def test_the_upgrade_test_says_what_it_checks(self):
+        section = GUIDE[GUIDE.index("## How upgrades are tested"):]
+        for words in ("scripts/upgrade_test.py", "last three releases", "Roll back", "preflight"):
+            self.assertIn(words, section)
         self.assertTrue((ROOT / "scripts" / "upgrade_test.py").exists())
 
     def test_preflight_runs_before_the_switch_in_both_paths(self):
@@ -62,14 +60,11 @@ class UpgradeGuideTest(unittest.TestCase):
         self.assertIn("never lowered", GUIDE)
         self.assertIn("SD-STORE-105", GUIDE)
 
-    def test_parts_marked_built_link_a_guide_that_exists(self):
-        built = [line for line in GUIDE.splitlines() if line.startswith("|") and "| Built" in line]
-        self.assertGreaterEqual(len(built), 3)
-        for line in built:
-            guides = re.findall(r"\]\(([A-Z_]+\.md)\)", line)
-            self.assertTrue(guides, f"a built part names no guide: {line}")
-            for guide in guides:
-                self.assertTrue((ROOT / "docs" / guide).exists(), guide)
+    def test_every_page_it_links_to_exists(self):
+        targets = re.findall(r"\]\(([^)#]+\.md)", GUIDE)
+        self.assertGreaterEqual(len(targets), 5)
+        for target in targets:
+            self.assertTrue((ROOT / "docs" / target).resolve().exists(), target)
 
     def test_it_never_suggests_a_tool_that_updates_on_its_own(self):
         self.assertNotRegex(GUIDE, r"(?i)watchtower")

@@ -10,35 +10,33 @@
 Forward an email with documents. smpldoc reads it, pulls out the field values you care about, and
 routes the job to where it should go.
 
-It is **self-hosted**: one container in your own cloud account. Your documents never reach us.
-Free and open source under Apache-2.0.
+It is **self-hosted**: one container in your own cloud account or on your own machine. Your documents
+never reach us. Free and open source under Apache-2.0.
 
-> **Status: early. Latest release: [0.1.4](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.4),
-> a signed image.** The job pipeline, mail intake, rules, forwarding, the document bundle format, the
-> journal, reading PDFs and images, quick-read cards and the portal are built and tested. Search and
-> MCP come next. Watch or star the repository to follow progress.
+Latest release: [0.1.4](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.4), a signed image.
 
 ## How it works
 
-1. **Mail comes in** through your own setup: Amazon SES writing to your bucket, or a relay the
-   container pulls from. No inbound port is opened for mail.
-2. **Each email becomes a job.** Its documents are stored, and the field values are read from them.
-3. **Rules route the job.** A job that matches a rule moves on by itself; anything unclear, or from
-   a sender that cannot be verified, waits for a person.
-4. **The job is forwarded** to a named address you set up, and each document is kept as a
-   **bundle**: the original, its text and where it sits on the page, the values, and a short card
-   that says what it is.
+1. **Mail comes in** through a relay the container pulls from, or Amazon SES writing to your own
+   bucket. No inbound port is opened for mail.
+2. **Each email becomes a job.** Its documents are stored, read offline, and their field values pulled
+   out.
+3. **Rules route the job.** A job that matches a rule moves on by itself; anything unclear, or from a
+   sender that cannot be verified, waits for a person in the portal.
+4. **The job goes on**: forwarded to a named address, sent to a webhook, or written to a bucket. Each
+   document is kept as a **bundle**: the original, its text and where it sits on the page, the values,
+   and a short card that says what it is.
 
 ## At a glance
 
 | | |
 | --- | --- |
 | Runs as | One container and a disk |
-| Stores | SQLite, originals and bundles on the disk (a bucket for bundles is planned) |
-| Mail in | SES to S3, or a relay ([protocol](docs/RELAY_PROTOCOL.md)) |
-| Reads documents with | Text, PDF, TIFF, JPEG and PNG, offline (Poppler and Tesseract in the image) |
-| Managed with | Commands today; a web portal later |
-| Depends on | The Python 3.12 standard library, plus Poppler and Tesseract from Debian ([why](https://github.com/smpldoc/smpldoc-ce/issues/9)) |
+| Stores | The journal, originals and bundles on the disk or in an S3-compatible bucket; a SQLite view on the disk |
+| Mail in | A relay ([protocol](docs/RELAY_PROTOCOL.md)), or SES to S3 |
+| Reads | Text, PDF, TIFF, JPEG and PNG, offline (Poppler and Tesseract in the image) |
+| Managed with | A web portal on `localhost` by default, and commands |
+| Depends on | The Python 3.15 standard library, plus Poppler and Tesseract from Debian |
 
 ## Documentation
 
@@ -46,12 +44,11 @@ Free and open source under Apache-2.0.
 | --- | --- |
 | [Run it yourself](docs/SELF_HOST.md) | Run it on one machine with Docker, mail through a relay |
 | [Run it on Kubernetes](docs/DEPLOY_KUBERNETES.md) | One locked-down pod on EKS, AKS, GKE or your own cluster |
-| [Deploy on AWS](docs/DEPLOY_AWS.md) | Run it in your own AWS account |
-| [Configuration](docs/CONFIG.md) | Look up a setting |
+| [Deploy on AWS](docs/DEPLOY_AWS.md) | Run it in your own AWS account with SES |
+| [Configuration](docs/CONFIG.md) | Look up a setting or a command |
 | [Rules and forwarding](docs/ROUTING.md) | Decide where jobs go |
-| [Bundle format](docs/BUNDLE_FORMAT.md) | Read or write a document bundle |
-| [Features](docs/FEATURES.md) and [Roadmap](docs/ROADMAP.md) | See what is built and what is next |
-| [Architecture](docs/ARCHITECTURE.md) | Understand how the parts fit |
+| [Operating it](docs/OPERATIONS.md) | Logs, health, metrics, self-healing and load |
+| [Architecture](docs/ARCHITECTURE.md) | Understand how the parts fit and how the journal works |
 
 Every page is listed in [docs/README.md](docs/README.md).
 
@@ -62,17 +59,23 @@ public:
 
 - No telemetry, no self-update, no outbound call except to a service you configured.
 - Runs as a non-root user with a read-only filesystem and no extra capabilities.
-- Every release will be signed, ship with an SBOM, and be pinned by digest. Only a reviewed version tag
-  on `main` can publish one ([docs/RELEASES.md](docs/RELEASES.md)).
+- Every release is signed, ships with an SBOM, and is pinned by digest. Only a reviewed version tag on
+  `main` can publish one ([docs/RELEASES.md](docs/RELEASES.md)).
 - Every GitHub Action and base image is pinned, and CI fails on a committed secret.
 
 Read [SECURITY.md](SECURITY.md) for the full list, how to verify a release, and how to report a
 problem.
 
+## What's next
+
+- Search across document cards, and a read-only MCP server so an AI agent can search and read bundles.
+- Sign-in to the portal through your own OIDC provider.
+- More ways in: an IMAP mailbox, and a deploy guide for Azure.
+- Storage without stored keys on more clouds, such as Azure Blob with a managed identity.
+
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md). Right now the most useful help is review of the
-architecture and security documents.
+Read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

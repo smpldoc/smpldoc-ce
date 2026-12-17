@@ -2,16 +2,15 @@
 
 Every warning and error in the container's log carries a code like `SD-MAIL-101`. Look it up here:
 each says what happened and what to do. The list in the code is `smpldoc/domain/codes.py`, and a test
-keeps this page and that list the same. How log lines are written: [LOGGING.md](LOGGING.md).
+keeps this page and that list the same. How log lines are written: [OPERATIONS.md](OPERATIONS.md#logs).
 
 - A code names a kind of problem, not one occurrence. Find every occurrence with the code, and every
   line about one job with its `trace` (the job id).
-- A code is never reused. One that is no longer raised stays here, marked retired.
+- A code is never reused. One that is not raised any more stays here, marked retired.
 - `warn` means it will be tried again, or it is expected now and then. `error` means it gave up, and
   says what it did instead: nothing is ever silently dropped.
 - Reporting a problem: copy the log lines with the code, the `version` and the `error` name. They hold
-  no mail content, so they are safe to paste into an issue. From 0.1.3, `report`
-  makes one file with all of that and more ([UPGRADES.md](UPGRADES.md#report-a-problem)).
+  no mail content, so they are safe to paste into an issue. `report` makes one file with all of that and more ([UPGRADES.md](UPGRADES.md#report-a-problem)).
 
 ```bash
 docker compose logs smpldoc | grep '"level": "error"'

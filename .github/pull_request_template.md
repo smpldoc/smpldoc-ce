@@ -4,9 +4,8 @@
 
 ## Checklist
 
-- [ ] Tests pass: `python -B -m unittest discover -s scripts`
-- [ ] `python scripts/check_repo.py` passes
-- [ ] Added or updated tests for behavior changes
+- [ ] The checks in CONTRIBUTING.md pass (tests, upgrade test, `check_repo.py`, `check_features.py`)
+- [ ] Added or updated tests, docs and `CHANGELOG.md` for behaviour changes
 - [ ] Each feature whose files changed has a higher version in `smpldoc/features.json` (`python scripts/check_features.py --base origin/main`)
 - [ ] No secrets, keys, personal data or personal notes in the diff or the commit messages
 - [ ] Any new action, image or dependency is pinned (SHA, digest or exact version)

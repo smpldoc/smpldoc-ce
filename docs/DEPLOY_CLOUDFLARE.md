@@ -1,6 +1,6 @@
 # Use smpldoc with Cloudflare
 
-**Status: guide.** Cloudflare can do three jobs around smpldoc: take in your mail, hold your data, and
+Cloudflare can do three jobs around smpldoc: take in your mail, hold your data, and
 put the portal on your own domain without opening a port. The container itself still runs on a machine
 with Docker ([SELF_HOST.md](SELF_HOST.md)), on Kubernetes ([DEPLOY_KUBERNETES.md](DEPLOY_KUBERNETES.md))
 or on AWS ([DEPLOY_AWS.md](DEPLOY_AWS.md)). Running the engine itself on Cloudflare is not supported: see
@@ -23,7 +23,7 @@ relay: no inbound port, no MX record of your own.
 ## 2. Storage: an R2 bucket
 
 With bucket storage the journal, the original documents and the bundles live in R2, so a new machine can
-rebuild everything from the bucket ([DURABILITY.md](DURABILITY.md), [RECOVERY.md](RECOVERY.md)). The
+rebuild everything from the bucket ([ARCHITECTURE.md](ARCHITECTURE.md#the-journal), [RECOVERY.md](RECOVERY.md)). The
 database itself always stays on the data volume and is rebuilt from the journal when needed.
 
 1. In the Cloudflare dashboard, **R2 → Create bucket**, for example `smpldoc`.
@@ -52,7 +52,6 @@ database itself always stays on the data volume and is rebuilt from the journal 
        file: ./r2_credentials
    ```
 
-   With 0.1.3, use `SMPLDOC_STORAGE_REGION: us-east-1` instead, which R2 reads as `auto`.
 4. Already running with folder storage? Move the data across with the steps in [RECOVERY.md](RECOVERY.md)
    instead of starting empty.
 5. Check it: `docker compose run --rm smpldoc preflight` reads the bucket and says what it found.
@@ -109,7 +108,7 @@ give it an Access service token.
 
 The engine is a long-running loop that collects mail on a schedule, reads documents with Poppler and
 Tesseract, keeps a database on a disk, and is restarted by its platform if it stops
-([RESILIENCE.md](RESILIENCE.md)). Cloudflare Workers are short request handlers with no such programs
+([OPERATIONS.md](OPERATIONS.md#self-healing)). Cloudflare Workers are short request handlers with no such programs
 and no disk. Cloudflare Containers start on request and keep no disk between starts. smpldoc could run
 there only with R2 for everything and a rebuild of the database at each start, and only on a paid plan;
 it is not tested there, so it is not supported. A small machine with Docker is the simple, tested way.

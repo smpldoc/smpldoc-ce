@@ -4,26 +4,26 @@ smpldoc handles other people's email and documents, so it is built to be easy to
 to misuse. This page says what it will never do, how to check a release, and how to report a
 problem.
 
-**Status: early. First release 0.1.0.** The promises below are the rules every change must meet,
-and the checks that enforce them are described under "How we enforce this". The container image is
-built, scanned and smoke-tested on every pull request. Releases are signed and published only by the
-release workflow; check a release before you run it ([docs/RELEASES.md](docs/RELEASES.md)).
+The promises below are the rules every change must meet, and the checks that enforce them are
+described under "How we enforce this". The container image is built, scanned and smoke-tested on every
+pull request. Releases are signed and published only by the release workflow; check a release before
+you run it ([docs/RELEASES.md](docs/RELEASES.md)).
 
 ## What smpldoc will never do
 
 - **Send your documents to us.** Documents and extracted values stay in storage you own.
 - **Phone home.** No usage data, no analytics, no update check. The container makes no outbound
-  call except to a service you configured (your mail source, your AI service, your mail sender,
-  a webhook you named).
+  call except to a service you configured (your mail source, your storage bucket, your mail server,
+  a webhook or plugin you named).
 - **Update itself.** You choose when to upgrade.
-- **Open a port for mail.** Mail arrives because the container reads a bucket or mailbox.
+- **Open a port for mail.** Mail arrives because the container pulls it from a relay or a bucket.
 - **Run code from a message.** Attachments and mail bodies are data. They are parsed, never
   executed, and are not opened by anything that runs commands.
 - **Store long-lived cloud keys** where a platform role can be used instead.
 - **Run as root.** The image runs as a non-root user with a read-only filesystem and no extra Linux
   capabilities.
 
-## How to check a release (from the first release)
+## How to check a release
 
 Each release publishes:
 
@@ -39,7 +39,7 @@ what can and cannot publish a release, are in [docs/RELEASES.md](docs/RELEASES.m
 
 - Every GitHub Action is pinned to a full commit SHA, and every base image to a digest.
 - The image build applies Debian's security fixes to the base image's own packages and installs
-  only Poppler and Tesseract, which read PDFs and images (issue #9). A test fails the build if anything
+  only Poppler and Tesseract, which read PDFs and images. A test fails the build if anything
   else is installed. A release is therefore identified by its own signed digest, not rebuilt bit for bit.
 - Workflows default to read-only permissions and never use `pull_request_target`.
 - CI fails on a committed secret, a personal email address, an unpinned dependency source, or a

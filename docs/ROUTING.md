@@ -1,7 +1,8 @@
 # Rules and forwarding
 
 Each email becomes a job. After the documents are read, the job's **rules** decide what happens next, and a
-job can be **forwarded** to a named address. There is no portal yet, so you manage all of this with commands.
+job can be **forwarded** to a named address. Rules are managed with commands. Forward targets and job
+moves are in the portal too: admins manage targets, and members move jobs from each job's page.
 
 ## The life of a job
 

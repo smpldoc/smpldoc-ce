@@ -5,10 +5,11 @@ major), so a release says exactly which parts changed.
     python scripts/check_features.py                    # the registry and who owns each file
     python scripts/check_features.py --base origin/main # also: every changed feature has a higher version
 
-The registry is smpldoc/features.json. A version is MAJOR.MINOR.PATCH: a fix raises PATCH, new behaviour
-raises MINOR, and a change an older version cannot handle (stored data it cannot read, a setting removed or
-renamed, a changed shape of what is sent out) raises MAJOR. With `--advisory` the
-check reports and never fails (for dependency updates, which cannot edit the registry).
+The registry is smpldoc/features.json: each feature's version, status, one-line description and files.
+A version is MAJOR.MINOR.PATCH: a fix raises PATCH, new behaviour raises MINOR, and a change an older
+version cannot handle (stored data it cannot read, a setting removed or renamed, a changed shape of what
+is sent out) raises MAJOR. With `--advisory` the check reports and never fails (for dependency updates,
+which cannot edit the registry).
 
 Standard library only. Exit code 1 lists every problem, 2 is bad usage.
 """
@@ -26,7 +27,7 @@ SKIP = {"__pycache__"}
 ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 STATUSES = ("planned", "building", "built")
-KEYS = {"version", "status", "paths"}
+KEYS = {"version", "status", "description", "paths"}
 
 
 class GitError(Exception):
@@ -61,6 +62,9 @@ def check_registry(reg):
             problems.append(f"{name}: version must be MAJOR.MINOR.PATCH")
         if f.get("status") not in STATUSES:
             problems.append(f"{name}: status must be one of {', '.join(STATUSES)}")
+        description = f.get("description")
+        if not isinstance(description, str) or not description.strip() or "\n" in description:
+            problems.append(f"{name}: description must be one line of text")
         paths = f.get("paths")
         if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p for p in paths):
             problems.append(f"{name}: paths must be a non-empty list of file patterns")

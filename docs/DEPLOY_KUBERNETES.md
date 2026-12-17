@@ -4,11 +4,10 @@ How to run smpldoc-ce as one locked-down pod on a Kubernetes cluster you control
 on-premises cluster, or the Kubernetes built into Docker Desktop. Mail comes in through a relay, the same
 as [SELF_HOST.md](SELF_HOST.md). The files are in [`deploy/kubernetes/`](../deploy/kubernetes/).
 
-**How finished this is:** built and tested. Every pull request applies this example to a throwaway
-cluster that enforces the `restricted` Pod Security Standard, and checks that the pod starts, runs as
-the app's own user on a read-only filesystem, answers through `kubectl port-forward`, and keeps its data
-when the pod is replaced (the `kubernetes` job in `_auto:deploy`). It has not yet been run on a managed
-cloud cluster by the project.
+Every pull request applies this example to a throwaway cluster that enforces the `restricted` Pod
+Security Standard, and checks that the pod starts, runs as the app's own user on a read-only filesystem,
+answers through `kubectl port-forward`, and keeps its data when the pod is replaced (the `kubernetes`
+job in `_auto:deploy`). The project has not run it on a managed cloud cluster.
 
 ## What you get
 
@@ -22,7 +21,7 @@ cloud cluster by the project.
 | `NetworkPolicy` | Nothing may connect in. Out: DNS and HTTPS only (the relay, S3, a webhook) |
 
 There is always exactly one pod: one journal on one volume must never have two writers, so an upgrade
-stops the old pod before it starts the new one. For more throughput, see [SCALING.md](SCALING.md).
+stops the old pod before it starts the new one. For more throughput, see [OPERATIONS.md](OPERATIONS.md#load-and-scaling).
 
 ## 1. Name your relay
 
@@ -45,8 +44,8 @@ kubectl apply -k deploy/kubernetes
 kubectl -n smpldoc logs deploy/smpldoc -c link -f
 ```
 
-The pod's first step, `link`, prints a short code such as `KQ7F-M2XD`. Type it on the relay's page within
-10 minutes. The token is saved on the volume and the app starts. If the code runs out, the step starts
+The pod's first step, `link`, prints a short code such as `KQ7F-M2XD`. Type it on the relay's page before
+it expires. The token is saved on the volume and the app starts. If the code runs out, the step starts
 again with a new one. Once a token is saved, `link` does nothing, so a restart never cuts off a working
 token.
 
@@ -78,10 +77,10 @@ Consider an access proxy or your VPN in front as well ([SECURITY.md](../SECURITY
   instead of `compose.yaml`, run `preflight` with `kubectl -n smpldoc exec`, then `kubectl apply -k deploy/kubernetes`.
 - **Backups:** snapshot the `smpldoc-data` volume, or keep the journal and documents in a bucket
   (`SMPLDOC_STORAGE=s3` in [CONFIG.md](CONFIG.md)) so the volume holds nothing you need.
-- **Logs:** one JSON line per event on standard error ([LOGGING.md](LOGGING.md)). Your cluster's log
+- **Logs:** one JSON line per event on standard error ([OPERATIONS.md](OPERATIONS.md#logs)). Your cluster's log
   collector picks them up.
 - **Monitoring:** set `SMPLDOC_METRICS=on` and scrape `/metrics` from inside the cluster
-  ([MONITORING.md](MONITORING.md)). Both probes use `/healthz` on purpose: `/readyz` turns 503 while the
+  ([OPERATIONS.md](OPERATIONS.md#metrics)). Both probes use `/healthz` on purpose: `/readyz` turns 503 while the
   relay is unreachable, and a relay outage should raise an alert, not take the portal away. If you do, allow your Prometheus namespace in the NetworkPolicy.
 - **Forwarding by SMTP:** add your server's port (587 or 465) to the NetworkPolicy's egress.
 - **NetworkPolicy** needs a network plugin that enforces it. Most managed clusters have one. Docker
