@@ -56,6 +56,11 @@ jobs:
         run: python -B scripts/upgrade_test.py
       - name: Repository rules (pins, permissions, secrets)
         run: python scripts/check_repo.py
+      # A squash merge copies the title, description and commit messages into main: the same secret,
+      # private-link and personal-address rules, plus no co-author or tool session trailers. No secret, no network.
+      - name: Pull request text (title, description, commit messages)
+        if: github.event_name == 'pull_request'
+        run: python -B scripts/check_pr_text.py
       # Each feature whose files changed must have a higher version in smpldoc/features.json (decision 0004).
       # Dependency updates cannot edit the registry, so for them it only reports.
       - name: Feature versions
