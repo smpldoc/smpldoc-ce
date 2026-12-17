@@ -1,4 +1,5 @@
-"""Step 5 of docs/ARCHITECTURE.md: rebuild, look back, and put a job back, always by adding events."""
+"""Going back through the journal (docs/ARCHITECTURE.md, "Going back and processing again"): rebuild,
+look back, and put a job back, always by adding events."""
 import fcntl
 import io
 import os

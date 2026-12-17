@@ -23,7 +23,7 @@ KEEP_OLD = "Keep the old image: put its image line back in compose.yaml. Nothing
 NEXT = {
     "settings": KEEP_OLD + "Fix the settings named in the settings check, then run preflight again.",
     "journal": KEEP_OLD + "Run journal-verify with the old image too. If it also fails, restore the journal from "
-                          "your backup (DURABILITY.md).",
+                          "your backup (docs/ARCHITECTURE.md).",
     "feature_level": KEEP_OLD + "Your data was written by a newer version than this image (ERRORS.md, SD-STORE-105).",
     "rebuild": KEEP_OLD + "Stop the container, run restore to rebuild the database from the journal, start it, "
                           "then run preflight again.",

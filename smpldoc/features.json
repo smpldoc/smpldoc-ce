@@ -38,7 +38,7 @@
       ]
     },
     "runner": {
-      "version": "1.4.1",
+      "version": "1.4.2",
       "status": "built",
       "description": "Ingest, extract, bundle, rules and finish, with retries, step events and resume after a crash",
       "paths": [
@@ -330,7 +330,7 @@
       ]
     },
     "log-lanes": {
-      "version": "1.4.1",
+      "version": "1.4.2",
       "status": "built",
       "description": "Log lines in lanes, with a named part, an error code and the job id as the trace",
       "paths": [
@@ -363,7 +363,7 @@
       ]
     },
     "preflight": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "built",
       "description": "A read-only upgrade check of the operator's data with the new image",
       "paths": [
@@ -388,7 +388,7 @@
       ]
     },
     "self-healing": {
-      "version": "1.0.1",
+      "version": "1.0.2",
       "status": "built",
       "description": "Set aside a job that keeps breaking, refuse mail over the size limit, end a hung engine, report work that stops moving",
       "paths": [

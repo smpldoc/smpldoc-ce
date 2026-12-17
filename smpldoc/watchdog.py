@@ -1,4 +1,4 @@
-"""The watchdog (docs/OPERATIONS.md, "A hung engine"). The engine ticks a Pulse as it works: at the start
+"""The watchdog (docs/OPERATIONS.md, "Working, but hung"). The engine ticks a Pulse as it works: at the start
 of every cycle, job and step, and between the pages the reader reads. While it waits between cycles it
 rests the pulse, so a long wait is never a hang. If the engine is busy and has not ticked for
 SMPLDOC_HANG_SECONDS, the watchdog writes SD-RUN-104 and ends the process. The platform's restart

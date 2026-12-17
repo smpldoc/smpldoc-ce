@@ -19,7 +19,8 @@ NEVER = frozenset({"sender", "from", "to", "recipient", "subject", "body", "text
 
 
 class LogProblem(ValueError):
-    """A log line breaks docs/OPERATIONS.md (raised only in strict mode, which the tests use)."""
+    """A log line breaks the rules in docs/OPERATIONS.md, "Logs" (raised only in strict mode, which the
+    tests use)."""
 
 
 def _now():
