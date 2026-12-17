@@ -11,8 +11,7 @@ name: "_manual:release"
 #
 # Rules (docs/RELEASES.md):
 #   - The tagged commit must already be on main, so only reviewed code is released.
-#   - The version must be the next patch unless a minor or major is asked for
-#     (docs/decisions/0001-patch-releases-by-default.md).
+#   - The version must be the next patch unless a minor or major is asked for.
 #   - No build cache, no stored secrets: the built-in token and a short-lived
 #     signing identity only.
 #   - No moving `latest` tag. Users pin a version or a digest.
@@ -26,7 +25,7 @@ on:
         required: true
         type: string
       minor_or_major:
-        description: "Minor or major release. Leave off for a patch (see docs/decisions/0001)."
+        description: "Minor or major release. Leave off for a patch, the default (docs/RELEASES.md)."
         required: false
         type: boolean
         default: false

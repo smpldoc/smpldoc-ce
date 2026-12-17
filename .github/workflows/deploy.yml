@@ -216,7 +216,7 @@ jobs:
       - name: End-to-end regression test of the image (engine, portal, lifecycle)
         run: python3 -B scripts/image_smoke.py smpldoc-ce:ci
       # Report only: the scan above is the gate. These show how the image changes from one pull request to the
-      # next (docs/decisions/0005-how-the-image-is-built.md).
+      # next.
       - name: Scan every severity, for the numbers
         run: |
           docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" -v "$RUNNER_TEMP:/out" \
