@@ -1,6 +1,6 @@
 # Lint rules for CI (`ruff check`). Kept to rules that find real bugs or real risks; style is left alone.
 # Ruff is a CI tool only (requirements-ci.txt), never a runtime dependency.
-target-version = "py312"
+target-version = "py315"
 line-length = 160
 
 [lint]

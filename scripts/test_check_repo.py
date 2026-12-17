@@ -125,14 +125,14 @@ class PersonalDataTests(unittest.TestCase):
 
 class DockerfileTests(unittest.TestCase):
     def test_base_image_needs_digest(self):
-        self.assertEqual(len(cr.check_dockerfile("FROM python:3.12-slim\n", "Dockerfile")), 1)
+        self.assertEqual(len(cr.check_dockerfile("FROM public.ecr.aws/docker/library/python:3.15-slim\n", "Dockerfile")), 1)
 
     def test_pinned_base_image_passes(self):
-        text = "FROM python:3.12-slim@sha256:" + "b" * 64 + " AS run\n"
+        text = "FROM public.ecr.aws/docker/library/python:3.15-slim@sha256:" + "b" * 64 + " AS run\n"
         self.assertEqual(cr.check_dockerfile(text, "Dockerfile"), [])
 
     def test_earlier_stage_name_is_allowed(self):
-        text = "FROM python:3.12-slim@sha256:" + "b" * 64 + " AS build\nFROM build\n"
+        text = "FROM public.ecr.aws/docker/library/python:3.15-slim@sha256:" + "b" * 64 + " AS build\nFROM build\n"
         self.assertEqual(cr.check_dockerfile(text, "Dockerfile"), [])
 
     def test_scratch_is_allowed(self):

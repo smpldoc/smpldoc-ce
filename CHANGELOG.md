@@ -38,8 +38,20 @@ All notable changes to this project are documented here. The format follows
   keeps, from its `429` answers, in `relay-pace.json` in the data folder (a number and a time only). The
   portal shows that pace, or "Your relay sets how often mail is collected." until it has seen one, and
   `load` uses it, or says plainly that the relay's pace is not known yet.
+- **CI tests on Python 3.15**, the Python the image has shipped since 0.1.2, and runs the whole unit suite
+  inside the built image as well, before a pull request merges and before a release publishes. The release
+  check also lints and keeps the coverage floor, like a pull request. Dependabot no longer proposes a new
+  Python minor or major version for the base image; that change is made on purpose.
+- The base image is the same official Python image, by the same digest, pulled from Amazon ECR Public
+  (`public.ecr.aws/docker/library/python`) instead of Docker Hub, and the Kubernetes check pins its kind node
+  image by digest from Google's public Docker Hub mirror. Neither needs a login.
+
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run
   the signed 0.1.4 image by its digest. Docs that said "the release after 0.1.3" now name 0.1.4.
+
+### Removed
+
+- The optional Docker Hub login in `_auto:deploy` and its decision record (0007). CI reads no secret.
 
 ### Documentation
 

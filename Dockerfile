@@ -1,12 +1,15 @@
-# smpldoc-ce image. The base is pinned by digest; Dependabot proposes updates. No build tools and no
-# Python packages: the app is the standard library plus the files in smpldoc/. The build applies
-# Debian's security fixes to the packages already there, because the upstream image can lag them.
+# smpldoc-ce image. The base is pinned by digest; Dependabot proposes updates within Python 3.15 only.
+# It is Docker's official Python image, pulled from Amazon ECR Public (public.ecr.aws/docker/library), which
+# serves the same images by the same digests as Docker Hub and needs no login. No build tools and no Python
+# packages: the app is the standard library plus the files in smpldoc/. The build applies Debian's
+# security fixes to the packages already there, because the upstream image can lag them.
 #
-# Two programs read PDFs and images, offline (issue #9, docs/ROADMAP.md step 8): Poppler for a PDF's
-# own text and page images, Tesseract (English) for text in pixels. They come from Debian, signed and
-# security-patched, installed by name like the security fixes above: an exact version pin would vanish
-# from the mirror at the next Debian fix and break the build. The CI SBOM records every version.
-FROM python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+# Two programs read PDFs and images, on this machine with nothing sent out: Poppler takes a PDF's own text
+# and renders its pages to images, and Tesseract (English) reads the text in images and scanned pages.
+# Python's standard library can do neither. They come from Debian, signed and security-patched, installed
+# by name like the security fixes above: an exact version pin would vanish from the mirror at the next
+# Debian fix and break the build. The CI SBOM records every version.
+FROM public.ecr.aws/docker/library/python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 # Smaller attack surface: nothing here needs pip at run time.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \

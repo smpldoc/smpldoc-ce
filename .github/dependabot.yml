@@ -30,3 +30,8 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    # New digests and patch releases of the base image only. Moving to a new Python (3.15 to 3.16) is a
+    # deliberate change, made by hand with CI and the docs in the same pull request.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
