@@ -38,6 +38,12 @@ The link was replaced or removed. Run link again and type the new code on the re
 
 Ask the sender for smaller files, or raise SMPLDOC_MAX_MESSAGE_BYTES (up to 100 MB) if the machine has the memory.
 
+### SD-MAIL-104
+
+**warn.** The relay did not take this container's health report (SMPLDOC_RELAY_HEALTH=on).
+
+Mail is not affected and the report is sent again in 10 minutes. If it repeats, the relay may not know the call: set SMPLDOC_RELAY_HEALTH=off, or check outbound HTTPS to SMPLDOC_RELAY_URL.
+
 ## The collection cycle (`RUN`)
 
 ### SD-RUN-101

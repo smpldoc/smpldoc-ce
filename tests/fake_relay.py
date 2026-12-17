@@ -13,6 +13,7 @@ class FakeRelay:
         self.retry_after = None
         self.collect_now_remaining = 5
         self.queue, self.inflight, self.seen, self.agents = [], {}, [], []
+        self.health_reports = []  # bodies of POST /v1/health, parsed
         self._n = 0
         relay = self
 
@@ -84,6 +85,10 @@ class FakeRelay:
                                                        "pull_url": relay.url}).encode())
                 if not self._auth():
                     return
+                if path == "/v1/health":
+                    length = int(self.headers.get("Content-Length") or 0)
+                    relay.health_reports.append((self.headers.get("Content-Type"), json.loads(self.rfile.read(length))))
+                    return self._send(204)
                 parts = urlparse(self.path).path.split("/")  # '', v1, messages, <receipt>, ack|nack
                 if len(parts) == 5 and parts[1] == "v1" and parts[2] == "messages":
                     receipt = unquote(parts[3])

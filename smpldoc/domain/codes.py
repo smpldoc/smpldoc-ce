@@ -35,6 +35,9 @@ CODES = {
                             "(TooLarge) with no files.",
                     "Ask the sender for smaller files, or raise SMPLDOC_MAX_MESSAGE_BYTES (up to 100 MB) if the machine "
                     "has the memory."),
+    "SD-MAIL-104": ("warn", "The relay did not take this container's health report (SMPLDOC_RELAY_HEALTH=on).",
+                    "Mail is not affected and the report is sent again in 10 minutes. If it repeats, the relay may not "
+                    "know the call: set SMPLDOC_RELAY_HEALTH=off, or check outbound HTTPS to SMPLDOC_RELAY_URL."),
     "SD-READ-101": ("warn", "Reading a document failed. It will be tried again.",
                     "Nothing to do unless SD-READ-102 follows for the same trace."),
     "SD-READ-102": ("error", "Reading a document failed on every attempt. The job is marked failed.",

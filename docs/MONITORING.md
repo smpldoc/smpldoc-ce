@@ -99,6 +99,9 @@ With `SMPLDOC_METRICS=on`, `/metrics` also has `smpldoc_component_up{component="
 smpldoc_component_up == 0
 ```
 
+To see a broken part on the relay's account page as well, set `SMPLDOC_RELAY_HEALTH=on`: the same part
+names, states and codes go to the relay every 10 minutes ([RELAY_PROTOCOL.md](RELAY_PROTOCOL.md#health-report)).
+
 ## Collect it
 
 **Grafana Alloy or Prometheus on the same machine.** A Prometheus scrape job:

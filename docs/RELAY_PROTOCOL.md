@@ -36,6 +36,21 @@ that long (at most 65 minutes) and stays healthy; reading, acking and giving bac
 5 to start, then one more each minute, and never saves more than 5. If the paced collection is due
 anyway, nothing is spent. A relay that does not know `collect=now` simply ignores it.
 
+## Health report
+
+Off unless the operator sets `SMPLDOC_RELAY_HEALTH=on` (`smpldoc/relay_health.py`). Then, when the
+container starts and at most every 10 minutes after, it sends the relay it already collects from, with the
+same token, the state of each part from `/health` ([MONITORING.md](MONITORING.md#health-per-part)):
+
+| Call | Meaning | Answer |
+|---|---|---|
+| `POST /v1/health {"version","parts":{"engine.deliver":{"status":"degraded","code":"SD-SEND-101"},...}}` | Which parts work now | `204`. A relay that does not know the call answers `404`; the container logs it and carries on |
+
+Part names, states (`ok`, `unknown`, `off`, `degraded`, `down`) and codes only: never a job, a company, an
+address, a time or an error message. A report that fails is logged by class (`engine.health_report`) and
+tried again at the next turn; it never marks a part. The hosted relay keeps only the latest report and
+shows a broken part on the person's account page, with a link to its code in [ERRORS.md](ERRORS.md).
+
 ## Linking a container
 
 A container gets its token by pairing, not by a person copying it:

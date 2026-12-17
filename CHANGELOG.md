@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`SMPLDOC_RELAY_HEALTH=on`**, off by default: the container tells the relay it collects from which of its
+  parts work, at start and at most every 10 minutes, with the same token. Each part's name, state and error
+  code from `/health`, never a job, a company, an address or a message. The hosted relay shows a broken part
+  on the account page with a link to the fix. Relay only; a failed report is logged and never stops the
+  container (`docs/RELAY_PROTOCOL.md`, "Health report").
+
 - **A Cloudflare guide** (`docs/DEPLOY_CLOUDFLARE.md`): take mail in through the relay, keep the journal,
   originals and bundles in an R2 bucket, and open the portal on your own domain through Cloudflare Tunnel
   with Cloudflare Access in front, with no open port. It also says why the engine itself does not run on

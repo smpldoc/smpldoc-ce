@@ -9,6 +9,7 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_RELAY_URL` | none, required for `relay` | The relay to pull mail from. `https` only (plain `http` on loopback for tests) |
 | `SMPLDOC_RELAY_TOKEN_FILE` | none | File holding the relay token. Preferred. Use a Docker or Kubernetes secret |
 | `SMPLDOC_RELAY_TOKEN` | none | The token itself. Set this or the `_FILE` form, not both. With neither, the token `link` saved in `<data dir>/relay_token` is used |
+| `SMPLDOC_RELAY_HEALTH` | `off` | `on` sends the relay above, every 10 minutes, each part's name, state and error code from `/health`, so its account page can name a broken part. Never a job, a company, an address or a message. Relay only ([RELAY_PROTOCOL.md](RELAY_PROTOCOL.md#health-report)) |
 | `SMPLDOC_S3_BUCKET` | none, required for `s3` | The bucket SES writes mail to |
 | `SMPLDOC_S3_REGION` | none, required for `s3` | The bucket's region, for example `eu-west-1` |
 | `SMPLDOC_S3_PREFIX` | `inbox/` | Folder SES writes to. Mail lives at `<prefix><mailbox>/<id>` |
