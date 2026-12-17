@@ -873,7 +873,7 @@ class Bundles(RunnerCase):
 if __name__ == "__main__":
     unittest.main()
 
-# ---- PDFs and images (roadmap step 8) -----------------------------------------------------------------
+# ---- PDFs and images ---------------------------------------------------------------------------------------
 from smpldoc.domain import reading as rd  # noqa: E402
 
 

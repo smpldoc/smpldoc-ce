@@ -1,4 +1,4 @@
-"""Step 7 of docs/ROADMAP.md: link a container to the relay with a short code (no token is ever copied)
+"""Linking (docs/RELAY_PROTOCOL.md): link a container to the relay with a short code (no token is ever copied)
 and collect at the pace the relay asks for."""
 import io
 import os

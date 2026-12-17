@@ -1,4 +1,4 @@
-"""The quick-read card (docs/BUNDLE_FORMAT.md, roadmap step 9): what a document is, who it is between,
+"""The quick-read card (docs/BUNDLE_FORMAT.md): what a document is, who it is between,
 its dates and totals, in a few hundred bytes, so thousands can be searched without reading them.
 
 Made offline from the document's own text and the fields already read from it, by rules in this file

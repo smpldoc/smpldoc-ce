@@ -26,7 +26,7 @@ class DockerfileTest(unittest.TestCase):
     def test_applies_os_security_fixes_and_installs_only_the_readers(self):
         # The upstream image can lag Debian's security fixes; the scan gate fails on any fixable HIGH.
         self.assertRegex(DOCKERFILE, r"apt-get update && [^\n]*apt-get upgrade -y")
-        # The only packages added are the programs that read PDFs and images (issue #9). Anything more
+        # The only packages added are the programs that read PDFs and images. Anything more
         # needs its own issue and a change here.
         installs = re.findall(r"apt-get (?:-\S+ )*install ((?:-\S+ )*)([^\\\n&]*)", DOCKERFILE)
         self.assertEqual(len(installs), 1, installs)

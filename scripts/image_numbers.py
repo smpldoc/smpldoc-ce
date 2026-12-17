@@ -1,5 +1,5 @@
 """The image's numbers for the CI run summary: size, layers, packages, known vulnerabilities and how long
-it takes to become healthy. Report only: the scan step is the gate (docs/decisions/0005).
+it takes to become healthy. Report only: the scan step is the gate.
 
     python scripts/image_numbers.py --size BYTES --layers N --sbom SBOM.json --vulns TRIVY.json --start SECONDS
 

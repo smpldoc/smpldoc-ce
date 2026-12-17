@@ -1,4 +1,4 @@
-"""python -m smpldoc link: pair this container with the relay by a short code (docs/ROADMAP.md step 7).
+"""python -m smpldoc link: pair this container with the relay by a short code (docs/RELAY_PROTOCOL.md, "Linking a container").
 
 The container asks the relay for a code, shows it, and waits while a person types it on the relay's
 sign-up page. The relay then hands this container its own token, which is saved to

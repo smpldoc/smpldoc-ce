@@ -264,7 +264,7 @@ class BundleEndToEndTest(unittest.TestCase):
 
 
 class ReadEndToEndTest(unittest.TestCase):
-    """Roadmap step 8: a PDF arrives by mail, is read on this machine, and becomes a valid bundle."""
+    """A PDF arrives by mail, is read on this machine, and becomes a valid bundle."""
 
     def run_with(self, raw, extra=None):
         relay = FakeRelay()

@@ -52,7 +52,7 @@ class Metrics:
             waiting = self._waiting()
             out = [
                 ("smpldoc_info", "gauge", "The running version.", [(f'{{version="{self._version}"}}', 1)]),
-                ("smpldoc_feature_info", "gauge", "Each feature's own version (docs/decisions/0004).",
+                ("smpldoc_feature_info", "gauge", "Each feature's own version.",
                  [(f'{{feature="{k}",version="{v}"}}', 1) for k, v in self._features.items()]),
                 ("smpldoc_last_collect_success_timestamp_seconds", "gauge",
                  "When mail was last collected without an error (0: not yet).", [("", self._success)]),

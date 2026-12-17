@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 from smpldoc.domain import load as load_mod
 
 RELAY_LEASE = 300  # the relay hides mail it handed out for this long (adapters/relay_pull.py)
-RELAY_PACE = 600  # the hosted relay's free plan hands out mail once every 10 minutes, up to 100 (RELAY_PROTOCOL.md)
 USAGE = "usage: load [COMPANY] [--days N]   (N: 1 to 90, default 7)"
 OPTIONS = {
     "a": "One container, as it is. Nothing to change",
@@ -22,8 +21,9 @@ def _slowest(r):
 
 
 def run_load(args, store, poll_seconds, batch, out, err, now=None, pace=0, lease=None) -> int:
-    """`pace`: the slowest the mail source hands out mail, in seconds (the relay's pace), or 0. `lease`: how
-    long it hides mail it handed out (the relay's lease), or None."""
+    """`pace`: how often the relay hands out mail, in seconds, as the container saw it; None when there is a
+    relay whose pace has not been seen yet, and 0 without a relay. `lease`: how long it hides mail it handed
+    out (the relay's lease), or None."""
     days, rest = 7, list(args)
     if "--days" in rest:
         i = rest.index("--days")
@@ -46,6 +46,8 @@ def run_load(args, store, poll_seconds, batch, out, err, now=None, pace=0, lease
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=days)).isoformat(timespec="milliseconds")
     events = [e for c in companies for e in store.list_event_times(c.id, since)]
+    unknown = pace is None
+    pace = pace or 0
     every = max(poll_seconds, pace)
     r = load_mod.measure(events, now, days=days, poll_seconds=every, batch=batch, lease=lease)
 
@@ -66,6 +68,9 @@ def run_load(args, store, poll_seconds, batch, out, err, now=None, pace=0, lease
     print(f"  one container  takes in up to {r.intake_per_hour} an hour (SMPLDOC_BATCH={batch} every {seconds}s{why}){finishes}",
           file=out)
     print(f"  busiest hour   used {r.peak_use:.0%} of that", file=out)
+    if unknown:
+        print("  relay pace     not seen yet. Your relay sets how often mail is collected; run load again once the"
+              " container has collected for a while", file=out)
     if r.lease_batch and batch > r.lease_batch:
         print(f"  warning        SMPLDOC_BATCH={batch} is more than can finish within the relay's lease ({r.lease_batch}):"
               " mail may be handed out twice", file=out)
@@ -82,7 +87,7 @@ def run_load(args, store, poll_seconds, batch, out, err, now=None, pace=0, lease
                   f" more, shorten the slowest step ({_slowest(r)}).", file=out)
         else:
             print(f"Set SMPLDOC_BATCH={load_mod.MAX_BATCH}. That is still short of twice the busiest hour"
-                  + (": the relay's pace is the limit, so ask for a plan that collects more often." if pace > poll_seconds
+                  + (": the relay's pace is the limit, so ask your relay to collect more often." if pace > poll_seconds
                      else ": also lower SMPLDOC_POLL_SECONDS."), file=out)
     elif r.advice == "c":
         print(f"The slowest step is {_slowest(r)}. See docs/SCALING.md for what shortens it and when to add workers.", file=out)

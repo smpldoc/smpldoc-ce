@@ -1,4 +1,4 @@
-"""Read PDFs and images on this machine, with no network and no AI service (roadmap step 8, issue #9).
+"""Read PDFs and images on this machine, with no network and no AI service (docs/BUNDLE_FORMAT.md).
 
 - A PDF's own text and word positions come from Poppler's `pdftotext -bbox-layout`.
 - A page with no text of its own (a scan) is drawn as an image by `pdftoppm` and read by Tesseract.

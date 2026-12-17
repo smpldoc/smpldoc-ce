@@ -1,4 +1,4 @@
-"""Operator commands for rules, forward targets, webhooks and job moves (a portal comes later). Everything printed
+"""Operator commands for rules, forward targets, webhooks and job moves, from the command line. Everything printed
 that came from mail or from a rule is cleaned of terminal control characters."""
 import re
 

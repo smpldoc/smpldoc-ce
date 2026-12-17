@@ -1,5 +1,5 @@
-"""The first extractor: reads `Name: value` lines from text documents. No network, no AI service.
-PDFs and images need a real extractor adapter later (see docs/FEATURES.md)."""
+"""The plain-text extractor: reads `Name: value` lines from text documents. No network, no AI service.
+PDFs and images are read by adapters/local_reader.py."""
 import re
 
 MAX_FIELDS, MAX_LINE = 100, 200

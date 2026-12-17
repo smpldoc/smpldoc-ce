@@ -64,7 +64,7 @@ class Config:
     storage_region: Optional[str] = None
     storage_prefix: str = "smpldoc/"
     storage_endpoint: Optional[str] = None
-    # Reading PDFs and images on this machine (docs/ROADMAP.md step 8): "local" or "off".
+    # Reading PDFs and images on this machine (docs/CONFIG.md): "local" or "off".
     reader: str = "local"
     reader_languages: str = "eng"
     reader_max_pages: int = 100
@@ -133,7 +133,7 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
         raise ConfigError("SMPLDOC_BIND must not be empty")
 
     url, token = env.get("SMPLDOC_RELAY_URL") or None, _token(env)
-    if token is None:  # the token `link` saved (docs/ROADMAP.md step 7)
+    if token is None:  # the token `link` saved (docs/RELAY_PROTOCOL.md, "Linking a container")
         saved = os.path.join(env.get("SMPLDOC_DATA_DIR", "/data"), "relay_token")
         if os.path.isfile(saved):
             with open(saved, encoding="utf-8") as f:

@@ -1,4 +1,4 @@
-"""Job moves. Same rules the old product used, on smpldoc-ce's statuses:
+"""Job moves: which move a person or a rule may make from each status.
 received -> extracting -> ready (a person decides) | held | closed | done (forwarded) | failed.
 A send to a webhook keeps the job ready and adds the answer to its values."""
 from .errors import SmpldocError

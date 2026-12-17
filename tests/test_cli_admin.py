@@ -59,12 +59,27 @@ class AdminCliTest(unittest.TestCase):
         self.assertIn("jobs           1", out.getvalue())
         self.assertIn("takes in up to 300 an hour (SMPLDOC_BATCH=5 every 60s)", out.getvalue())
 
-    def test_load_with_the_relay_uses_its_pace_when_that_is_slower(self):
+    def test_load_with_the_relay_uses_the_pace_the_container_saw_when_that_is_slower(self):
+        import threading
+        from smpldoc.collect import Collector
         self.finished_job("s1")
+        clock = [1_800_000_000]
+        seen = Collector(threading.Event(), clock=lambda: clock[0], data_dir=self.data)
+        seen.collected()
+        clock[0] += 30
+        seen.paced(570)
         env = dict(self.env, SMPLDOC_RELAY_URL="https://relay.example.test", SMPLDOC_BATCH="10")
         out = io.StringIO()
         self.assertEqual(main(["load"], env, out=out, err=io.StringIO()), 0)
         self.assertIn("takes in up to 60 an hour (SMPLDOC_BATCH=10 every 600s: the relay's pace)", out.getvalue())
+
+    def test_load_with_the_relay_before_its_pace_is_seen_says_so_and_assumes_none(self):
+        self.finished_job("s1")
+        env = dict(self.env, SMPLDOC_RELAY_URL="https://relay.example.test", SMPLDOC_BATCH="10")
+        out = io.StringIO()
+        self.assertEqual(main(["load"], env, out=out, err=io.StringIO()), 0)
+        self.assertIn("(SMPLDOC_BATCH=10 every 30s)", out.getvalue())
+        self.assertIn("relay pace     not seen yet. Your relay sets how often mail is collected", out.getvalue())
 
     def test_load_with_no_jobs_says_so(self):
         code, out, _ = self.run_cli("load")

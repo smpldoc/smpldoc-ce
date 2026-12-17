@@ -1,4 +1,4 @@
-"""The Store, journaled (docs/DURABILITY.md, roadmap step 4). The only way state changes.
+"""The Store, journaled (docs/DURABILITY.md). The only way state changes.
 
 Every write, under the journal's single-writer lock:
   1. catch up: apply any events the view has not seen (another process, or a crash before commit)
