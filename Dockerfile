@@ -9,7 +9,7 @@
 # Python's standard library can do neither. They come from Debian, signed and security-patched, installed
 # by name like the security fixes above: an exact version pin would vanish from the mirror at the next
 # Debian fix and break the build. The CI SBOM records every version.
-FROM public.ecr.aws/docker/library/python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+FROM public.ecr.aws/docker/library/python:3.15-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 # Smaller attack surface: nothing here needs pip at run time.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
