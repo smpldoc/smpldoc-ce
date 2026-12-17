@@ -45,7 +45,6 @@ All notable changes to this project are documented here. The format follows
 - The base image is the same official Python image, by the same digest, pulled from Amazon ECR Public
   (`public.ecr.aws/docker/library/python`) instead of Docker Hub, and the Kubernetes check pins its kind node
   image by digest from Google's public Docker Hub mirror. Neither needs a login.
-
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run
   the signed 0.1.4 image by its digest. Docs that said "the release after 0.1.3" now name 0.1.4.
 
