@@ -1,4 +1,4 @@
-"""The portal's pages (docs/decisions/0003-portal-access.md, look: docs/DESIGN.md).
+"""The portal's pages (docs/decisions/0003-portal-access.md).
 
 Plain server-rendered HTML, one stylesheet, no JavaScript, nothing loaded from anywhere else. One
 sign-in for everyone; members work with jobs, admins also manage people, forward targets, plugins and the relay.
@@ -28,7 +28,7 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 JOB_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 CSS_PATH = os.path.join(os.path.dirname(__file__), "portal.css")
-# The brand (docs/DESIGN.md): the icon and the wordmark outlined into a path, so the portal loads no font.
+# The brand: the icon and the wordmark outlined into a path, so the portal loads no font.
 ICON_PATH = os.path.join(os.path.dirname(__file__), "icon.svg")
 WORDMARK_PATH = os.path.join(os.path.dirname(__file__), "wordmark.svg")
 STATUSES = ("received", "extracting", "ready", "held", "failed", "done", "closed")
@@ -54,6 +54,13 @@ class Response:
     status: int
     body: bytes
     headers: list = field(default_factory=list)
+
+
+def _every(seconds) -> str:
+    """A pace in words: whole minutes when it is one, else seconds."""
+    if seconds >= 120 and seconds % 60 == 0:
+        return f"{seconds // 60} minutes"
+    return f"{seconds} seconds"
 
 
 def e(value) -> str:
@@ -375,7 +382,9 @@ class Portal:
         if self.collect.pending():
             said = "Collecting now. Reload in a few seconds to see new jobs."
         elif last is None:
-            said = "Mail is collected every 10 minutes. Collect now gets it sooner: 5 to start, then one more each minute."
+            pace = self.collect.pace()
+            said = ("Your relay sets how often mail is collected." if pace is None
+                    else f"The relay collects mail about every {_every(pace)}.") + " Collect now asks it for mail sooner."
         elif last["ok"]:
             at = time.strftime("%H:%M:%S", time.localtime(last["at"]))
             left = "" if last["remaining"] is None else f' {last["remaining"]} collect-now left.'
@@ -411,7 +420,7 @@ class Portal:
             store.close()
         actions = allowed_actions(job.status)
         buttons = "".join(f'<button class="sd-button sd-button--secondary" type="submit" name="action" value="{a}">'
-                          f'{ACTION_LABEL[a]}</button>' for a in actions if a not in ("forward", "send"))  # send: a command for now
+                          f'{ACTION_LABEL[a]}</button>' for a in actions if a not in ("forward", "send"))  # forward has its own form; send runs from a rule
         forward = ""
         if "forward" in actions and targets:
             options = "".join(f'<option value="{e(t.name)}">{e(t.name)} ({e(t.address)})</option>' for t in targets)

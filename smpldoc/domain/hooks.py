@@ -1,5 +1,6 @@
 """Webhooks, the pure part: what an operator may set, the body that is sent, how it is signed, and what is
-kept from the answer (docs/INTEGRATIONS.md; smpldoc-standards decision 0006, 3rd-party integrations).
+kept from the answer (docs/INTEGRATIONS.md). A third-party service gets only what the operator chose, and
+its answer is untrusted input.
 
 Everything an operator sets is a choice from a short list: no templates and no code. The body carries the
 job, its values and its file names, never the file bytes. Everything in it that came from mail is

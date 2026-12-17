@@ -191,7 +191,7 @@ class StorageSettings(unittest.TestCase):
 
 
 class ReaderSettings(unittest.TestCase):
-    """Reading PDFs and images (roadmap step 8)."""
+    """Reading PDFs and images (docs/CONFIG.md)."""
     BASE = {"SMPLDOC_DATA_DIR": "/data"}
 
     def test_reading_is_on_by_default_in_english_up_to_100_pages(self):

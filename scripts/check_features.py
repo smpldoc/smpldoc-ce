@@ -1,5 +1,6 @@
 """Feature versions: every file of the app belongs to one feature, and a change to a feature's files gives
-that feature a new version (docs/decisions/0004-features-versioned-on-their-own.md).
+that feature a new version (fix: patch, new behaviour: minor, a change an older version cannot handle:
+major), so a release says exactly which parts changed.
 
     python scripts/check_features.py                    # the registry and who owns each file
     python scripts/check_features.py --base origin/main # also: every changed feature has a higher version

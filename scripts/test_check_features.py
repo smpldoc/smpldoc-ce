@@ -1,5 +1,5 @@
 """Tests for check_features.py: every file of the app belongs to one feature, and a pull request that
-changes a feature's files gives that feature a new version (docs/decisions/0004)."""
+changes a feature's files gives that feature a new version."""
 import json
 import os
 import tempfile

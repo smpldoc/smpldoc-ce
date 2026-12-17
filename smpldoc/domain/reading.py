@@ -1,4 +1,4 @@
-"""What a reader found in a PDF or an image (roadmap step 8), and what smpldoc takes from it.
+"""What a reader found in a PDF or an image (docs/BUNDLE_FORMAT.md), and what smpldoc takes from it.
 
 A `Reader` adapter turns a file into a `Reading`: pages of words, each with a box (fractions of the
 page, origin top left), a confidence and the block and line it belongs to. Everything here is pure:

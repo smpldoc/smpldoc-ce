@@ -23,8 +23,8 @@ class RelayAuthError(RelayError):
 
 
 class RelayBusy(RelayError):
-    """The relay paces collection (free tier: every 10 minutes; collect now: 5, then one a minute) and said
-    when to come back."""
+    """The relay paces collection, and collect now when it is used up, and said when to come back
+    (`429` with `Retry-After`)."""
 
     def __init__(self, retry_after):
         super().__init__(f"the relay asks to wait {retry_after} seconds")

@@ -329,7 +329,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotRegex(r.text, r"(?i)(src|href)=\"https?://|@import|url\(\s*['\"]?https?:")
             self.assertNotIn("<script", r.text)
 
-    # ---- brand (docs/DESIGN.md, Brand)
+    # ---- brand
     def test_the_icon_is_served_from_the_portal_itself(self):
         b = Browser(self.portal)
         icon = b.get("/static/icon.svg")

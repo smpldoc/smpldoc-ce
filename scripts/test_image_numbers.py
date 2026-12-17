@@ -1,5 +1,5 @@
 """Tests for image_numbers.py: the image's size, layers, packages, known vulnerabilities and start time,
-as a table in the CI run summary (docs/decisions/0005-how-the-image-is-built.md)."""
+as a table in the CI run summary."""
 import json
 import os
 import tempfile

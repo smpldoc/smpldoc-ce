@@ -1,4 +1,4 @@
-"""Quick-read cards (roadmap step 9): what a document is, who it is between, its dates and totals, in a
+"""Quick-read cards (docs/BUNDLE_FORMAT.md): what a document is, who it is between, its dates and totals, in a
 few hundred bytes. Made from the document's own text and fields, offline, by rules anyone can read.
 Anything the rules cannot be sure of is left out rather than guessed."""
 import json

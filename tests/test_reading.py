@@ -1,4 +1,4 @@
-"""What was read from a PDF or an image (roadmap step 8): the file's kind from its first bytes, and
+"""What was read from a PDF or an image (docs/BUNDLE_FORMAT.md): the file's kind from its first bytes, and
 `Name: value` fields from the lines that were read, each pointing at the words it came from."""
 import unittest
 

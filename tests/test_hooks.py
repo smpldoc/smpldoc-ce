@@ -1,5 +1,6 @@
 """Webhooks, the pure part (domain/hooks.py): what an operator may set, what is sent, how it is signed and
-what is kept from the answer. Decision: smpldoc-standards 0006 (3rd-party integrations)."""
+what is kept from the answer. A third-party service gets only what the operator chose, and its answer is
+untrusted input."""
 import hashlib
 import hmac
 import json

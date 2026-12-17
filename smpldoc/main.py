@@ -80,6 +80,8 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
             beat.beat()
             errors = 0
             seconds = min(max(busy.retry_after, 1), 3900)
+            if collect is not None:
+                collect.paced(busy.retry_after)
             log({"lane": "engine", "component": "engine.mail_in", "event": "relay_waiting", "seconds": seconds})
             metrics.paced(seconds)
             if wait(seconds):
@@ -104,6 +106,8 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
         else:
             errors = 0
             beat.beat()
+            if collect is not None and not now:
+                collect.collected()
             metrics.collected(summary, timer() - started)
             log({"lane": "engine", "component": "engine.runner", "event": "cycle", **{k: getattr(summary, k, 0) for k in COUNTS}})
             if after_cycle is not None:
@@ -460,12 +464,14 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         if command in PEOPLE_COMMANDS:
             return run_people(command, args, load(env, need_relay=False).data_dir, out, err)
         if command == "load":
-            from smpldoc.load_cli import RELAY_LEASE, RELAY_PACE, run_load
+            from smpldoc.collect import read_pace
+            from smpldoc.load_cli import RELAY_LEASE, run_load
             config = load(env, need_relay=False)
             store = _open(config, env=env)
-            try:
+            try:  # the relay's pace as the running container saw it (smpldoc/collect.py), or None: not seen yet
                 return run_load(args, store, config.poll_seconds, config.batch, out, err,
-                                pace=RELAY_PACE if config.relay_url else 0, lease=RELAY_LEASE if config.relay_url else None)
+                                pace=read_pace(config.data_dir) if config.relay_url else 0,
+                                lease=RELAY_LEASE if config.relay_url else None)
             finally:
                 store.close()
         if command in PLUGIN_COMMANDS:  # docs/PLUGINS.md
@@ -592,7 +598,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
                     max_message_bytes=config.max_message_bytes, strikes=FileStrikes(config.data_dir), pulse=pulse.tick,
                     stall_minutes=config.stall_minutes, outputs=plugins)
     accounts = portal = None
-    collect = Collector(stop) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
+    collect = Collector(stop, data_dir=config.data_dir) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":
         from smpldoc.portal.web import Portal
         accounts = open_accounts(config.data_dir)

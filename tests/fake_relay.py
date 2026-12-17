@@ -1,4 +1,4 @@
-"""A local stand-in for the hosted relay (docs/RELAY_PROTOCOL.md). Test use only."""
+"""A local stand-in for a relay (docs/RELAY_PROTOCOL.md). Test use only."""
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 class FakeRelay:
     def __init__(self, token="tok", redirect_to=None, raw_pad=0):
         self.token, self.redirect_to, self.raw_pad = token, redirect_to, raw_pad
-        # Linking (step 7): pending polls before approval, or "expired"; and a collection pace.
+        # Linking: pending polls before approval, or "expired"; and a collection pace.
         self.link_pending, self.link_outcome, self.linked_address = 1, "approve", "3f9a1c7e5b2d8a40@relay.test"
         self.retry_after = None
         self.collect_now_remaining = 5

@@ -1,4 +1,4 @@
-"""Each feature's own version, from features.json next to this file (docs/decisions/0004). The container
+"""Each feature's own version, from features.json next to this file (docs/RELEASES.md). The container
 has one version; each feature inside it has its own, raised whenever that feature's files change, so a
 release says exactly which parts changed. scripts/check_features.py keeps the file honest."""
 import json

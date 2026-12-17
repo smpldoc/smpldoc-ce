@@ -33,6 +33,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The relay sets the pace; the container no longer assumes one.** The portal's Collect now line and the
+  `load` command used a fixed collection pace and allowance. Now the container notes the pace the relay
+  keeps, from its `429` answers, in `relay-pace.json` in the data folder (a number and a time only). The
+  portal shows that pace, or "Your relay sets how often mail is collected." until it has seen one, and
+  `load` uses it, or says plainly that the relay's pace is not known yet.
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run
   the signed 0.1.4 image by its digest. Docs that said "the release after 0.1.3" now name 0.1.4.
 

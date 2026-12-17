@@ -180,11 +180,16 @@ class ReportTextTest(unittest.TestCase):
         self.assertIn("> b) Take more mail per pull", out)
         self.assertIn("Set SMPLDOC_BATCH=2 ", out)
 
-    def test_at_the_relays_pace_past_the_largest_batch_it_says_the_plan_is_the_limit(self):
+    def test_at_the_relays_pace_past_the_largest_batch_it_says_the_pace_is_the_limit(self):
         out = self.run_load(self.burst(900, extract=0.1), poll_seconds=30, batch=100, pace=600)
         self.assertIn("every 600s: the relay's pace", out)
         self.assertIn("> b)", out)
         self.assertIn("the relay's pace is the limit", out)
+
+    def test_a_relay_whose_pace_is_not_known_yet_is_said_plainly(self):
+        out = self.run_load(self.burst(80), poll_seconds=30, batch=1, pace=None)
+        self.assertIn("relay pace     not seen yet", out)
+        self.assertIn("every 30s)", out)
 
     def test_without_a_relay_past_the_largest_batch_it_says_to_pull_more_often(self):
         out = self.run_load(self.burst(900, extract=0.1), poll_seconds=600, batch=100)
