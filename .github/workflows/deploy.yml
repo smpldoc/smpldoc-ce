@@ -1,8 +1,8 @@
 name: "_auto:deploy"
 
 # Runs on pull requests and on pushes to main, and once a week to scan the released image again.
-# Read-only, never publishes (only _manual:release does). Its one optional secret is a read-only Docker Hub
-# token, used only to pull the base image (docs/decisions/0007-optional-docker-hub-login-in-ci.md).
+# Read-only, never publishes (only _manual:release does), and reads no secret: every image it pulls comes
+# from a registry that needs no login.
 on:
   pull_request:
   push:
@@ -36,7 +36,7 @@ jobs:
           fetch-tags: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.15"  # the Python the image ships (Dockerfile)
       # Lint and coverage tools for CI only, exact versions with hashes (requirements-ci.txt).
       - name: Install the CI tools
         run: python -m pip install --require-hashes --no-deps -r requirements-ci.txt
@@ -79,27 +79,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Docker Hub can refuse anonymous pulls from GitHub's shared runner addresses. With the optional
-      # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets (a read-only access token), the base image is pulled
-      # as that account; without them, as before. Fork pull requests never get them (decision 0007).
-      - name: Log in to Docker Hub to pull the base image (optional)
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          if [ -n "$DOCKERHUB_TOKEN" ] && [ -n "$DOCKERHUB_USERNAME" ]; then
-            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
-          else
-            echo "No Docker Hub token set: pulling the base image anonymously."
-          fi
       - name: Build the image
         run: docker build -t smpldoc-ce:ci .
-      # kind and kubectl come with the runner image, like Docker itself; nothing is downloaded here.
+      # kind and kubectl come with the runner image, like Docker itself. The cluster's node image is
+      # downloaded: kind's own image for the kind on the runner, pinned by digest and pulled from Google's
+      # public mirror of Docker Hub (mirror.gcr.io), which serves the same digest and needs no login.
       - name: Start a throwaway cluster
         run: |
           kind version
           kubectl version --client
-          kind create cluster --name smpldoc --wait 120s
+          kind create cluster --name smpldoc --wait 120s \
+            --image mirror.gcr.io/kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
           kind load docker-image smpldoc-ce:ci --name smpldoc
       - name: Apply the Kubernetes example and check it
         run: |
@@ -153,19 +143,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Docker Hub can refuse anonymous pulls from GitHub's shared runner addresses. With the optional
-      # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets (a read-only access token), the base image is pulled
-      # as that account; without them, as before. Fork pull requests never get them (decision 0007).
-      - name: Log in to Docker Hub to pull the base image (optional)
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          if [ -n "$DOCKERHUB_TOKEN" ] && [ -n "$DOCKERHUB_USERNAME" ]; then
-            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
-          else
-            echo "No Docker Hub token set: pulling the base image anonymously."
-          fi
       - name: Build the image
         run: docker build -t smpldoc-ce:ci .
       - name: Read PDFs and images inside the image, with the hardening flags
@@ -173,6 +150,13 @@ jobs:
           docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m \
             --tmpfs /tmp:size=64m,noexec,nosuid -e SMPLDOC_TEST_READER=required -v "$PWD/tests:/app/tests:ro" \
             --entrypoint python smpldoc-ce:ci -B -m unittest -v tests.test_local_reader
+      # The whole unit suite on the interpreter, Poppler and Tesseract the image ships, as its non-root user on a
+      # read-only filesystem. The checkout is mounted read-only, so the tests also see the docs and examples.
+      - name: All unit tests inside the image, with the hardening flags
+        run: |
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --memory 1g \
+            --tmpfs /tmp:size=256m,noexec,nosuid -e SMPLDOC_TEST_READER=required -v "$PWD:/src:ro" -w /src \
+            --entrypoint python smpldoc-ce:ci -B -m unittest discover -s tests -t .
       - name: Scan the image (high and critical, fixable only)
         run: |
           docker save smpldoc-ce:ci -o "$RUNNER_TEMP/image.tar"
@@ -232,7 +216,7 @@ jobs:
       - name: End-to-end regression test of the image (engine, portal, lifecycle)
         run: python3 -B scripts/image_smoke.py smpldoc-ce:ci
       # Report only: the scan above is the gate. These show how the image changes from one pull request to the
-      # next (docs/decisions/0005-how-the-image-is-built.md).
+      # next.
       - name: Scan every severity, for the numbers
         run: |
           docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" -v "$RUNNER_TEMP:/out" \

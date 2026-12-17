@@ -11,8 +11,7 @@ name: "_manual:release"
 #
 # Rules (docs/RELEASES.md):
 #   - The tagged commit must already be on main, so only reviewed code is released.
-#   - The version must be the next patch unless a minor or major is asked for
-#     (docs/decisions/0001-patch-releases-by-default.md).
+#   - The version must be the next patch unless a minor or major is asked for.
 #   - No build cache, no stored secrets: the built-in token and a short-lived
 #     signing identity only.
 #   - No moving `latest` tag. Users pin a version or a digest.
@@ -26,7 +25,7 @@ on:
         required: true
         type: string
       minor_or_major:
-        description: "Minor or major release. Leave off for a patch (see docs/decisions/0001)."
+        description: "Minor or major release. Leave off for a patch, the default (docs/RELEASES.md)."
         required: false
         type: boolean
         default: false
@@ -117,12 +116,19 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.15"  # the Python the image ships (Dockerfile)
 
-      - name: Tests and repository rules
+      # The same gates as a pull request's check job (deploy.yml): CI tools pinned by hash, lint, and the
+      # tests with the coverage floor in .coveragerc.
+      - name: Install the CI tools
+        run: python -m pip install --require-hashes --no-deps -r requirements-ci.txt
+
+      - name: Tests, lint, coverage floor and repository rules
         run: |
           python -B -m unittest discover -s scripts
-          python -B -m unittest discover -s tests -t .
+          ruff check --output-format=github .
+          python -B -m coverage run -m unittest discover -s tests -t .
+          python -m coverage report
           python scripts/check_repo.py
           python -B scripts/upgrade_test.py
 
@@ -141,6 +147,12 @@ jobs:
           docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m \
             --tmpfs /tmp:size=64m,noexec,nosuid -e SMPLDOC_TEST_READER=required -v "$PWD/tests:/app/tests:ro" \
             --entrypoint python smpldoc-ce:release-test -B -m unittest -v tests.test_local_reader
+
+      - name: All unit tests inside the image, with the hardening flags
+        run: |
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --memory 1g \
+            --tmpfs /tmp:size=256m,noexec,nosuid -e SMPLDOC_TEST_READER=required -v "$PWD:/src:ro" -w /src \
+            --entrypoint python smpldoc-ce:release-test -B -m unittest discover -s tests -t .
 
       - name: End-to-end regression test of the image (engine, portal, lifecycle)
         run: python -B scripts/image_smoke.py smpldoc-ce:release-test
