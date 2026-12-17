@@ -1,11 +1,9 @@
 # Backup, recovery and moving
 
 How to keep a copy of your data, get smpldoc-ce running again after something breaks, and move it to
-another machine or another cloud. Why this works is in [DURABILITY.md](DURABILITY.md); what the
-container fixes on its own is in [RESILIENCE.md](RESILIENCE.md).
-
-**How finished this is:** every command here exists in 0.1.4. `storage-copy` and the region `auto` are new in 0.1.4. The image test runs both moves end to end on every change
-(`scripts/image_smoke.py`, stages `move` and `bucket`).
+another machine or another cloud. Why this works is in [ARCHITECTURE.md](ARCHITECTURE.md#the-journal);
+what the container fixes on its own is in [OPERATIONS.md](OPERATIONS.md#self-healing). The image test
+runs both moves end to end on every change (`scripts/image_smoke.py`, stages `move` and `bucket`).
 
 ## The idea in one paragraph
 
@@ -24,10 +22,11 @@ three moves: **get the storage back, run `restore`, link and start.**
 | Relay key (`relay_token`) | The data folder | Run `link` again |
 | Mail server password, webhook secret | Your secret files or settings (`SMPLDOC_SMTP_PASSWORD_FILE`, `SMPLDOC_HOOK_SECRET_FILE`) | Put them in the new place's settings again |
 | Settings | `.env` and `compose.yaml` (or your platform's task settings) | Keep a copy with your backup. Never keep the secrets in it |
-| `strikes.json`, `upgrade.json` | The data folder | Nothing important: work counts start again |
+| `strikes.json`, `upgrade.json`, `relay-pace.json` | The data folder | Nothing important: work counts start again, and the relay's pace is seen again |
 
-Mail that has not been collected yet is not in any of these. It waits at the relay for up to 3 days
-(or in your inbox bucket with SES), so a container that is down for a day loses no mail.
+Mail that has not been collected yet is not in any of these. It waits at the relay (or in your inbox
+bucket with SES), so a container that is down for a while loses no mail. The hosted relay shows how
+long it keeps mail at [smpldoc.com/start](https://smpldoc.com/start/).
 
 ## Back up
 
@@ -134,7 +133,7 @@ your second copy.
    ```bash
    SMPLDOC_STORAGE=s3
    SMPLDOC_STORAGE_BUCKET=my-bucket
-   SMPLDOC_STORAGE_REGION=auto                                   # R2 (0.1.3 needed us-east-1, which R2 reads as auto). On AWS, the bucket's region
+   SMPLDOC_STORAGE_REGION=auto                                   # R2. On AWS, the bucket's region
    SMPLDOC_STORAGE_PREFIX=smpldoc/
    SMPLDOC_STORAGE_ENDPOINT=https://<account id>.r2.cloudflarestorage.com   # leave out for AWS
    ```
@@ -150,13 +149,12 @@ Off AWS, link the container to a relay instead, or point your domain's MX record
 that writes to a bucket.
 
 **When the old cloud comes back**, stop the old container. Linking already cut it off from the relay, but
-it could still write to its own bucket, and that copy is now out of date.
+it could still write to its own bucket, and that copy is out of date.
 
 ## Between folder storage and a bucket
 
-From 0.1.4, `storage-copy` moves your data from the data volume into a bucket, or back.
-Use it to start on one machine and move to a bucket later, or to bring your data out of a cloud you are
-leaving.
+`storage-copy` moves your data from the data volume into a bucket, or back. Use it to start on one
+machine and move to a bucket later, or to bring your data out of a cloud you are leaving.
 
 1. Make the bucket (versioning on) and add its settings to `.env`, but leave `SMPLDOC_STORAGE` as it is:
    `SMPLDOC_STORAGE_BUCKET`, `SMPLDOC_STORAGE_REGION`, `SMPLDOC_STORAGE_ENDPOINT` outside AWS, and the

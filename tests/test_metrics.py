@@ -1,4 +1,4 @@
-"""Monitoring: an opt-in /metrics page in the Prometheus text format (docs/MONITORING.md). Numbers and
+"""Monitoring: an opt-in /metrics page in the Prometheus text format (docs/OPERATIONS.md). Numbers and
 times only: never a sender, subject, mailbox name or anything else that came from mail."""
 import io
 import os

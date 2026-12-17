@@ -1,4 +1,4 @@
-"""Strikes in the data folder (docs/RESILIENCE.md): <data>/strikes.json, written whole and renamed into
+"""Strikes in the data folder (docs/OPERATIONS.md): <data>/strikes.json, written whole and renamed into
 place so a crash never leaves half a file. A local record like upgrade.json, not a journal event: it
 says how often the container broke on a piece of work, not what the work is. A damaged file is read as
 empty, which only means a broken job gets three more tries."""

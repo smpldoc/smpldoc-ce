@@ -4,9 +4,6 @@ How to run smpldoc-ce on one machine you control, with mail coming in through a 
 shortest path from nothing to a working container. For SES and a bucket in your own AWS account
 instead of a relay, read [DEPLOY_AWS.md](DEPLOY_AWS.md).
 
-**How finished this is:** version 0.1.4 is released as a signed image. The container, the relay link,
-the portal and the commands below are built and tested.
-
 ## What you need
 
 - A machine with Docker and Docker Compose: a small cloud server, a home server, or your laptop.
@@ -15,8 +12,7 @@ the portal and the commands below are built and tested.
   release tests before it is announced.
 - A relay to pull mail from. Either:
   - the hosted relay at [smpldoc.com/start](https://smpldoc.com/start/): sign in, and it gives you an
-    email address. It has a free plan, and its limits are shown on that page. Its address for step 1
-    is `https://relay.smpldoc.com`.
+    email address, and shows its limits. Its address for step 1 is `https://relay.smpldoc.com`.
   - or a relay you run yourself, using the open protocol in [RELAY_PROTOCOL.md](RELAY_PROTOCOL.md).
 
 smpldoc-ce only ever talks to the relay you name in step 1, and to an SMTP server if you set one up
@@ -56,8 +52,8 @@ docker compose run --rm smpldoc link --label my-server
 ```
 
 It prints a short code such as `KQ7F-M2XD`. Open the relay's page (for the hosted relay,
-[smpldoc.com/start](https://smpldoc.com/start/)), sign in, and type the code within 10 minutes. The
-command then prints `linked: <your address>` and exits.
+[smpldoc.com/start](https://smpldoc.com/start/)), sign in, and type the code before it expires (the
+command says when). The command then prints `linked: <your address>` and exits.
 
 The relay hands the container its own token, which is saved on the data volume where only the
 container's user can read it. You never see or copy it. Linking again gives a new token and cuts off
@@ -72,11 +68,10 @@ docker compose logs -f smpldoc
 ```
 
 `check-config` says what is set and what is wrong without starting anything. At any time,
-`docker compose run --rm smpldoc status` (0.1.2 and later) prints what is set up and the next step as
-JSON; it never prints a secret. An AI assistant helping you can use it too ([AI_SETUP.md](AI_SETUP.md)). The log shows a
-`started` line, then a line each time it collects mail. On the hosted relay's free plan mail is
-collected every 10 minutes. To see a test email sooner, press **Collect now** on the portal's Jobs page
-(step 5): 5 to start, then one more each minute.
+`docker compose run --rm smpldoc status` prints what is set up and the next step as JSON; it never
+prints a secret. An AI assistant helping you can use it too ([AI_SETUP.md](AI_SETUP.md)). The log shows
+a `started` line, then a line each time it collects mail. The relay sets how often that is. To see a
+test email sooner, press **Collect now** on the portal's Jobs page (step 5).
 
 ## 5. Open the portal
 
@@ -98,8 +93,8 @@ real domain, put an https proxy in front and set `SMPLDOC_PORTAL=public` and
 ## 6. Send a document and look at the job
 
 Email a PDF, a scan or an image to the address from step 3. Once it has been collected it shows on
-the portal's **Jobs** page. From 0.1.2, the search box there finds jobs by sender, subject, file name or a
-value read from the document. From the command line:
+the portal's **Jobs** page. The search box there finds jobs by sender, subject, file name or a value
+read from the document. From the command line:
 
 ```bash
 docker compose run --rm smpldoc jobs <mailbox>
@@ -113,18 +108,18 @@ SMTP and forward targets ([ROUTING.md](ROUTING.md)).
 ## Keep it running
 
 - **Updates:** nothing updates itself. For a new release, follow [UPGRADES.md](UPGRADES.md): save the
-  digest you run now, check the new one as in step 2, put it in `compose.yaml`, pull, run
-  `check-config` and `journal-verify` with it, then `docker compose up -d`. It also says how to roll back.
+  digest you run now, check the new one as in step 2, put it in `compose.yaml`, pull, run `preflight`
+  with it, then `docker compose up -d`. It also says how to roll back.
 - **Backups:** everything is in the `smpldoc-data` volume. Back it up, or keep the journal and
   documents in a bucket instead (`SMPLDOC_STORAGE=s3` in [CONFIG.md](CONFIG.md)) so the machine holds
   nothing you need. How to back up, recover and move to another machine or cloud: [RECOVERY.md](RECOVERY.md).
-- **If it was down:** the relay keeps mail it has not handed out for a few days, and the container
-  picks it up when it starts again. A job that was half done when the container stopped carries on
-  ([DURABILITY.md](DURABILITY.md)).
-- **Health:** `curl http://127.0.0.1:8080/healthz` on the machine itself.
-- **Monitoring** (0.1.2 and later): set `SMPLDOC_METRICS=on` and point Prometheus or Grafana Alloy at
-  `http://127.0.0.1:8080/metrics`. Alert when the last collection is older than 30 minutes
-  ([MONITORING.md](MONITORING.md)).
+- **If it was down:** the relay keeps mail it has not handed out, and the container picks it up when
+  it starts again. A job that was half done when the container stopped carries on
+  ([ARCHITECTURE.md](ARCHITECTURE.md#the-journal)).
+- **Health:** `curl http://127.0.0.1:8080/health` on the machine itself shows each part.
+- **Monitoring:** set `SMPLDOC_METRICS=on` and point Prometheus or Grafana Alloy at
+  `http://127.0.0.1:8080/metrics`. Alert when the last collection is too old
+  ([OPERATIONS.md](OPERATIONS.md#alerts)).
 - **Stop for good:** `docker compose down`. Add `-v` only if you also want to delete every job and
   document.
 

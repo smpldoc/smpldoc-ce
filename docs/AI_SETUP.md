@@ -5,15 +5,13 @@ help them install and configure smpldoc-ce. People can read it too. The exact in
 the current image digest, are in [SELF_HOST.md](SELF_HOST.md): follow that page, and use this one for
 the order, the checks and the safety rules.
 
-**How finished this is:** every command named here is built and tested. `status` arrives in version
-0.1.2; on 0.1.1, use `check-config` and `docker compose logs smpldoc` instead.
-
 ## What smpldoc is, in four lines
 
-1. The person gets a free email address at `https://smpldoc.com/start` (the hosted relay).
-2. Documents emailed to that address wait at the relay for up to 3 days.
-3. smpldoc-ce, an open-source container on the person's own machine or cloud, collects them every
-   10 minutes, reads PDFs and scans offline, applies their rules and keeps the results on their disk.
+1. The person gets an email address from a relay: the hosted one at `https://smpldoc.com/start`, or
+   their own.
+2. Documents emailed to that address wait at the relay.
+3. smpldoc-ce, an open-source container on the person's own machine or cloud, collects them at the
+   relay's pace, reads PDFs and scans offline, applies their rules and keeps the results in their storage.
 4. The person works with the results in the container's portal at `http://localhost:8080`.
 
 ## Safety rules (follow every one)
@@ -64,8 +62,8 @@ Ask what the person wants to happen to each kind of document, then use these. Ea
 | Send documents on to another address (accounts payable, a bookkeeper) | SMTP settings in [CONFIG.md](CONFIG.md), then `target-add <mailbox> <name> <address>` |
 | Route by sender, subject or a value read from the document | `rule-add <mailbox> ...` (see ROUTING.md for conditions and actions), then `rules <mailbox>` |
 | Other people use the portal | `user-add EMAIL NAME member` (or `admin`); it prints a code to pass on |
-| Move to a new release, or back | Follow [UPGRADES.md](UPGRADES.md) step by step; show each command first, and stop if `cosign verify` or `preflight` fails (`check-config` and `journal-verify` on versions up to 0.1.1) |
-| An alert when mail stops arriving | `SMPLDOC_METRICS=on` and the scrape job in [MONITORING.md](MONITORING.md) |
+| Move to a new release, or back | Follow [UPGRADES.md](UPGRADES.md) step by step; show each command first, and stop if `cosign verify` or `preflight` fails |
+| An alert when mail stops arriving | `SMPLDOC_METRICS=on` and the scrape job in [OPERATIONS.md](OPERATIONS.md#metrics) |
 | Keep everything in a bucket instead of on the machine | `SMPLDOC_STORAGE=s3` in [CONFIG.md](CONFIG.md) |
 | Read documents in other languages | `SMPLDOC_READER_LANGUAGES` in CONFIG.md |
 
@@ -81,6 +79,6 @@ Run `check-config` first: it says what is wrong without starting anything.
 | A log line has a `code` like `SD-SEND-102` | Look it up in [ERRORS.md](ERRORS.md): it says what happened and what to do. Lines hold no mail content, so the person can paste them into a bug report |
 | PDFs are skipped | `status` shows `reader`; the released image includes the programs, so this means a custom build |
 | Locked out of the portal | `user-reset EMAIL` on the machine prints a new code |
-| Mail waits at the relay | The free plan collects every 10 minutes; **Collect now** gets it sooner: 5 to start, then one a minute |
+| Mail waits at the relay | The relay sets the pace of collection; **Collect now** on the Jobs page asks for it sooner |
 
 Report security problems as [SECURITY.md](../SECURITY.md) says, never in a public issue.

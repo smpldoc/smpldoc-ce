@@ -1,8 +1,7 @@
-# Bundle format (v1.0 draft)
+# Bundle format (v1.0)
 
-**Status: v1.0 schemas, validator and writer built. smpldoc writes a bundle for each plain-text,
-PDF, TIFF, JPEG and PNG document (see "What smpldoc writes today").** This page is the
-contract. Once v1.0 is released, it changes only as described under "Versions".
+The contract for the files smpldoc writes for each document. It changes only as described under
+"Versions"; what smpldoc writes is described under "What smpldoc writes".
 
 - Schemas: `smpldoc/domain/schemas/bundle/1.0/*.schema.json` (JSON Schema 2020-12).
 - Example: `tests/fixtures/bundles/1.0/invoice/` (fictional).
@@ -111,7 +110,7 @@ Each version step has:
 
 1. an upgrade note at `docs/bundle-upgrades/<from>-to-<to>.md`: what changed, why, and whether the
    upgrade is a **migrate** (rewrite the derived files from the old ones, fast, no engine needed) or
-   a **reprocess** (read the original again, slower, may use an AI service),
+   a **reprocess** (read the original again, slower),
 2. an upgrade function with tests,
 3. example bundles of the old version that must upgrade with nothing lost.
 
@@ -131,9 +130,9 @@ writes the new ones, and adds a line to `upgraded_from` in the manifest, so it c
 - Every file is listed with its hash in the manifest. `bundle validate` fails on a mismatch.
 - Bundles are data. Nothing in a bundle is ever executed.
 
-## What smpldoc writes today
+## What smpldoc writes
 
-Roadmap step 2. The runner writes one bundle per readable document, between the extract step and the
+The runner writes one bundle per readable document, between the extract step and the
 rules step. A `bundle` step event records `N written` and, if any were skipped, how many and why.
 
 - **Where:** `<data dir>/bundles/<company slug>/<bundle id>/`, with the paths above. The bundle id is the

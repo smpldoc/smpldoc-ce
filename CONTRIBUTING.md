@@ -9,21 +9,20 @@ Thanks for helping improve smpldoc Community Edition.
   code.
 - For security issues, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
 
-## Project status
-
-The core runner and first adapters exist (standard library only, Python 3.12). The feature list is
-`docs/FEATURES.md`. Reviews of `docs/ARCHITECTURE.md`, `docs/RELAY_PROTOCOL.md` and `SECURITY.md`
-are especially welcome.
+The code is Python 3.15, standard library only. How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+You need no cloud account to develop: the tests run in-process, with a stand-in relay and a stand-in
+S3 on loopback.
 
 ## Checks
 
-Run both before you push. CI runs the same checks.
+Run these before you push. CI runs the same checks.
 
 ```bash
 python -B -m unittest discover -s scripts
 python -B -m unittest discover -s tests -t .
 python -B scripts/upgrade_test.py
 python scripts/check_repo.py
+python scripts/check_features.py --base origin/main
 ```
 
 CI also lints and measures coverage, with tools pinned by hash in `requirements-ci.txt` (never a
@@ -41,25 +40,35 @@ With Docker on Linux, the end-to-end test of the image that CI runs:
 docker build -t smpldoc-ce:ci . && python -B scripts/image_smoke.py smpldoc-ce:ci
 ```
 
-`ruff.toml` lists the lint rules and why each ignored one is safe here. `.coveragerc` holds the coverage
-floor: raise it as tests are added, never lower it to get a change through.
+`ruff.toml` lists the lint rules and why each ignored one is safe here. `.coveragerc` holds the
+coverage floor: raise it as tests are added, never lower it to get a change through.
 
 ## Rules this project holds itself to
 
 - Tests first. Add a failing test, then the change.
 - Pin everything. Every GitHub Action goes in as a full commit SHA with the version in a comment.
-  Every base image goes in with a digest.
+  Every base image goes in with a digest. Every dependency is an exact version with a hash.
 - No new runtime dependency without discussing it in an issue first.
 - No telemetry, no self-update, no outbound call except to a service the operator configured.
 - Never commit secrets, keys or personal data.
-- Don't edit `reference/`. It is copied in by an automated pull request from the project's
-  standards source.
+- `smpldoc/domain/` imports nothing from a cloud library or an adapter.
+
+## Features and versions
+
+Every file of the app belongs to one feature in `smpldoc/features.json`, which holds each feature's
+version, status (`building` or `built`), a one-line description and its files. A feature has its own
+version so two images can be compared part by part: `status` and `/metrics` show them.
+
+When you change a feature's files, raise its version: a fix raises the patch, new behaviour the
+minor, and a change an older version cannot handle (stored data it cannot read, a setting removed, a
+changed shape of what is sent out) the major. `python scripts/check_features.py --base origin/main`
+says which features need it. Keep a pull request to one feature where you can.
 
 ## Pull requests
 
-- Keep each pull request focused on one change, and to one feature where you can. Raise the version of each
-  feature whose files you changed in `smpldoc/features.json`; CI says which ones ([decision 0004](docs/decisions/0004-features-versioned-on-their-own.md)).
-- Add or update tests for behavior changes.
+- Keep each pull request focused on one change.
+- Add or update tests for behaviour changes, and update the docs and `CHANGELOG.md` under
+  `[Unreleased]`.
 - Make sure CI is green.
 - Write the commit message for someone reading the project's history: a short imperative summary,
   then why. Commit with your GitHub no-reply address if you don't want your own address public.
@@ -67,9 +76,24 @@ floor: raise it as tests are added, never lower it to get a change through.
 ## Releases
 
 Maintainers release from the **Actions** tab with `_manual:release`. Merging a pull request never
-publishes anything. How releases are made and checked: [docs/RELEASES.md](docs/RELEASES.md).
+publishes anything. Releases are patch bumps by default; a minor or major version is a deliberate
+choice that the release notes explain. How releases are made and checked:
+[docs/RELEASES.md](docs/RELEASES.md).
 
 By submitting a contribution, you agree it's licensed under the [Apache License 2.0](LICENSE).
+
+## Brand
+
+The icon is a green tile with a page, its corner folded, two lines of text and an arrow: a document
+is read, then sent on. The wordmark is "smpldoc", always lowercase, outlined into a path so it loads
+no font. The files are in `docs/assets/brand/` and `smpldoc/portal/` (`icon.svg`, `wordmark.svg`);
+the portal's colours are the tokens at the top of `smpldoc/portal/portal.css`.
+
+- Don't recolour, stretch, outline or add effects to the icon or the wordmark.
+- Don't set the name in another typeface. Write it as `smpldoc` in text, also at the start of a
+  sentence.
+- The portal uses the reader's system font, no web fonts and nothing loaded from elsewhere, so it
+  keeps the no-outbound-call promise and a strict CSP.
 
 ## Code of conduct
 

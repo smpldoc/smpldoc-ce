@@ -1,7 +1,7 @@
-# Relay protocol (v1 draft)
+# Relay protocol (v1)
 
-How the container pulls mail from a relay. The relay can be the hosted service or anything that
-speaks this protocol, so anyone can run their own. The client is `smpldoc/adapters/relay_pull.py`;
+How the container pulls mail from a relay. The relay can be the hosted one at `relay.smpldoc.com`, or
+anything that speaks this protocol, so anyone can run their own. The client is `smpldoc/adapters/relay_pull.py`;
 `tests/fake_relay.py` is a minimal server, and the shared `MailIn` contract tests pin the behaviour.
 
 ## Why pull
@@ -28,19 +28,19 @@ is exposed to the internet by mistake still has no mail endpoint to attack.
 | `POST /v1/messages/{receipt}/ack` | Done with it. The relay deletes it | `204` |
 | `POST /v1/messages/{receipt}/nack` | Give it back to be delivered again | `204` |
 
-`429` with `Retry-After: SECONDS` on `GET /v1/messages` means "too soon": the relay paces collection
-(the hosted free tier allows one collection every 10 minutes, up to 100 messages). The container waits
-that long (at most 65 minutes) and stays healthy; reading, acking and giving back are never paced.
+`429` with `Retry-After: SECONDS` on `GET /v1/messages` means "too soon". The relay sets the pace of
+collection; the container waits that long (at most 65 minutes) and stays healthy. Reading, acking and
+giving back are never paced.
 
-`collect=now` is sent only when a person presses **Collect now** in the portal. The hosted relay allows
-5 to start, then one more each minute, and never saves more than 5. If the paced collection is due
-anyway, nothing is spent. A relay that does not know `collect=now` simply ignores it.
+`collect=now` is sent only when a person presses **Collect now** in the portal. The relay decides how
+many it allows and says what is left; if the paced collection is due anyway, nothing is spent. A relay
+that does not know `collect=now` ignores it.
 
 ## Health report
 
 Off unless the operator sets `SMPLDOC_RELAY_HEALTH=on` (`smpldoc/relay_health.py`). Then, when the
 container starts and at most every 10 minutes after, it sends the relay it already collects from, with the
-same token, the state of each part from `/health` ([MONITORING.md](MONITORING.md#health-per-part)):
+same token, the state of each part from `/health` ([OPERATIONS.md](OPERATIONS.md#health-per-part)):
 
 | Call | Meaning | Answer |
 |---|---|---|
@@ -68,9 +68,8 @@ replaces the token, so the previous container stops working.
 `401` or `403` means the token is wrong. An unacked message comes back after its lease runs out,
 so a crash never loses mail. Receipts are opaque and URL-quoted by the client.
 
-## What the hosted relay adds (private service, not in this repo)
+## The hosted relay
 
-Email Routing catch-all, a per-company queue, sign-up, and a free tier: one issued address, 5,000
-emails a month, up to 1,000 waiting, held 3 days. Over the monthly limit, mail is rejected at receive
-time; when the queue is full, the sender is told to retry later. The relay keeps a message only until it is acked or
-its retention window passes.
+The hosted relay at `relay.smpldoc.com` speaks this protocol. Sign up and see its limits (how often it
+hands out mail, how much it holds and for how long) at [smpldoc.com/start](https://smpldoc.com/start/).
+It keeps a message only until it is acked or its retention window passes.

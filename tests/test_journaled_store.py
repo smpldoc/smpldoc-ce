@@ -1,4 +1,4 @@
-"""Step 4 of docs/DURABILITY.md: nothing changes except through the journal, and the database is a
+"""Step 4 of docs/ARCHITECTURE.md: nothing changes except through the journal, and the database is a
 view that can be rebuilt from it exactly."""
 import os
 import tempfile

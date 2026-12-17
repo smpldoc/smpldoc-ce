@@ -54,7 +54,7 @@ class KubernetesExampleTest(unittest.TestCase):
     def test_health_probes_use_the_quiet_endpoints(self):
         self.assertRegex(MANIFEST, r"livenessProbe:\n\s+httpGet:\n\s+path: /healthz")
         # Not /readyz: it turns 503 while the relay is unreachable, and a relay outage must not take the portal
-        # out of the Service. Alert on /readyz or /metrics instead (docs/MONITORING.md).
+        # out of the Service. Alert on /readyz or /metrics instead (docs/OPERATIONS.md).
         self.assertRegex(MANIFEST, r"readinessProbe:\n\s+httpGet:\n\s+path: /healthz")
         self.assertNotIn("path: /readyz", MANIFEST)
 

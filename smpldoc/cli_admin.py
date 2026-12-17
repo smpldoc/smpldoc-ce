@@ -43,7 +43,7 @@ def run_admin(command, args, store, out, err) -> int:
         return fail(f"no company {clean(args[0], 63)!r}")
     rest, cid = args[1:], company.id
 
-    # ---- put a job back as it was at an earlier event (docs/DURABILITY.md)
+    # ---- put a job back as it was at an earlier event (docs/ARCHITECTURE.md)
     if command == "job-rewind":
         if len(rest) != 2 or not rest[1].isdigit():
             return fail("usage: job-rewind COMPANY JOB_ID SEQ   (SEQ: an event number from journal-verify or the journal folder)")

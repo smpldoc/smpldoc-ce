@@ -124,7 +124,7 @@ def _objects(config, env):
 
 
 def _journal(config, env):
-    """Where the journal lives (docs/DURABILITY.md): the data folder, or a bucket."""
+    """Where the journal lives (docs/ARCHITECTURE.md): the data folder, or a bucket."""
     if config.storage == "s3":
         from smpldoc.adapters.s3_storage import S3Journal
         return S3Journal(_objects(config, env), lock_file=os.path.join(config.data_dir, "journal.lock"))
@@ -151,7 +151,7 @@ def _files(config, env):
 
 
 def _open(config, actor="cli", env=None):
-    """The store, journaled: every change is an event in the journal first (docs/DURABILITY.md). The
+    """The store, journaled: every change is an event in the journal first (docs/ARCHITECTURE.md). The
     database is always on the local disk; the journal is wherever SMPLDOC_STORAGE says."""
     from smpldoc.domain.journaled_store import JournaledStore
     os.makedirs(config.data_dir, mode=0o700, exist_ok=True)
@@ -181,7 +181,7 @@ def _container_running(data_dir):
 
 
 def _restore(config, env, out, err) -> int:
-    """Rebuild the database from the journal (docs/DURABILITY.md). The old file is kept aside."""
+    """Rebuild the database from the journal (docs/ARCHITECTURE.md). The old file is kept aside."""
     from smpldoc.domain.journal import verify
     if _container_running(config.data_dir):
         print("the container is running on this data folder: stop the container first, then restore", file=err)
@@ -407,7 +407,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     def write(line):
         err.write(line)
         err.flush()
-    log = Log(write, version=__version__)  # docs/LOGGING.md; the level follows SMPLDOC_LOG once settings are read
+    log = Log(write, version=__version__)  # docs/OPERATIONS.md; the level follows SMPLDOC_LOG once settings are read
 
     if command == "bundle-validate":
         return _bundle_validate(args, out, err)
@@ -532,7 +532,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         return 3
 
     mail_out = build_mail_out(config)
-    # Health per part (docs/MONITORING.md): fed by every log line, served at /health.
+    # Health per part (docs/OPERATIONS.md): fed by every log line, served at /health.
     health = Health(version=__version__, off=[part for part, off in (("engine.deliver", mail_out is None),
                                                                       ("ui.portal", config.portal == "off")) if off])
     log = Log(write, version=__version__, level=config.log_level, observe=health.observe)
@@ -576,7 +576,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     canary_watch = canary.Watch(lambda: canary.assess(config.data_dir, store), log,
                          switched=datetime.fromisoformat(switch.since) if switch.previous else None)
     blob, bundles = _files(config, env)
-    # Self-healing (docs/RESILIENCE.md): strikes survive a restart; the pulse feeds the watchdog.
+    # Self-healing (docs/OPERATIONS.md): strikes survive a restart; the pulse feeds the watchdog.
     from smpldoc.adapters.fs_strikes import FileStrikes
     from smpldoc.watchdog import Pulse, watch
     pulse = Pulse()

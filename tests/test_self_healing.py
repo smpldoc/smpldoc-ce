@@ -1,4 +1,4 @@
-"""Self-healing (docs/RESILIENCE.md): the engine recovers from the four ways a long-running service goes
+"""Self-healing (docs/OPERATIONS.md): the engine recovers from the four ways a long-running service goes
 wrong without anyone watching it. Too-large mail is refused once and shown, not fetched again and again.
 A job that keeps breaking is set aside after three tries, so the rest keep moving. A hung engine is
 noticed by a watchdog and the process ends, so the platform starts it again and the journal resumes the

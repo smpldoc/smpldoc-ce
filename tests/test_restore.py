@@ -1,4 +1,4 @@
-"""Step 5 of docs/DURABILITY.md: rebuild, look back, and put a job back, always by adding events."""
+"""Step 5 of docs/ARCHITECTURE.md: rebuild, look back, and put a job back, always by adding events."""
 import fcntl
 import io
 import os

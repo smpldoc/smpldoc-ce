@@ -96,7 +96,7 @@ class RelayPull:
         try:
             return self._call("GET", f"/v1/messages/{quote(message.receipt, safe='')}/raw", self.max_bytes)
         except RelayError as e:
-            if str(e) == TOO_LARGE:  # permanent: the runner refuses it once and shows it (docs/RESILIENCE.md)
+            if str(e) == TOO_LARGE:  # permanent: the runner refuses it once and shows it (docs/OPERATIONS.md)
                 raise MessageTooLarge(TOO_LARGE) from None
             raise
 

@@ -12,12 +12,8 @@ GUIDE = (ROOT / "docs" / "DEPLOY_CLOUDFLARE.md").read_text()
 
 
 class CloudflareGuideTest(unittest.TestCase):
-    def test_it_is_linked_from_the_index_and_the_feature_register(self):
+    def test_it_is_linked_from_the_index(self):
         self.assertIn("(DEPLOY_CLOUDFLARE.md)", (ROOT / "docs" / "README.md").read_text())
-        row = next(line for line in (ROOT / "docs" / "FEATURES.md").read_text().splitlines()
-                   if line.startswith("| deploy-cloudflare |"))
-        self.assertIn("DEPLOY_CLOUDFLARE.md", row)
-        self.assertIn("tests/test_cloudflare_doc.py", row)
 
     def test_every_setting_it_names_exists(self):
         named = set(re.findall(r"SMPLDOC_[A-Z_]+", GUIDE))

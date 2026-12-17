@@ -36,14 +36,12 @@ nothing but a delay.
 
 ## Consequences
 
-- Upgrades are documented in [UPGRADES.md](../UPGRADES.md), with the steps that work today and the
-  parts being built, in this order: log lanes and error codes; health per part; event versions and the
-  feature level; `preflight`; the upgrade test in `_auto:deploy`; `report` and a canary.
-- Until the feature level exists, a release that adds a journal event type says so in its notes,
-  because an older version will not start on a journal that holds it.
+- Upgrades are documented in [UPGRADES.md](../UPGRADES.md): log lanes and error codes, health per
+  part, event versions and the feature level, `preflight`, the upgrade test in `_auto:deploy`, `report`
+  and a canary.
 - The example compose files give the container 60 seconds to stop, so a long reading step finishes
   before the switch.
 - The container still never updates itself and makes no new outbound call. A notice of a new release
   comes from the operator's own tools (release notifications, a dependency bot in their own repo).
-- b and c can be proposed later in their own issues if the pause or the pace of rule changes becomes
-  a real problem.
+- b and c can be proposed in their own issues if the pause or the pace of rule changes becomes a real
+  problem.

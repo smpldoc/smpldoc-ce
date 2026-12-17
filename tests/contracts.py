@@ -11,7 +11,7 @@ RAW = b"From: a@b.test\r\n\r\nbody \x00\xff\xfe binary-safe\r\n"
 
 
 def journaled(path=":memory:", data_dir=None, actor="test"):
-    """A store that writes the only allowed way: through a journal (docs/DURABILITY.md). In memory, or
+    """A store that writes the only allowed way: through a journal (docs/ARCHITECTURE.md). In memory, or
     on a data folder exactly like the container (<data>/smpldoc.db and <data>/journal/)."""
     from smpldoc.adapters.fs_journal import FileJournal
     from smpldoc.adapters.memory import MemoryJournal
@@ -500,7 +500,7 @@ class MailInContract:
 
 
 class JournalContract:
-    """docs/DURABILITY.md: append-only, gap-free, hash-chained, durable before append returns."""
+    """docs/ARCHITECTURE.md: append-only, gap-free, hash-chained, durable before append returns."""
 
     def make_journal(self):
         raise NotImplementedError

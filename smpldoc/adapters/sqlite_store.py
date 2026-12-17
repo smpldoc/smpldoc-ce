@@ -1,6 +1,6 @@
 """Store adapter on a single SQLite file. Every query carries the company id.
 
-This is a view (docs/DURABILITY.md): it changes only while the journal applies an event
+This is a view (docs/ARCHITECTURE.md): it changes only while the journal applies an event
 (applying()), with the event's ids and time, and it remembers the last event applied. A write at any
 other time raises WriteOutsideJournal, so nothing can change state without a journal event."""
 import json
@@ -115,7 +115,7 @@ def snapshot_differences(live, rebuilt):
 
 
 class WriteOutsideJournal(RuntimeError):
-    """State may change only while the journal applies an event (docs/DURABILITY.md)."""
+    """State may change only while the journal applies an event (docs/ARCHITECTURE.md)."""
 
 
 class _Apply:

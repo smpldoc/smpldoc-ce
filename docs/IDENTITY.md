@@ -1,7 +1,7 @@
 # Identity and secrets
 
 How the container proves who it is to the things it reaches, how little access to give it, and where
-its keys live. **Status: everything above "Not built yet" works in this version.**
+its keys live.
 
 The container calls out only to what you set up: the relay, your bucket, your mail server and your
 webhooks. Nothing calls in. Each of those needs to know it is your container calling, and the rule is
@@ -57,7 +57,7 @@ Use the bucket for nothing else, or at least keep the prefix for smpldoc only.
 ### Storage (`SMPLDOC_STORAGE=s3`)
 
 List, read and write under the prefix. Storage never deletes, so the policy grants no delete. Turn
-versioning on for the bucket ([DURABILITY.md](DURABILITY.md)).
+versioning on for the bucket ([RECOVERY.md](RECOVERY.md#bucket-storage)).
 
 ```json
 {
@@ -252,15 +252,4 @@ docker compose run --rm smpldoc status         # what is set up and the next ste
 call fail with an error that names `AWS_SHARED_CREDENTIALS_FILE` and never quotes the file; it never
 falls back to a role.
 
-## Not built yet
-
-Planned, none of it working today ([ROADMAP.md](ROADMAP.md)):
-
-- **Azure Blob Storage with a managed identity**, so no key is needed on Azure, with an Azure deploy
-  guide.
-- **Google Cloud Storage** with an attached service account, if people ask for it.
-- **Guided storage setup at smpldoc.com**: pick a cloud and a bucket name, get a one-click template
-  that you run in your own account, signed in as yourself.
-- **OIDC workload identity** (short-lived tokens without a key) for people who run the container on
-  Kubernetes.
-- **An API-key header for webhooks**, read from a file like the signing secret.
+Other clouds and keyless options on them: see "What's next" in the [README](../README.md#whats-next).

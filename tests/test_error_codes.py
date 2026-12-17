@@ -1,5 +1,5 @@
 """Every warning and error has a stable code, listed in smpldoc/domain/codes.py and explained in
-docs/ERRORS.md. Every log call in the source follows docs/LOGGING.md, checked without running it."""
+docs/ERRORS.md. Every log call in the source follows docs/OPERATIONS.md ("Logs"), checked without running it."""
 import ast
 import re
 import unittest
@@ -11,7 +11,7 @@ from smpldoc.logs import LANES, NEVER
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = sorted((ROOT / "smpldoc").rglob("*.py"))
 ERRORS = (ROOT / "docs" / "ERRORS.md").read_text()
-LOGGING = (ROOT / "docs" / "LOGGING.md").read_text()
+LOGGING = (ROOT / "docs" / "OPERATIONS.md").read_text()
 
 
 def log_calls():
@@ -59,7 +59,7 @@ class CatalogTest(unittest.TestCase):
 
     def test_the_guides_are_linked(self):
         index = (ROOT / "docs" / "README.md").read_text()
-        self.assertIn("(LOGGING.md)", index)
+        self.assertIn("(OPERATIONS.md)", index)
         self.assertIn("(ERRORS.md)", index)
         for lane in LANES:
             self.assertIn(f"`{lane}`", LOGGING)

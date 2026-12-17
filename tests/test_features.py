@@ -1,8 +1,8 @@
-"""Each feature in the image has its own version (docs/decisions/0004-features-versioned-on-their-own.md).
-scripts/check_features.py checks the registry against the files; this checks what the app does with it."""
+"""Each feature in the image has its own version, status and one-line description in smpldoc/features.json
+(CONTRIBUTING.md, "Features and versions"). scripts/check_features.py checks the registry against the files;
+this checks the register itself and what the app does with it."""
 import io
 import json
-import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +13,6 @@ from smpldoc.main import main
 from smpldoc.metrics import Metrics
 
 ROOT = Path(__file__).resolve().parent.parent
-ROW = re.compile(r"^\| ([a-z0-9-]+) \| [^|]+ \| (planned|building|built) \|", re.MULTILINE)
 
 
 class FeatureVersionsTest(unittest.TestCase):
@@ -23,12 +22,17 @@ class FeatureVersionsTest(unittest.TestCase):
         self.assertRegex(v["runner"], r"^\d+\.\d+\.\d+$")
         self.assertIn("webhook", v)
 
-    def test_every_versioned_feature_is_a_row_in_the_register_with_the_same_status(self):
-        register = dict(ROW.findall((ROOT / "docs" / "FEATURES.md").read_text()))
+    def test_every_feature_in_the_image_is_built_or_building_and_described_in_one_line(self):
         data = json.loads((ROOT / "smpldoc" / "features.json").read_text())
         for name, f in data["features"].items():
-            self.assertIn(name, register, f"{name} is versioned but has no row in docs/FEATURES.md")
-            self.assertEqual(register[name], f["status"], f"{name}: status differs from docs/FEATURES.md")
+            self.assertIn(f["status"], ("building", "built"), f"{name}: a feature in the image is not planned")
+            self.assertRegex(f["description"], r"^\S[^\n]{9,119}$", f"{name}: one line of 10 to 120 characters")
+
+    def test_the_contributing_guide_explains_the_register(self):
+        guide = (ROOT / "CONTRIBUTING.md").read_text()
+        self.assertIn("## Features and versions", guide)
+        self.assertIn("smpldoc/features.json", guide)
+        self.assertIn("python scripts/check_features.py --base origin/main", guide)
 
     def test_status_lists_each_features_version(self):
         out, err = io.StringIO(), io.StringIO()

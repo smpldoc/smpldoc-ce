@@ -58,7 +58,7 @@ class Config:
     smtp_password: Optional[str] = field(default=None, repr=False)
     mail_from: Optional[str] = None
     max_forward_bytes: int = 10_000_000
-    # Where the journal, originals and bundles live (docs/DURABILITY.md): the data folder, or a bucket.
+    # Where the journal, originals and bundles live (docs/ARCHITECTURE.md): the data folder, or a bucket.
     storage: str = "folder"
     storage_bucket: Optional[str] = None
     storage_region: Optional[str] = None
@@ -71,13 +71,13 @@ class Config:
     # The portal (docs/decisions/0003-portal-access.md): local (default), public (needs public_url) or off.
     portal: str = "local"
     public_url: Optional[str] = None
-    # /metrics in the Prometheus text format (docs/MONITORING.md): off unless SMPLDOC_METRICS=on.
+    # /metrics in the Prometheus text format (docs/OPERATIONS.md): off unless SMPLDOC_METRICS=on.
     metrics: bool = False
-    # Log lines written (docs/LOGGING.md): info, or debug to add each step's timing. Never mail content.
+    # Log lines written (docs/OPERATIONS.md): info, or debug to add each step's timing. Never mail content.
     log_level: str = "info"
     # Signs every webhook call (docs/INTEGRATIONS.md). Unset: calls go out unsigned.
     hook_secret: Optional[bytes] = field(default=None, repr=False)
-    # Self-healing (docs/RESILIENCE.md): end the process when the busy engine makes no progress for this
+    # Self-healing (docs/OPERATIONS.md): end the process when the busy engine makes no progress for this
     # long (0: never), and report work queued but not moving for this many minutes.
     hang_seconds: int = 1800
     stall_minutes: int = 60
