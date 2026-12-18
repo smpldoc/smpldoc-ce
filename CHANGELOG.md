@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-18
+
 ### Added
 
 - **A pull request text check** (`scripts/check_pr_text.py`, run by CI on pull requests): the title, description
