@@ -54,7 +54,9 @@ lose a day of jobs, use bucket storage instead.
 With `SMPLDOC_STORAGE=s3` every change is in the bucket the moment it happens, so there is nothing to
 run. Two settings make the bucket itself safe:
 
-1. **Turn on versioning** on the bucket. A file overwritten or deleted by mistake can be brought back.
+1. **Turn on versioning** on the bucket where the provider has it (AWS S3, MinIO), so a file overwritten or
+   deleted by mistake can be brought back. Cloudflare R2 keeps no old versions, so on R2 the
+   second copy below is what brings a deleted file back.
 2. **Keep a second copy somewhere else** if one cloud going away would hurt: the provider's own
    replication to another region, or a scheduled copy to another provider, for example
    `rclone copy old:my-bucket/smpldoc new:my-copy/smpldoc`. Copy byte for byte with the same names.
@@ -117,7 +119,7 @@ For example from AWS to Cloudflare R2, or back, because a provider is down or to
 of the bucket's contents under the prefix (`journal/`, `blob/`, `bundles/`), from the old bucket or from
 your second copy.
 
-1. **Make a bucket** at the new provider with versioning on. It must support create-only writes
+1. **Make a bucket** at the new provider, with versioning on where it has it (not R2). It must support create-only writes
    (`If-None-Match: *`): AWS S3, Cloudflare R2 and MinIO do.
 2. **Copy the contents in, byte for byte, with the same names**, under the prefix you will set:
 
@@ -156,7 +158,7 @@ it could still write to its own bucket, and that copy is out of date.
 `storage-copy` moves your data from the data volume into a bucket, or back. Use it to start on one
 machine and move to a bucket later, or to bring your data out of a cloud you are leaving.
 
-1. Make the bucket (versioning on) and add its settings to `.env`, but leave `SMPLDOC_STORAGE` as it is:
+1. Make the bucket (versioning on where the provider has it, not R2) and add its settings to `.env`, but leave `SMPLDOC_STORAGE` as it is:
    `SMPLDOC_STORAGE_BUCKET`, `SMPLDOC_STORAGE_REGION`, `SMPLDOC_STORAGE_ENDPOINT` outside AWS, and the
    bucket's credentials ([CONFIG.md](CONFIG.md)).
 2. Stop the container and copy:

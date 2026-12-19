@@ -28,7 +28,7 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_MAX_FORWARD_BYTES` | `10000000` | The most attachment bytes one forward may carry |
 | `SMPLDOC_DATA_DIR` | `/data` | The SQLite view and the lock files, plus the journal, documents (`blobs/`) and bundles (`bundles/`) when storage is `folder`. Created with mode 700 |
 | `SMPLDOC_STORAGE` | `folder` | Where the journal, documents and bundles live: `folder` (the data folder) or `s3`. With `s3` the container is only a worker: a new one on the same bucket runs `restore` and carries on ([ARCHITECTURE.md](ARCHITECTURE.md#the-journal)) |
-| `SMPLDOC_STORAGE_BUCKET` | none, required for `s3` | The bucket. Turn on versioning. Can be the mail bucket, under a different prefix |
+| `SMPLDOC_STORAGE_BUCKET` | none, required for `s3` | The bucket. Turn on versioning where the provider has it (Cloudflare R2 has none: keep a second copy, [RECOVERY.md](RECOVERY.md)). Can be the mail bucket, under a different prefix |
 | `SMPLDOC_STORAGE_REGION` | none, required for `s3` | The bucket's region. For Cloudflare R2, `auto` (with `SMPLDOC_STORAGE_ENDPOINT`) |
 | `SMPLDOC_STORAGE_PREFIX` | `smpldoc/` | Folder in the bucket: `journal/`, `blob/` and `bundles/` live under it |
 | `SMPLDOC_STORAGE_ENDPOINT` | AWS | An S3-compatible server instead of AWS (Cloudflare R2, MinIO). `https` only (plain `http` on loopback). It must support create-only writes (`If-None-Match: *`) |
