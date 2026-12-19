@@ -9,10 +9,10 @@ kind: Kustomization
 namespace: smpldoc
 resources:
   - smpldoc.yaml
-# The signed 0.1.4 release, by digest so it can never change under you. The same digest as compose.yaml.
+# The signed 0.1.5 release, by digest so it can never change under you. The same digest as compose.yaml.
 images:
   - name: ghcr.io/smpldoc/smpldoc-ce
-    digest: sha256:a46b56240a25f246207c562f5d2fea787d84ccc4109d78d9f513860c4d551fa7
+    digest: sha256:931a77c422246b6eeeed71198d471f5b0235227aaa59915830a9fde3d2b20a59
 configMapGenerator:
   - name: smpldoc-settings
     literals:
