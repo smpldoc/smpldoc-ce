@@ -2,7 +2,7 @@
 
 How a smpldoc release is made, what it contains, and how to check one before you run it.
 
-The latest release is [`v0.1.4`](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.4), image digest `sha256:a46b56240a25f246207c562f5d2fea787d84ccc4109d78d9f513860c4d551fa7`.
+The latest release is [`v0.1.5`](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.5), image digest `sha256:931a77c422246b6eeeed71198d471f5b0235227aaa59915830a9fde3d2b20a59`.
 
 ## What a release is
 
