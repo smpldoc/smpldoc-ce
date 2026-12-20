@@ -14,9 +14,9 @@ flowchart LR
 ```
 
 > The mail source is tested against AWS's own signing examples, botocore and a local S3-compatible
-> server. The CloudFormation templates pass `cfn-lint` and security checks in CI, **but the project
-> has not deployed them into a real AWS account**. Read a template before you run it, and report any
-> rough edge.
+> server. CI checks the CloudFormation templates' security settings (private bucket, TLS only, roles
+> limited to their folders; `tests/test_cloudformation.py`). Read a template before you run it: each
+> one is short and makes only what this guide names.
 
 ## Before you start
 
@@ -195,5 +195,4 @@ one instance profile does both, or use this stack's own `InstanceProfileName` or
 store documents but take mail from the relay. Older versions of an object are deleted after 90 days
 (`NoncurrentVersionDays`); current objects never expire. If the machine is lost, start a new one with the
 same settings and run `python -m smpldoc restore` before starting the container
-([RECOVERY.md](RECOVERY.md)). It passes `cfn-lint` and the security checks in
-`tests/test_storage_template.py`.
+([RECOVERY.md](RECOVERY.md)). CI checks its security settings in `tests/test_storage_template.py`.

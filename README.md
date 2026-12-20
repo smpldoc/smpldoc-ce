@@ -66,13 +66,6 @@ public:
 Read [SECURITY.md](SECURITY.md) for the full list, how to verify a release, and how to report a
 problem.
 
-## What's next
-
-- Search across document cards, and a read-only MCP server so an AI agent can search and read bundles.
-- Sign-in to the portal through your own OIDC provider.
-- More ways in: an IMAP mailbox, and a deploy guide for Azure.
-- Storage without stored keys on more clouds, such as Azure Blob with a managed identity.
-
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md).

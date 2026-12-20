@@ -22,10 +22,10 @@ class FeatureVersionsTest(unittest.TestCase):
         self.assertRegex(v["runner"], r"^\d+\.\d+\.\d+$")
         self.assertIn("webhook", v)
 
-    def test_every_feature_in_the_image_is_built_or_building_and_described_in_one_line(self):
+    def test_every_feature_has_a_version_and_a_one_line_description(self):
         data = json.loads((ROOT / "smpldoc" / "features.json").read_text())
         for name, f in data["features"].items():
-            self.assertIn(f["status"], ("building", "built"), f"{name}: a feature in the image is not planned")
+            self.assertEqual(set(f), {"version", "description", "paths"}, name)
             self.assertRegex(f["description"], r"^\S[^\n]{9,119}$", f"{name}: one line of 10 to 120 characters")
 
     def test_the_contributing_guide_explains_the_register(self):

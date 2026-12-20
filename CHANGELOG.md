@@ -11,6 +11,16 @@ All notable changes to this project are documented here. The format follows
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run
   the signed 0.1.5 image by its digest.
 
+### Documentation
+
+- The AWS guide names the checks CI runs on the CloudFormation templates: `tests/test_cloudformation.py`
+  and `tests/test_storage_template.py`.
+- The recovery and settings guides say which storage providers keep object versions, and that on
+  Cloudflare R2 a second copy is what brings back a deleted file.
+- `tests/test_doc_claims.py` checks that every CI check a doc names is one a workflow runs, and that
+  versioning advice covers R2.
+- The feature register (`smpldoc/features.json`) lists each feature's version, description and files.
+
 ## [0.1.5] - 2026-12-18
 
 ### Added
