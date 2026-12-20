@@ -251,5 +251,3 @@ docker compose run --rm smpldoc status         # what is set up and the next ste
 `check-config` does not read AWS keys. A missing, unreadable or wrongly shaped key file makes every S3
 call fail with an error that names `AWS_SHARED_CREDENTIALS_FILE` and never quotes the file; it never
 falls back to a role.
-
-Other clouds and keyless options on them: see "What's next" in the [README](../README.md#whats-next).

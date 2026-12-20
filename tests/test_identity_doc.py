@@ -81,9 +81,7 @@ class IdentityGuideTest(unittest.TestCase):
 
     def test_it_describes_only_what_is_built(self):
         for planned in ("Azure", "Google Cloud", "managed identity", "OIDC", "Not built yet", "Planned"):
-            self.assertNotIn(planned, GUIDE, f"{planned}: plans belong in the README's What's next")
-        self.assertIn("../README.md#whats-next", GUIDE)
-        self.assertIn("## What's next", (ROOT / "README.md").read_text())
+            self.assertNotIn(planned, GUIDE, f"{planned}: the guide describes only what is built")
 
 
 if __name__ == "__main__":

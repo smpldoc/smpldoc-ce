@@ -15,9 +15,8 @@ flowchart LR
 
 > The mail source is tested against AWS's own signing examples, botocore and a local S3-compatible
 > server. CI checks the CloudFormation templates' security settings (private bucket, TLS only, roles
-> limited to their folders; `tests/test_cloudformation.py`), **but the project has not deployed them into a
-> real AWS account**. Read a template before you run it, and report any
-> rough edge.
+> limited to their folders; `tests/test_cloudformation.py`). Read a template before you run it: each
+> one is short and makes only what this guide names.
 
 ## Before you start
 

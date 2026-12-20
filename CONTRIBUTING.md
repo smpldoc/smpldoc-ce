@@ -56,7 +56,7 @@ coverage floor: raise it as tests are added, never lower it to get a change thro
 ## Features and versions
 
 Every file of the app belongs to one feature in `smpldoc/features.json`, which holds each feature's
-version, status (`building` or `built`), a one-line description and its files. A feature has its own
+version, a one-line description and its files. A feature has its own
 version so two images can be compared part by part: `status` and `/metrics` show them.
 
 When you change a feature's files, raise its version: a fix raises the patch, new behaviour the
