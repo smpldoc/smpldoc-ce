@@ -306,7 +306,7 @@
       ]
     },
     "deploy-self-host": {
-      "version": "1.2.2",
+      "version": "1.2.3",
       "status": "built",
       "description": "The compose file for one machine with Docker and a relay",
       "paths": [
@@ -322,7 +322,7 @@
       ]
     },
     "deploy-aws": {
-      "version": "0.4.0",
+      "version": "0.4.1",
       "status": "building",
       "description": "CloudFormation stacks for SES mail intake and bucket storage",
       "paths": [
