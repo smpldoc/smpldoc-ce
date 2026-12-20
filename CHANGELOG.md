@@ -13,12 +13,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Documentation
 
-- The AWS guide said CI runs `cfn-lint` on the CloudFormation templates; it never has. It now names the
-  checks CI does run on them: `tests/test_cloudformation.py` and `tests/test_storage_template.py`.
-- The recovery and settings guides said to turn on versioning for the storage bucket, which Cloudflare
-  R2 does not have. They now say so, and that on R2 the second copy is what brings back a deleted file.
-- `tests/test_doc_claims.py` fails if a doc names a check no workflow runs, or gives versioning advice
-  without the R2 exception.
+- The AWS guide names the checks CI runs on the CloudFormation templates: `tests/test_cloudformation.py`
+  and `tests/test_storage_template.py`.
+- The recovery and settings guides say which storage providers keep object versions, and that on
+  Cloudflare R2 a second copy is what brings back a deleted file.
+- `tests/test_doc_claims.py` checks that every CI check a doc names is one a workflow runs, and that
+  versioning advice covers R2.
+- The feature register (`smpldoc/features.json`) lists each feature's version, description and files.
 
 ## [0.1.5] - 2026-12-18
 

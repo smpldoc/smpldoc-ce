@@ -26,8 +26,7 @@ OWNED = ("smpldoc", "Dockerfile", "compose.yaml", "deploy")  # what ships in, or
 SKIP = {"__pycache__"}
 ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
-STATUSES = ("planned", "building", "built")
-KEYS = {"version", "status", "description", "paths"}
+KEYS = {"version", "description", "paths"}
 
 
 class GitError(Exception):
@@ -60,8 +59,6 @@ def check_registry(reg):
             problems.append(f"{name}: unknown keys {', '.join(sorted(set(f) - KEYS))}")
         if not SEMVER.match(str(f.get("version", ""))):
             problems.append(f"{name}: version must be MAJOR.MINOR.PATCH")
-        if f.get("status") not in STATUSES:
-            problems.append(f"{name}: status must be one of {', '.join(STATUSES)}")
         description = f.get("description")
         if not isinstance(description, str) or not description.strip() or "\n" in description:
             problems.append(f"{name}: description must be one line of text")

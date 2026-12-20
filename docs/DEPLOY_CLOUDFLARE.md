@@ -110,5 +110,5 @@ The engine is a long-running loop that collects mail on a schedule, reads docume
 Tesseract, keeps a database on a disk, and is restarted by its platform if it stops
 ([OPERATIONS.md](OPERATIONS.md#self-healing)). Cloudflare Workers are short request handlers with no such programs
 and no disk. Cloudflare Containers start on request and keep no disk between starts. smpldoc could run
-there only with R2 for everything and a rebuild of the database at each start, and only on a paid plan;
-it is not tested there, so it is not supported. A small machine with Docker is the simple, tested way.
+there only with R2 for everything and a rebuild of the database at each start, and only on a paid plan,
+so it is not a supported way to run it. A small machine with Docker is the simple, tested way.
