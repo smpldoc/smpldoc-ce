@@ -5,7 +5,6 @@ written with its name in front; each action runs, fails and pauses on its own.
 Setups from before modules (`s3-watch`, `s3-put`) are still read, and below feature level 3 a setup with one
 action is written in that old shape, so the versions before modules can still read the journal."""
 import json
-import os
 import re
 import tempfile
 import unittest
