@@ -4,8 +4,8 @@ Send a job to a tool you already use, wait for its answer, and carry on with it.
 workflow tool, with nothing new to learn or run: you name a webhook once, then a rule or a person sends
 jobs to it. Every setting is a choice from a short list. There are no templates and no code.
 
-Webhooks are set up with commands. A `send` can also name an upload plugin, which writes the job's
-files to a bucket ([PLUGINS.md](PLUGINS.md), `s3-put`).
+Webhooks are set up with commands. A `send` can also name a plugin with an upload action, which writes
+the job's files to a bucket ([modules/s3.md](modules/s3.md#put)).
 
 ## Webhooks
 

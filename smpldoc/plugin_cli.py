@@ -1,10 +1,11 @@
-"""Plugin commands (docs/PLUGINS.md). The same checks as the container: a setup that would be refused at run
+"""Plugin commands (docs/PLUGINS.md, docs/modules/). The same checks as the container: a setup that would be refused at run
 time is refused here, with the reason."""
 import sys
 
 from smpldoc.cli_admin import clean
 from smpldoc.domain.levels import FeatureLevelTooLow
-from smpldoc.domain.plugins import KINDS, PluginError, export, parse_import, parse_settings, validate_plugin
+from smpldoc.domain.plugins import (MODULES, PluginError, action_settings, actions_on, export, parse_import, parse_settings,
+                                    validate_plugin)
 from smpldoc.plugin_host import PluginHost, read_states
 
 COMMANDS = {"plugin-kinds", "plugins", "plugin-add", "plugin-test", "plugin-delete", "plugin-import", "plugin-export"}
@@ -12,7 +13,7 @@ LEVEL = ("plugins need feature level 2. Back up the data folder, then run `featu
          "from then on, versions before plugins no longer start on this data folder")
 USAGE = {
     "plugins": "plugins COMPANY",
-    "plugin-add": "plugin-add COMPANY NAME KIND setting=value ...   (settings of each kind: plugin-kinds)",
+    "plugin-add": "plugin-add COMPANY NAME KIND actions=ACTION,... setting=value ...   (each kind's actions and settings: plugin-kinds)",
     "plugin-test": "plugin-test COMPANY NAME",
     "plugin-delete": "plugin-delete COMPANY NAME",
     "plugin-import": "plugin-import COMPANY FILE   (FILE: a JSON file as plugin-export writes, or - to read it from stdin)",
@@ -20,24 +21,33 @@ USAGE = {
 }
 
 
+def _setting_lines(name, p, when):
+    if "enum" in p:
+        return f"  {name}: {' | '.join(p['enum'])} ({when}). {p.get('description', '')}"
+    return f"  {name} ({when}): {p.get('type', '')}. {p.get('description', '')}"
+
+
 def kinds_text():
     lines = []
-    for k in KINDS.values():
-        lines.append(f"{k.name}  ({k.direction})  {k.label}")
-        props, required = k.schema["properties"], set(k.schema.get("required", ()))
-        for name, p in props.items():
-            choice = " | ".join(p["enum"]) if "enum" in p else p.get("type", "")
-            when = "required" if name in required else f"default {k.defaults[name]!r}" if name in k.defaults else "optional"
-            lines.append(f"  {name} ({when}): {choice}. {p.get('description', '')}" if "enum" not in p
-                         else f"  {name}: {choice} ({when}). {p.get('description', '')}")
+    for m in MODULES.values():
+        lines.append(f"{m.name}  {m.label}")
+        lines.append(f"  actions (required): one or more of {', '.join(m.actions)}, as actions={','.join(m.actions)}")
+        for name, p in m.properties.items():
+            when = "required" if name in m.required else f"default {m.defaults[name]!r}" if name in m.defaults else "optional"
+            lines.append(_setting_lines(name, p, when))
+        for a in m.actions.values():
+            lines.append(f"  action {a.name} ({a.direction}): {a.label}")
+            for name, p in a.properties.items():
+                when = f"default {a.defaults[name]!r}" if name in a.defaults else "optional"
+                lines.append("  " + _setting_lines(f"{a.name}.{name}", p, when))
     return "\n".join(lines)
 
 
-def _summary(p):
-    s = p.settings
-    if p.kind == "s3-watch":
+def _summary(p, action):
+    s = action_settings(p.settings, action)
+    if action == "watch":
         return f"s3://{clean(s['bucket'], 63)}/{clean(s['folder'], 500)}" + (f" match {clean(s['match'])}" if s["match"] else "")
-    if p.kind == "s3-put":
+    if action == "put":
         return (f"s3://{clean(s['bucket'], 63)}/{clean(s['path'], 300)}" + (f" files {clean(s['files'])}" if s["files"] else "")
                 + (" with values.json" if s["values"] == "json" else ""))
     return ""
@@ -66,13 +76,16 @@ def run_plugins(command, args, open_store, data_dir, env, out, err, stdin=None) 
         if command == "plugins":
             states = read_states(data_dir)
             for p in store.list_plugins(cid):
-                st = states.get(f"{cid}/{p.name}")
                 try:
-                    validate_plugin(p.name, p.kind, p.settings)
-                    shown = (f"{st['state']} since {st['since']}" + (f" ({st['code']})" if st.get("code") else "")) if st else "not run yet"
+                    p = type(p)(p.company_id, p.name, p.kind, validate_plugin(p.name, p.kind, p.settings))
                 except PluginError as e:
-                    shown = f"refused: {e}"
-                say(f"{p.name}  {p.kind}  {shown}  {_summary(p)}")
+                    say(f"{p.name}  {clean(p.kind, 40)}  refused: {e}")
+                    continue
+                say(f"{p.name}  {p.kind}")
+                for action in actions_on(p):
+                    st = states.get(f"{cid}/{p.name}/{action}")
+                    shown = (f"{st['state']} since {st['since']}" + (f" ({st['code']})" if st.get("code") else "")) if st else "not run yet"
+                    say(f"  {action}  {shown}  {_summary(p, action)}")
             return 0
 
         if command == "plugin-export":

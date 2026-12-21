@@ -359,27 +359,22 @@
       ]
     },
     "plugins": {
-      "version": "0.2.0",
-      "description": "A plugin manager: typed setups of kinds in the image, checked, tested and run each call in its own process",
+      "version": "0.3.0",
+      "description": "A plugin manager: checks, tests and runs each action of a module in its own process; a broken action pauses alone",
       "paths": [
         "smpldoc/domain/plugins.py",
         "smpldoc/plugin_host.py",
         "smpldoc/plugin_cli.py",
-        "smpldoc/plugin_kinds/__init__.py"
+        "smpldoc/modules/__init__.py"
       ]
     },
-    "plugin-s3-watch": {
+    "module-s3": {
       "version": "0.1.0",
-      "description": "A plugin kind that makes a job of each new file in a bucket folder",
+      "description": "The s3 module: a bucket with a watch action (new files become jobs) and a put action (write a job's files)",
       "paths": [
-        "smpldoc/plugin_kinds/s3_watch.py"
-      ]
-    },
-    "plugin-s3-put": {
-      "version": "0.1.0",
-      "description": "A plugin kind that writes a job's files, and its values if chosen, to a bucket",
-      "paths": [
-        "smpldoc/plugin_kinds/s3_put.py"
+        "smpldoc/modules/s3/__init__.py",
+        "smpldoc/modules/s3/watch.py",
+        "smpldoc/modules/s3/put.py"
       ]
     }
   }

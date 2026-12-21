@@ -418,7 +418,7 @@ class Runner:
         self._answered(job, hook, got, summary)
 
     def _upload(self, job, plugin, fail, summary: RunSummary) -> None:
-        """Send to an upload plugin: write the job's files (and values) at the paths its template gives, then
+        """Send to a plugin's upload action (docs/modules/s3.md, Put): write the job's files (and values) at the paths its template gives, then
         let the rules that read `<plugin>.files` move the job on, as after a webhook's answer. Any failure
         holds the job for a person. Events record counts and error class names only."""
         cid = job.company_id
@@ -426,7 +426,8 @@ class Runner:
         values = [(v.name, v.value) for v in self.store.list_field_values(cid, job.id)]
         fields = {"company": self.store.get_company(cid).slug, "job": job.id, "created": job.created_at, "plugin": plugin.name}
         try:
-            plan = plugins_mod.plan_upload(plugin.settings, fields, [(d.filename, d) for d in docs], values)
+            settings = plugins_mod.action_settings(plugin.settings, plugins_mod.out_action(plugin) or "put")
+            plan = plugins_mod.plan_upload(settings, fields, [(d.filename, d) for d in docs], values)
         except (plugins_mod.PluginError, KeyError, re.error):
             self.store.add_event(cid, job.id, "send", "failed", 1, "PathError")
             return fail("PathError", "held")

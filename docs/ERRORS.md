@@ -183,15 +183,15 @@ the portal ([INTEGRATIONS.md](INTEGRATIONS.md)).
 
 ### SD-PLUG-101
 
-**warn.** A plugin call failed: its service could not be reached, refused the keys, or the plugin's
+**warn.** A plugin call failed: its service could not be reached, refused the keys, or the call's
 process crashed or ran out of time. The rest of the container is not affected.
 
-Nothing to do unless SD-PLUG-102 follows for the same plugin. Its files wait where they are.
+Nothing to do unless SD-PLUG-102 follows for the same plugin action. Its files wait where they are.
 
 ### SD-PLUG-102
 
-**error.** A plugin failed three times in a row and is paused for 15 minutes, then tried again. Mail,
-jobs and other plugins carry on.
+**error.** A plugin action failed three times in a row and is paused for 15 minutes, then tried again.
+Mail, jobs, the plugin's other actions and other plugins carry on.
 
 Run `plugin-test COMPANY NAME` to see why (a bucket, its keys or its address), fix the setup, and it
 resumes by itself. If it keeps happening, run `report` and attach the file to a bug report

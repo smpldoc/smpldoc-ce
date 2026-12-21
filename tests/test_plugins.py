@@ -1,8 +1,10 @@
 """Plugins (docs/PLUGINS.md): a management layer that checks, tests and loads typed plugin setups, and the
-first plugin kind, `s3-watch`, which turns new files in a bucket folder into jobs.
+s3 module's watch action (docs/modules/s3.md), which turns new files in a bucket folder into jobs.
 
-The manager holds no feature code. A kind is a schema plus a small module; every call into a kind runs in
-its own short-lived process with a time limit, so a plugin that crashes or hangs costs that call only."""
+The manager holds no feature code. A module is a schema plus a small file per action; every call into an
+action runs in its own short-lived process with a time limit, so one that crashes or hangs costs that call only.
+Setups are written here in the form from before modules (`s3-watch`), which is still read; test_modules.py
+covers the module form."""
 import json
 import os
 import tempfile
@@ -14,6 +16,7 @@ from smpldoc.domain import plugins as pl
 from smpldoc.domain.levels import FeatureLevelTooLow
 from smpldoc.domain.models import Inbound
 from smpldoc.plugin_host import PluginHost, PluginMailIn, SeenFiles, run_child
+from smpldoc.domain.plugins import action_settings
 from tests.contracts import journaled
 from tests.fake_s3 import ACCESS, REGION, SECRET, FakeS3, write_credentials_file, write_key_files
 
@@ -26,24 +29,23 @@ def level_two(store):
 
 
 class SettingsTest(unittest.TestCase):
-    def test_kinds_are_listed_with_their_typed_settings(self):
-        self.assertIn("s3-watch", pl.KINDS)
-        kind = pl.KINDS["s3-watch"]
-        self.assertEqual(kind.direction, "in")
-        self.assertEqual(set(kind.schema["properties"]),
-                         {"bucket", "region", "endpoint", "folder", "match", "credentials", "key-id-file", "secret-file"})
-        self.assertFalse(kind.schema["additionalProperties"])
+    def test_the_watch_action_has_its_typed_settings(self):
+        m = pl.MODULES["s3"]
+        self.assertEqual(set(m.properties), {"bucket", "region", "endpoint", "credentials", "key-id-file", "secret-file"})
+        self.assertEqual(m.actions["watch"].direction, "in")
+        self.assertEqual(set(m.actions["watch"].properties), {"folder", "match"})
 
     def test_good_settings_get_their_defaults(self):
         self.assertEqual(pl.validate_plugin("scans", "s3-watch", GOOD),
-                         {"bucket": "scans", "region": "us-east-1", "folder": "", "match": "", "credentials": "platform"})
+                         {"bucket": "scans", "region": "us-east-1", "actions": "watch", "watch.folder": "", "watch.match": "",
+                          "credentials": "platform"})
 
     def test_a_full_setup(self):
         s = pl.validate_plugin("r2-drop", "s3-watch", {
             "bucket": "drop", "region": "auto", "endpoint": "https://acct.r2.cloudflarestorage.com", "folder": "in/scans/",
             "match": r"^PO-\d+\.pdf$", "credentials": "files", "key-id-file": "/run/secrets/r2_id",
             "secret-file": "/run/secrets/r2_secret"})
-        self.assertEqual(s["folder"], "in/scans/")
+        self.assertEqual(s["watch.folder"], "in/scans/")
         self.assertEqual(s["credentials"], "files")
 
     def test_mistakes_are_refused_with_a_reason(self):
@@ -81,7 +83,7 @@ class SettingsTest(unittest.TestCase):
 
     def test_an_import_file_is_checked_whole_before_anything_is_added(self):
         good = {"plugins": [{"name": "scans", "kind": "s3-watch", "settings": GOOD}]}
-        self.assertEqual(pl.parse_import(json.dumps(good)), [("scans", "s3-watch", pl.validate_plugin("scans", "s3-watch", GOOD))])
+        self.assertEqual(pl.parse_import(json.dumps(good)), [("scans", "s3", pl.validate_plugin("scans", "s3-watch", GOOD))])
         for bad, word in ((good | {"extra": 1}, "plugins"), ({"plugins": [{"name": "scans", "kind": "s3-watch"}]}, "settings"),
                           ({"plugins": [good["plugins"][0], good["plugins"][0]]}, "twice"), ({"plugins": [
                               {"name": "a", "kind": "s3-watch", "settings": {"bucket": "x"}}]}, "plugin 1 (a)")):
@@ -114,7 +116,7 @@ class StoreTest(unittest.TestCase):
     def test_plugins_are_named_scoped_checked_and_journaled(self):
         level_two(self.store)
         p = self.store.add_plugin(self.a.id, "scans", "s3-watch", GOOD)
-        self.assertEqual((p.name, p.kind, p.settings["folder"]), ("scans", "s3-watch", ""))
+        self.assertEqual((p.name, p.kind, p.settings["watch.folder"]), ("scans", "s3", ""))
         self.assertEqual(self.store.get_plugin(self.a.id, "scans"), p)
         self.assertIsNone(self.store.get_plugin(self.b.id, "scans"))
         self.assertEqual([x.name for x in self.store.list_plugins(self.a.id)], ["scans"])
@@ -148,12 +150,12 @@ class ChildTest(unittest.TestCase):
         self.addCleanup(self.s3.close)
         self.tmp = tempfile.mkdtemp()
         kid, secret = write_key_files(self.tmp)
-        self.settings = pl.validate_plugin("scans", "s3-watch", {
+        self.settings = action_settings(pl.validate_plugin("scans", "s3-watch", {
             "bucket": "scans", "region": REGION, "endpoint": self.s3.url, "folder": "in/", "match": r"\.pdf$",
-            "credentials": "files", "key-id-file": kid, "secret-file": secret})
+            "credentials": "files", "key-id-file": kid, "secret-file": secret}), "watch")
 
-    def call(self, action, args=None, timeout=20):
-        return run_child({"kind": "s3-watch", "action": action, "settings": self.settings, "args": args or {},
+    def call(self, call, args=None, timeout=20):
+        return run_child({"kind": "s3", "action": "watch", "call": call, "settings": self.settings, "args": args or {},
                           "max_bytes": 1000}, timeout=timeout, env={})
 
     def test_list_fetch_and_test(self):
@@ -174,7 +176,7 @@ class ChildTest(unittest.TestCase):
         self.s3.put("in/a.pdf", b"%PDF")
         settings = {k: v for k, v in self.settings.items() if not k.endswith("-file")} | {"credentials": "platform"}
         env = {"AWS_SHARED_CREDENTIALS_FILE": write_credentials_file(self.tmp), "SMPLDOC_RELAY_TOKEN": "not-for-plugins"}
-        answer = run_child({"kind": "s3-watch", "action": "test", "settings": settings, "args": {}, "max_bytes": 1000},
+        answer = run_child({"kind": "s3", "action": "watch", "call": "test", "settings": settings, "args": {}, "max_bytes": 1000},
                            timeout=20, env=env)
         self.assertEqual(answer.get("result"), {"files": 1, "complete": True}, answer)
 
@@ -210,31 +212,33 @@ class ChildTest(unittest.TestCase):
         from unittest import mock
         import smpldoc.plugin_host as host
         with mock.patch.object(host, "MEMORY_BYTES", 64 << 20):  # far below what reading the request needs
-            answer = run_child({"kind": "s3-watch", "action": "list", "settings": self.settings, "args": {},
+            answer = run_child({"kind": "s3", "action": "watch", "call": "list", "settings": self.settings, "args": {},
                                 "max_bytes": 10, "pad": "x" * (80 << 20)}, timeout=20, env={})
         self.assertEqual((answer["ok"], answer["error"]), (False, "Crashed"))
 
-    def test_an_unknown_kind_or_action_never_runs(self):
-        for request in ({"kind": "nope", "action": "list"}, {"kind": "s3-watch", "action": "delete"}):
+    def test_an_unknown_module_action_or_call_never_runs(self):
+        for request in ({"kind": "nope", "action": "watch", "call": "list"}, {"kind": "s3", "action": "watch", "call": "delete"},
+                        {"kind": "s3", "action": "nope", "call": "list"}, {"kind": "s3-watch", "action": "list"},
+                        {"kind": "s3", "action": "__init__", "call": "client"}):
             answer = run_child({**request, "settings": self.settings, "args": {}, "max_bytes": 10}, timeout=10, env={})
             self.assertEqual((answer["ok"], answer["error"]), (False, "Refused"), request)
 
 
 class KindInProcessTest(unittest.TestCase):
-    """The same kind code as ChildTest, called in this process, so each answer and error is checked closely."""
+    """The same action code as ChildTest, called in this process, so each answer and error is checked closely."""
 
     def setUp(self):
         self.s3 = FakeS3(bucket="scans")
         self.addCleanup(self.s3.close)
         self.tmp = tempfile.mkdtemp()
         kid, secret = write_key_files(self.tmp)
-        self.settings = pl.validate_plugin("scans", "s3-watch", {
+        self.settings = action_settings(pl.validate_plugin("scans", "s3-watch", {
             "bucket": "scans", "region": REGION, "endpoint": self.s3.url, "folder": "in/", "credentials": "files",
-            "key-id-file": kid, "secret-file": secret})
+            "key-id-file": kid, "secret-file": secret}), "watch")
 
-    def ask(self, action, args=None, settings=None, max_bytes=1000):
-        from smpldoc.plugin_kinds import answer
-        return answer({"kind": "s3-watch", "action": action, "settings": settings or self.settings, "args": args or {},
+    def ask(self, call, args=None, settings=None, max_bytes=1000):
+        from smpldoc.modules import answer
+        return answer({"kind": "s3", "action": "watch", "call": call, "settings": settings or self.settings, "args": args or {},
                        "max_bytes": max_bytes})
 
     def test_answers(self):
@@ -260,11 +264,11 @@ class KindInProcessTest(unittest.TestCase):
 
     def test_a_long_folder_is_listed_in_part(self):
         from unittest import mock
-        from smpldoc.plugin_kinds import s3_watch
+        from smpldoc.modules.s3 import watch
         for i in range(4):
             self.s3.put(f"in/{i}.pdf", b"x")
         self.s3.put("in/bad\\name.pdf", b"x")
-        with mock.patch.object(s3_watch, "MAX_LISTED", 3):
+        with mock.patch.object(watch, "MAX_LISTED", 3):
             listed = self.ask("list")["result"]
         self.assertFalse(listed["complete"])
         self.assertEqual(len(listed["files"]), 3)
@@ -282,7 +286,7 @@ class KindInProcessTest(unittest.TestCase):
         import io
         import sys
         from unittest import mock
-        from smpldoc.plugin_kinds import serve
+        from smpldoc.modules import serve
         request = json.dumps({"kind": "nope", "action": "list", "settings": {}, "args": {}, "max_bytes": 1}).encode()
         out = io.StringIO()
         with mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(request))), mock.patch.object(sys, "stdout", out):
@@ -291,7 +295,7 @@ class KindInProcessTest(unittest.TestCase):
 
 
 class FakeChild:
-    """Stands in for run_child: answers from a script per action, and records each call."""
+    """Stands in for run_child: answers from a script per call, and records each one."""
 
     def __init__(self, files=(), data=None):
         self.files, self.data, self.calls, self.fail = list(files), data or {}, [], None
@@ -300,10 +304,10 @@ class FakeChild:
         self.calls.append(request)
         if self.fail:
             return {"ok": False, "error": self.fail, "reason": "it broke"}
-        if request["action"] in ("list", "test"):
+        if request["call"] in ("list", "test"):
             files = [f for f in self.files if f["bucket"] == request["settings"]["bucket"]]
             files = [{k: v for k, v in f.items() if k != "bucket"} for f in files]
-            return {"ok": True, "result": {"files": files, "complete": True} if request["action"] == "list"
+            return {"ok": True, "result": {"files": files, "complete": True} if request["call"] == "list"
                     else {"files": len(files), "complete": True}}
         data = self.data[request["args"]["key"]]
         if len(data) > request["max_bytes"]:
@@ -392,7 +396,7 @@ class HostTest(unittest.TestCase):
             for m in got:
                 self.host.nack(m)
         self.assertEqual(self.codes(), ["SD-PLUG-101", "SD-PLUG-101", "SD-PLUG-102"])
-        state = self.host.states()[f"{self.acme.id}/scans"]
+        state = self.host.states()[f"{self.acme.id}/scans/watch"]
         self.assertEqual((state["state"], state["code"]), ("broken", "SD-PLUG-102"))
         calls = len(self.child.calls)
         self.host.poll(10)  # broken: left alone until the pause ends
@@ -400,14 +404,14 @@ class HostTest(unittest.TestCase):
         broken.clear()
         self.now[0] += 901
         self.assertIn("in/a.pdf", [m.receipt for m in self.host.poll(10)])
-        self.assertEqual(self.host.states()[f"{self.acme.id}/scans"]["state"], "loaded")
+        self.assertEqual(self.host.states()[f"{self.acme.id}/scans/watch"]["state"], "loaded")
         self.assertEqual(self.lines[-1]["event"], "plugin.recovered")
 
     def test_states_are_written_for_the_commands_to_read(self):
         self.host.poll(10)
         with open(os.path.join(self.data, "plugins", "state.json")) as f:
             saved = json.load(f)
-        self.assertEqual(saved[f"{self.acme.id}/scans"]["state"], "loaded")
+        self.assertEqual(saved[f"{self.acme.id}/scans/watch"]["state"], "loaded")
         self.assertNotIn("in/a.pdf", json.dumps(saved))  # names and codes only, never a file name
 
     def test_settings_a_newer_check_refuses_are_shown_and_never_run(self):
@@ -421,7 +425,7 @@ class HostTest(unittest.TestCase):
         self.assertEqual(self.codes(), ["SD-PLUG-103"])  # said once
 
     def test_a_test_call_reports_without_touching_the_state(self):
-        self.assertEqual(self.host.test(self.store.get_plugin(self.acme.id, "scans")), (True, "1 matching file in s3://scans/in/"))
+        self.assertEqual(self.host.test(self.store.get_plugin(self.acme.id, "scans")), (True, "watch sees 1 matching file in s3://scans/in/"))
         self.child.fail = "S3Error"
         ok, why = self.host.test(self.store.get_plugin(self.acme.id, "scans"))
         self.assertFalse(ok)

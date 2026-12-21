@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Plugins are modules with actions.** `s3-watch` and `s3-put` are now one module, `s3`, with two actions
+  you switch on: `actions=watch`, `actions=put` or `actions=watch,put`. The bucket's settings are asked
+  once; each action's own settings carry its name (`watch.folder`, `put.path`). Each action runs, fails and
+  pauses on its own, so a broken **Put** leaves **Watch** running; `plugins COMPANY`, the portal and
+  `plugin-test` show and check each action. The portal shows one form per module with a switch per action.
+  Setups and export files from 0.1.4 and 0.1.5 are read as `s3` with that one action
+  (`docs/modules/s3.md`, `docs/PLUGINS.md`).
+- **Feature level 3**: one plugin with more than one action. Below it, a plugin with one action is saved the
+  way 0.1.5 reads it, so rolling back stays safe (`docs/UPGRADES.md`, "Feature level").
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run
   the signed 0.1.5 image by its digest.
 

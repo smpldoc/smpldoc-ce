@@ -18,14 +18,14 @@ def clean(text, limit=200):
 
 
 def send_target(store, company_id, name):
-    """What a send names: a webhook, or an upload plugin (docs/PLUGINS.md). None if neither."""
-    from smpldoc.domain.plugins import KINDS
+    """What a send names: a webhook, or a plugin with an upload action on (docs/modules/s3.md). None if neither."""
+    from smpldoc.domain.plugins import out_action
     hook = store.get_hook(company_id, name)
     if hook is not None:
         return hook
     get_plugin = getattr(store, "get_plugin", None)
     p = get_plugin(company_id, name) if get_plugin else None
-    return p if p is not None and p.kind in KINDS and KINDS[p.kind].direction == "out" else None
+    return p if p is not None and out_action(p) else None
 
 
 def run_admin(command, args, store, out, err) -> int:

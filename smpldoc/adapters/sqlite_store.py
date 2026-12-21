@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from smpldoc.domain.deliver import valid_address, valid_name
 from smpldoc.domain.errors import HookError
 from smpldoc.domain.hooks import validate_hook
-from smpldoc.domain.plugins import KINDS, MAX_PLUGINS, Plugin, validate_plugin
+from smpldoc.domain.plugins import MAX_PLUGINS, Plugin, from_legacy, out_action, validate_plugin
 from smpldoc.domain.ids import new_id
 from smpldoc.domain.models import Company, Condition, Document, Event, FieldValue, Hook, Job, PENDING, Rule, Target
 
@@ -145,6 +145,11 @@ def _journaled(method):
 def _job(r):
     return Job(*r[:9], recipient=r[9], rule_conflict=tuple(x for x in r[10].split(",") if x), forward_target=r[11], send_hook=r[12],
                send_poll=r[13], send_deadline=r[14])
+
+
+def _plugin(row):
+    kind, settings = from_legacy(row[2], json.loads(row[3]))
+    return Plugin(row[0], row[1], kind, settings)
 
 
 def _hook(r):
@@ -454,7 +459,7 @@ class SqliteStore:
         except HookError as e:
             raise ValueError(str(e)) from None
         taken = self.get_plugin(company_id, name)
-        if taken and taken.kind in KINDS and KINDS[taken.kind].direction == "out":
+        if taken and out_action(taken):
             raise ValueError(f"an upload plugin is already named {name!r}; a send rule names one or the other, so pick another name")
         settings = json.dumps({"fields": list(fields), "keep": list(keep), "wait": wait, "on_fail": on_fail})
         try:
@@ -478,7 +483,8 @@ class SqliteStore:
     @_journaled
     def add_plugin(self, company_id, name, kind, settings):
         settings = validate_plugin(name, kind, settings)  # PluginError: the reason, safe to show
-        if KINDS[kind].direction == "out" and self.get_hook(company_id, name):
+        kind = from_legacy(kind, {})[0]
+        if out_action(Plugin(company_id, name, kind, settings)) and self.get_hook(company_id, name):
             raise ValueError(f"a webhook is already named {name!r}; a send rule names one or the other, so pick another name")
         if self.db.execute("SELECT COUNT(*) FROM plugin WHERE company_id = ?", (company_id,)).fetchone()[0] >= MAX_PLUGINS:
             raise ValueError(f"a company can have at most {MAX_PLUGINS} plugins")
@@ -489,14 +495,15 @@ class SqliteStore:
         return Plugin(company_id, name, kind, settings)
 
     def get_plugin(self, company_id, name):
+        """A database written before modules holds s3-watch and s3-put rows; they are read as the s3 module."""
         row = self.db.execute("SELECT company_id, name, kind, settings FROM plugin WHERE company_id = ? AND name = ?",
                               (company_id, name)).fetchone()
-        return Plugin(*row[:3], json.loads(row[3])) if row else None
+        return _plugin(row) if row else None
 
     def list_plugins(self, company_id=None):
         """One company's plugins, or every company's (the container runs them all)."""
         where, args = ("WHERE company_id = ?", (company_id,)) if company_id is not None else ("", ())
-        return [Plugin(*r[:3], json.loads(r[3])) for r in
+        return [_plugin(r) for r in
                 self.db.execute(f"SELECT company_id, name, kind, settings FROM plugin {where} ORDER BY company_id, name", args)]  # noqa: S608 - fixed text
 
     @_journaled

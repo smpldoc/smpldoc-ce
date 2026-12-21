@@ -38,7 +38,7 @@ What runs inside the container, and how it recovers on its own: [OPERATIONS.md](
 |---|---|
 | `MailIn`: a raw message appears, hand it over | `relay-pull`, `s3-inbox`, `memory` (tests) |
 | `MailOut`: send a message | `smtp` (any SMTP service, including SES) |
-| `Integration`: send a job to a tool the operator named and read its answer ([INTEGRATIONS.md](INTEGRATIONS.md)) | `webhook`, upload plugins such as `s3-put` ([PLUGINS.md](PLUGINS.md)) |
+| `Integration`: send a job to a tool the operator named and read its answer ([INTEGRATIONS.md](INTEGRATIONS.md)) | `webhook`, a plugin with an upload action such as `s3` **Put** ([modules/s3.md](modules/s3.md)) |
 | `Extractor`: read a document, return field values | `plain-text` |
 | `Reader`: read a PDF or an image into pages of words, with positions and confidence | `local`: Poppler and Tesseract as time- and memory-limited programs |
 | `Store`: jobs, documents, field values, history. Changed only through the journal | `sqlite` |

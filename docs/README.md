@@ -20,7 +20,8 @@ Every page, grouped by what you are trying to do.
 | --- | --- |
 | [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and person moves |
 | [INTEGRATIONS.md](INTEGRATIONS.md) | Send a job to a webhook (n8n, Zapier, Make, your own API), wait for the answer and keep it |
-| [PLUGINS.md](PLUGINS.md) | Typed setups the container checks, tests and runs apart: watch a bucket folder, write a job's files to a bucket |
+| [PLUGINS.md](PLUGINS.md) | Typed setups the container checks, tests and runs apart: a module with the actions you switch on |
+| [modules/s3.md](modules/s3.md) | The `s3` module: watch a bucket folder for new files, write a job's files to a bucket |
 
 ## Keep it running
 
