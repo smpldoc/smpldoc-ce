@@ -1,10 +1,13 @@
-"""Plugins, the pure part (docs/PLUGINS.md): which kinds exist, the typed settings each takes, and the checks
-every setup passes before it is saved or run.
+"""Plugins, the pure part (docs/PLUGINS.md, docs/modules/): which modules exist, the actions inside each, the
+typed settings they take, and the checks every setup passes before it is saved or run.
 
-A plugin is a named, typed setup of a kind that ships in the image. It is never code: an operator picks a
-kind and fills in its settings, and anything that is not one of the kind's settings, or not of its type, is
-refused with a reason. The manager (smpldoc/plugin_host.py) loads, tests and runs plugins; each kind's own
-work lives in smpldoc/plugin_kinds/, and runs in a separate short-lived process.
+A module is one product, such as an S3-compatible bucket. Its actions are switches inside it: `watch` brings
+files in, `put` writes them out. A plugin is a named, typed setup of a module: the settings its actions share,
+the actions switched on (`actions=watch,put`) and each action's own settings, written with its name in front
+(`watch.folder=in/`). It is never code: anything that is not one of the module's settings, or not of its type,
+is refused with a reason. The manager (smpldoc/plugin_host.py) loads, tests and runs plugins, each action on
+its own; each action's work lives in smpldoc/modules/<module>/<action>.py and runs in a separate short-lived
+process.
 
 Secrets are never a setting. A setting can only name a file that holds one."""
 import base64
@@ -39,13 +42,28 @@ class Plugin:
 
 
 @dataclass(frozen=True)
-class Kind:
+class Action:
+    """One switch inside a module: watch, put. Its settings are written with the action's name in front,
+    `watch.folder=in/`, and it runs, fails and pauses on its own."""
     name: str
-    direction: str  # in: brings work in, like a mail source
+    direction: str  # in: brings work in, like a mail source; out: a rule's send move names the plugin
     label: str
-    schema: dict  # the settings, as a JSON Schema the standard-library checker understands
+    properties: dict  # its own settings, as JSON Schema properties the standard-library checker understands
     defaults: dict
-    actions: tuple  # what the manager may ask the kind's module to do
+    calls: tuple  # what the manager may ask the action's code to do
+    check: object  # its own settings with the module's -> the same, or PluginError
+
+
+@dataclass(frozen=True)
+class Module:
+    """One product: the settings its actions share, asked once, and the actions an operator switches on."""
+    name: str
+    label: str
+    properties: dict
+    required: tuple
+    defaults: dict
+    check: object
+    actions: dict  # name -> Action, in the order they are shown
 
 
 _PATH = {"type": "string", "minLength": 2, "maxLength": 300}
@@ -65,43 +83,6 @@ _KEYS = {
 PLACEHOLDERS = ("company", "job", "date", "year", "month", "day", "file", "name", "ext", "plugin")
 VALUE_PLACEHOLDER = re.compile(r"value\.[^{}/\\\x00-\x1f\x7f]{1,80}")
 MAX_KEY = 200
-KINDS = {
-    "s3-watch": Kind(
-        name="s3-watch", direction="in",
-        label="Watch a folder in an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, Backblaze B2, Wasabi) "
-              "and make a job of each new file",
-        schema={
-            "type": "object", "additionalProperties": False, "required": ["bucket", "region"],
-            "properties": {
-                **_BUCKET,
-                "folder": {"type": "string", "maxLength": 500,
-                           "description": "The folder to watch, ending in '/'; empty for the top of the bucket"},
-                "match": {"type": "string", "maxLength": 200,
-                          "description": "A regular expression a file name must match; empty takes every file"},
-                **_KEYS,
-            }},
-        defaults={"folder": "", "match": "", "credentials": "platform"},
-        actions=("list", "fetch", "test")),
-    "s3-put": Kind(
-        name="s3-put", direction="out",
-        label="Upload a job's files, and its values if you like, to an S3-compatible bucket, at a path you design. "
-              "A rule's send move names it",
-        schema={
-            "type": "object", "additionalProperties": False, "required": ["bucket", "region"],
-            "properties": {
-                **_BUCKET,
-                "path": {"type": "string", "minLength": 1, "maxLength": 300,
-                         "description": "Where each file goes, from " + ", ".join("{" + p + "}" for p in PLACEHOLDERS)
-                                        + " and {value.NAME}, such as {company}/{date}/{file}"},
-                "files": {"type": "string", "maxLength": 200,
-                          "description": "A regular expression a file name must match; empty uploads every file"},
-                "values": {"enum": ["none", "json"],
-                           "description": "json: also write the values read from the job, as values.json"},
-                **_KEYS,
-            }},
-        defaults={"path": "{company}/{date}/{job}/{file}", "files": "", "values": "none", "credentials": "platform"},
-        actions=("put", "test")),
-}
 
 
 def _https(url: str, what: str) -> None:
@@ -132,22 +113,24 @@ def _pattern(s: dict, key: str) -> None:
             raise PluginError(f"{key} is not a valid regular expression") from None
 
 
-def _s3_watch(s: dict) -> dict:
+def _s3(s: dict) -> dict:
     if s.get("endpoint"):
         _https(s["endpoint"], "endpoint")
+    return _keys(s)
+
+
+def _watch(s: dict) -> dict:
     folder = s["folder"]
     if folder and (not folder.endswith("/") or any(not SEGMENT.match(p) or p in (".", "..") for p in folder[:-1].split("/"))):
         raise PluginError("folder must look like 'scans/' or 'in/scans/', with no '..', or be empty for the top of the bucket")
     _pattern(s, "match")
-    return _keys(s)
+    return s
 
 
-def _s3_put(s: dict) -> dict:
-    if s.get("endpoint"):
-        _https(s["endpoint"], "endpoint")
+def _put(s: dict) -> dict:
     _pattern(s, "files")
     template_parts(s["path"])
-    return _keys(s)
+    return s
 
 
 def _keys(s: dict) -> dict:
@@ -163,25 +146,137 @@ def _keys(s: dict) -> dict:
     return s
 
 
-CHECKS = {"s3-watch": _s3_watch, "s3-put": _s3_put}
+MODULES = {
+    "s3": Module(
+        name="s3", label="An S3-compatible bucket: AWS S3, Cloudflare R2, MinIO, Backblaze B2, Wasabi",
+        properties={**_BUCKET, **_KEYS}, required=("bucket", "region"), defaults={"credentials": "platform"}, check=_s3,
+        actions={
+            "watch": Action(
+                name="watch", direction="in", label="Make a job of each new file in a folder of the bucket. Read only",
+                properties={
+                    "folder": {"type": "string", "maxLength": 500,
+                               "description": "The folder to watch, ending in '/'; empty for the top of the bucket"},
+                    "match": {"type": "string", "maxLength": 200,
+                              "description": "A regular expression a file name must match; empty takes every file"}},
+                defaults={"folder": "", "match": ""}, calls=("list", "fetch", "test"), check=_watch),
+            "put": Action(
+                name="put", direction="out",
+                label="Write a job's files, and its values if you like, to the bucket at a path you design. "
+                      "A rule's send move names the plugin",
+                properties={
+                    "path": {"type": "string", "minLength": 1, "maxLength": 300,
+                             "description": "Where each file goes, from " + ", ".join("{" + p + "}" for p in PLACEHOLDERS)
+                                            + " and {value.NAME}, such as {company}/{date}/{file}"},
+                    "files": {"type": "string", "maxLength": 200,
+                              "description": "A regular expression a file name must match; empty uploads every file"},
+                    "values": {"enum": ["none", "json"],
+                               "description": "json: also write the values read from the job, as values.json"}},
+                defaults={"path": "{company}/{date}/{job}/{file}", "files": "", "values": "none"}, calls=("put", "test"),
+                check=_put),
+        }),
+}
+# The kinds before modules (0.1.4 and 0.1.5), each one action of a module. Their saved setups and export files
+# are read as that module with that one action switched on.
+LEGACY = {"s3-watch": ("s3", "watch"), "s3-put": ("s3", "put")}
+
+
+def from_legacy(kind, settings):
+    """(kind, settings) in the module form. A kind from before modules becomes its module with its one action."""
+    if kind not in LEGACY or not isinstance(settings, dict):
+        return kind, settings
+    module, action = LEGACY[kind]
+    shared = MODULES[module].properties
+    return module, {**{k: v for k, v in settings.items() if k in shared}, "actions": action,
+                    **{f"{action}.{k}": v for k, v in settings.items() if k not in shared}}
+
+
+def to_legacy(kind, settings):
+    """The kind and settings from before modules, for a setup with one action that had a kind of its own; else
+    None. Written while the data folder is below feature level 3, so the versions before modules read it."""
+    if kind not in MODULES or not isinstance(settings, dict):
+        return None
+    on = str(settings.get("actions", "")).replace(" ", "").split(",")
+    legacy = [k for k, (m, a) in LEGACY.items() if m == kind and [a] == on]
+    if not legacy:
+        return None
+    shared, prefix = MODULES[kind].properties, on[0] + "."
+    if any(k not in shared and k != "actions" and not k.startswith(prefix) for k in settings):
+        return None
+    return legacy[0], {(k[len(prefix):] if k.startswith(prefix) else k): v for k, v in settings.items() if k != "actions"}
+
+
+def module_name(kind):
+    """The module a kind names: itself, or the module of a kind from before modules."""
+    return LEGACY[kind][0] if kind in LEGACY else kind
+
+
+def _actions(module, value) -> list:
+    if not isinstance(value, str) or not value.strip():
+        raise PluginError(f"actions: switch on one or more of {', '.join(module.actions)}, as actions={','.join(module.actions)}")
+    on = [a.strip() for a in value.split(",")]
+    for a in on:
+        if a not in module.actions:
+            raise PluginError(f"actions: {module.name} has no action {a[:40]!r}; its actions: {', '.join(module.actions)}")
+    if len(set(on)) != len(on):
+        raise PluginError("actions: an action is named twice")
+    return [a for a in module.actions if a in on]
+
+
+def action_settings(settings: dict, action: str) -> dict:
+    """What one action's code sees: the module's shared settings and the action's own, without its name in front."""
+    prefix = action + "."
+    return {**{k: v for k, v in settings.items() if "." not in k and k != "actions"},
+            **{k[len(prefix):]: v for k, v in settings.items() if k.startswith(prefix)}}
+
+
+def actions_on(plugin) -> list:
+    """The actions a saved plugin has switched on, in the module's order; none for a setup this version refuses."""
+    module = MODULES.get(plugin.kind)
+    if module is None or not isinstance(plugin.settings, dict):
+        return []
+    try:
+        return _actions(module, plugin.settings.get("actions"))
+    except PluginError:
+        return []
+
+
+def out_action(plugin):
+    """The action a send uses (put), or None. A send names a webhook or a plugin with such an action on."""
+    return next((a for a in actions_on(plugin) if MODULES[plugin.kind].actions[a].direction == "out"), None)
 
 
 def validate_plugin(name, kind, settings) -> dict:
-    """The settings, checked and with the kind's defaults filled in, or PluginError with the reason."""
+    """The settings in the module form, checked and with the defaults filled in, or PluginError with the reason.
+    A kind from before modules is read as its module (from_legacy)."""
     if not isinstance(name, str) or not NAME.match(name):
         raise PluginError("a plugin name is lowercase letters, digits and dashes, at most 41 characters")
-    if kind not in KINDS:
-        raise PluginError(f"no plugin kind {str(kind)[:40]!r}; kinds: {', '.join(KINDS)}")
     if not isinstance(settings, dict):
         raise PluginError("settings must be an object of setting names and values")
-    k = KINDS[kind]
-    unknown = sorted(set(settings) - set(k.schema["properties"]))
+    kind, settings = from_legacy(kind, settings)
+    if kind not in MODULES:
+        raise PluginError(f"no plugin kind {str(kind)[:40]!r}; kinds: {', '.join(MODULES)}")
+    m = MODULES[kind]
+    props = {**m.properties, "actions": {"type": "string", "maxLength": 100},
+             **{f"{a}.{k}": p for a, act in m.actions.items() for k, p in act.properties.items()}}
+    unknown = sorted(set(settings) - set(props))
     if unknown:
-        raise PluginError(f"{kind} has no setting {unknown[0]!r}; its settings: {', '.join(k.schema['properties'])}")
-    problems = check(settings, k.schema)
+        raise PluginError(f"{kind} has no setting {unknown[0][:60]!r}; its settings: {', '.join(props)}")
+    on = _actions(m, settings.get("actions"))
+    off = [k for k in settings if "." in k and k.split(".", 1)[0] not in on]
+    if off:
+        raise PluginError(f"{off[0]} is used only when {off[0].split('.', 1)[0]} is switched on (actions={','.join(on)})")
+    problems = check(settings, {"type": "object", "additionalProperties": False, "required": list(m.required), "properties": props})
     if problems:
         raise PluginError(f"{kind}: {problems[0]}")
-    return CHECKS[kind]({**k.defaults, **settings})
+    full = {**m.defaults, **{f"{a}.{k}": v for a in on for k, v in m.actions[a].defaults.items()}, **settings,
+            "actions": ",".join(on)}
+    m.check(full)
+    for a in on:
+        try:
+            m.actions[a].check(action_settings(full, a))
+        except PluginError as e:
+            raise PluginError(f"{a}: {e}") from None
+    return full
 
 
 def parse_settings(pairs) -> dict:
@@ -199,7 +294,8 @@ def parse_settings(pairs) -> dict:
 
 def parse_import(text) -> list:
     """An import file: {"plugins": [{"name", "kind", "settings"}, ...]}. Every plugin is checked before any is
-    added, so a file with one mistake changes nothing. Returns [(name, kind, settings)]."""
+    added, so a file with one mistake changes nothing. Returns [(name, module, settings)] in the module form; a
+    file from before modules is read too."""
     if len(text) > MAX_IMPORT_BYTES:
         raise PluginError("an import file is at most 256 KB")
     try:
@@ -219,7 +315,7 @@ def parse_import(text) -> list:
             raise PluginError(f"{label}: the name is used twice")
         names.add(p["name"])
         try:
-            out.append((p["name"], p["kind"], validate_plugin(p["name"], p["kind"], p["settings"])))
+            out.append((p["name"], module_name(p["kind"]), validate_plugin(p["name"], p["kind"], p["settings"])))
         except PluginError as e:
             raise PluginError(f"{label}: {e}") from None
     return out
@@ -231,7 +327,7 @@ def export(plugins) -> str:
 
 
 def wanted(key: str, folder: str, match: str) -> bool:
-    """Whether an s3-watch takes this object: directly in the folder (not below it), and a name that matches."""
+    """Whether an s3 watch takes this object: directly in the folder (not below it), and a name that matches."""
     if not key.startswith(folder):
         return False
     name = key[len(folder):]
@@ -248,7 +344,7 @@ def decode_bytes(text: Optional[str]) -> bytes:
     return base64.b64decode(text or "", validate=True)
 
 
-# ---- upload paths (s3-put) ---------------------------------------------------------------------------
+# ---- upload paths (s3 put) ---------------------------------------------------------------------------
 _LITERAL = re.compile(r"^[A-Za-z0-9._ -]*$")
 
 

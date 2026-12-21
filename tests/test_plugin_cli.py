@@ -27,7 +27,9 @@ class PluginCommandsTest(unittest.TestCase):
     def test_kinds_are_listed_with_their_settings(self):
         code, out, _ = self.cli("plugin-kinds")
         self.assertEqual(code, 0)
-        self.assertIn("s3-watch", out)
+        self.assertIn("s3  An S3-compatible bucket", out)
+        self.assertIn("action watch (in)", out)
+        self.assertIn("watch.folder (default ''", out)
         self.assertIn("bucket (required", out)
         self.assertIn("credentials: platform | files", out)
 
@@ -43,7 +45,7 @@ class PluginCommandsTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("plugin scans added", out)
         code, out, _ = self.cli("plugins", "acme")
-        self.assertIn("scans  s3-watch  not run yet  s3://scans/in/ match \\.pdf$", out)
+        self.assertIn("scans  s3\n  watch  not run yet  s3://scans/in/ match \\.pdf$", out)
         code, _, err = self.cli("plugin-add", "acme", "bad", "s3-watch", "bucket=scans")
         self.assertEqual(code, 1)
         self.assertIn("region", err)
@@ -60,9 +62,9 @@ class PluginCommandsTest(unittest.TestCase):
         cid = store.find_company_by_slug("acme").id
         store.close()
         _write_json(os.path.join(self.data, "plugins", "state.json"),
-                    {f"{cid}/scans": {"state": "broken", "code": "SD-PLUG-102", "since": "2026-12-16T10:00:00Z"}})
+                    {f"{cid}/scans/watch": {"state": "broken", "code": "SD-PLUG-102", "since": "2026-12-16T10:00:00Z"}})
         out = self.cli("plugins", "acme")[1]
-        self.assertIn("broken since 2026-12-16T10:00:00Z (SD-PLUG-102)", out)
+        self.assertIn("  watch  broken since 2026-12-16T10:00:00Z (SD-PLUG-102)", out)
 
     def test_import_is_all_or_nothing_and_export_reads_back(self):
         self.raised()
@@ -97,12 +99,12 @@ class PluginCommandsTest(unittest.TestCase):
                  "folder=in/", "credentials=files", f"key-id-file={kid}", f"secret-file={secret}")
         code, out, err = self.cli("plugin-test", "acme", "scans")
         self.assertEqual(code, 0, err)
-        self.assertIn("ok: 2 matching files in s3://scans/in/", out)
+        self.assertIn("ok: watch sees 2 matching files in s3://scans/in/", out)
         with open(secret, "w") as f:
             f.write("wrong")
         code, _, err = self.cli("plugin-test", "acme", "scans")
         self.assertEqual(code, 1)
-        self.assertIn("failed: S3Error", err)
+        self.assertIn("failed: watch: S3Error", err)
 
     def test_usage_and_unknowns(self):
         self.assertEqual(self.cli("plugins")[0], 1)

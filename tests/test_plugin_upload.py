@@ -1,5 +1,6 @@
-"""The `s3-put` plugin kind (docs/PLUGINS.md): a rule's send move can name an upload plugin, which writes the
-job's files, and optionally its values, to a bucket at a path built from fixed placeholders.
+"""The s3 module's put action (docs/modules/s3.md): a rule's send move can name a plugin with put on, which writes
+the job's files, and optionally its values, to a bucket at a path built from fixed placeholders. Setups are
+written here in the form from before modules (`s3-put`), which is still read.
 
 The path is built in the container from a template the operator wrote, with every placeholder cleaned to a
 safe path piece; the child process only writes the keys it is given, so a file name can never climb out of
@@ -25,17 +26,17 @@ def level_two(store):
 
 
 class SettingsTest(unittest.TestCase):
-    def test_the_kind_is_an_out_kind_with_defaults(self):
-        k = pl.KINDS["s3-put"]
-        self.assertEqual((k.direction, k.actions), ("out", ("put", "test")))
+    def test_put_is_an_out_action_with_defaults(self):
+        a = pl.MODULES["s3"].actions["put"]
+        self.assertEqual((a.direction, a.calls), ("out", ("put", "test")))
         s = pl.validate_plugin("archive", "s3-put", BASE)
-        self.assertEqual((s["path"], s["files"], s["values"], s["credentials"]),
+        self.assertEqual((s["put.path"], s["put.files"], s["put.values"], s["credentials"]),
                          ("{company}/{date}/{job}/{file}", "", "none", "platform"))
 
     def test_good_templates(self):
         for path in ("{file}", "in/{year}/{month}/{day}/{name}.{ext}", "{company}/{value.invoice number}/{file}",
                      "Scans 2026/{plugin}-{job}/{file}"):
-            self.assertEqual(pl.validate_plugin("archive", "s3-put", {**BASE, "path": path})["path"], path)
+            self.assertEqual(pl.validate_plugin("archive", "s3-put", {**BASE, "path": path})["put.path"], path)
 
     def test_bad_templates_are_refused_with_a_reason(self):
         for path, why in (("{nope}/{file}", "no placeholder {nope}"), ("../{file}", "'..'"), ("/{file}", "start"),
@@ -57,7 +58,7 @@ class SettingsTest(unittest.TestCase):
 class PlanTest(unittest.TestCase):
     def plan(self, names, held=(), **settings):
         s = pl.validate_plugin("archive", "s3-put", {**BASE, **settings})
-        return pl.plan_upload(s, FIELDS, names, held)
+        return pl.plan_upload(pl.action_settings(s, "put"), FIELDS, names, held)
 
     def test_each_file_gets_its_path(self):
         self.assertEqual(self.plan([("Invoice 7.pdf", 1), ("scan.PNG", 2)]),
@@ -99,19 +100,19 @@ class PlanTest(unittest.TestCase):
 
 
 class KindTest(unittest.TestCase):
-    """The kind's code: in this process for the details, and once through the real child process."""
+    """The action's code: in this process for the details, and once through the real child process."""
 
     def setUp(self):
         self.s3 = FakeS3(bucket="archive")
         self.addCleanup(self.s3.close)
         kid, secret = write_key_files(tempfile.mkdtemp())
-        self.settings = pl.validate_plugin("archive", "s3-put", {
+        self.settings = pl.action_settings(pl.validate_plugin("archive", "s3-put", {
             **BASE, "region": REGION, "endpoint": self.s3.url, "path": "out/{file}", "credentials": "files",
-            "key-id-file": kid, "secret-file": secret})
+            "key-id-file": kid, "secret-file": secret}), "put")
 
-    def ask(self, action, args=None):
-        from smpldoc.plugin_kinds import answer
-        return answer({"kind": "s3-put", "action": action, "settings": self.settings, "args": args or {}, "max_bytes": 1000})
+    def ask(self, call, args=None):
+        from smpldoc.modules import answer
+        return answer({"kind": "s3", "action": "put", "call": call, "settings": self.settings, "args": args or {}, "max_bytes": 1000})
 
     def test_put_writes_each_item(self):
         got = self.ask("put", {"items": [{"key": "out/a.pdf", "data": pl.encode_bytes(b"%PDF a")},
@@ -130,7 +131,7 @@ class KindTest(unittest.TestCase):
 
     def test_a_large_upload_goes_through_the_child(self):
         data = os.urandom(3_000_000)  # far over the 1 MB a watch request needs
-        got = run_child({"kind": "s3-put", "action": "put", "settings": self.settings, "max_bytes": 10_000_000,
+        got = run_child({"kind": "s3", "action": "put", "call": "put", "settings": self.settings, "max_bytes": 10_000_000,
                          "args": {"items": [{"key": "out/big.bin", "data": pl.encode_bytes(data)}]}}, timeout=30, env={})
         self.assertEqual(got, {"ok": True, "result": {"written": 1}})
         self.assertEqual(self.s3.objects["out/big.bin"], data)
@@ -152,7 +153,7 @@ class HostTest(unittest.TestCase):
         self.host = PluginHost(self.store, tempfile.mkdtemp(), env={}, run=run, log=lambda line: None)
 
     def test_only_out_plugins_are_found_as_send_targets(self):
-        self.assertEqual(self.host.find(self.acme.id, "archive").kind, "s3-put")
+        self.assertEqual(self.host.find(self.acme.id, "archive").kind, "s3")
         self.assertIsNone(self.host.find(self.acme.id, "scans"))
         self.assertIsNone(self.host.find(self.acme.id, "nope"))
 
@@ -173,7 +174,7 @@ class HostTest(unittest.TestCase):
                 self.host.put(p, [("a", b"x")])
             self.assertTrue(e.exception.permanent)
         self.assertEqual(len(self.calls), 3)
-        self.assertEqual(self.host.states()[f"{self.acme.id}/archive"]["code"], "SD-PLUG-102")
+        self.assertEqual(self.host.states()[f"{self.acme.id}/archive/put"]["code"], "SD-PLUG-102")
 
     def test_a_setup_this_version_refuses_is_never_run(self):
         bad = pl.Plugin(self.acme.id, "archive", "s3-put", {**BASE, "path": "../x"})
@@ -192,7 +193,7 @@ class HostTest(unittest.TestCase):
         self.answer = {"ok": True, "result": {"reachable": "out/"}}
         ok, text = self.host.test(self.host.find(self.acme.id, "archive"))
         self.assertTrue(ok)
-        self.assertEqual(text, "can reach s3://archive/out/ (writing is checked by the first upload)")
+        self.assertEqual(text, "put can reach s3://archive/out/ (writing is checked by the first upload)")
 
 
 class NamesTest(unittest.TestCase):
@@ -216,7 +217,7 @@ class NamesTest(unittest.TestCase):
         self.store.add_plugin(self.acme.id, "archive", "s3-put", BASE)
         self.store.add_plugin(self.acme.id, "scans", "s3-watch", {"bucket": "scans", "region": "us-east-1"})
         self.assertEqual(send_target(self.store, self.acme.id, "approvals").url, "https://example.com/hook")
-        self.assertEqual(send_target(self.store, self.acme.id, "archive").kind, "s3-put")
+        self.assertEqual(send_target(self.store, self.acme.id, "archive").kind, "s3")
         self.assertIsNone(send_target(self.store, self.acme.id, "scans"))
         self.assertIsNone(send_target(self.store, self.acme.id, "nothing"))
 
@@ -317,10 +318,10 @@ class CommandsTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("no webhook or upload plugin named 'nothing'", err)
         code, out, _ = self.cli("plugin-kinds")
-        self.assertIn("s3-put  (out)", out)
+        self.assertIn("action put (out)", out)
         self.assertIn("{value.NAME}", out)
         code, out, _ = self.cli("plugins", "acme")
-        self.assertIn("archive  s3-put  not run yet  s3://archive/out/{job}/{file}", out)
+        self.assertIn("archive  s3\n  put  not run yet  s3://archive/out/{job}/{file}", out)
 
     def test_the_container_uploads_a_routed_job(self):
         import io

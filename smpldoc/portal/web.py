@@ -20,7 +20,7 @@ from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from smpldoc.domain.levels import FeatureLevelTooLow
-from smpldoc.domain.plugins import KINDS, PluginError, export, parse_import, validate_plugin
+from smpldoc.domain.plugins import MODULES, PluginError, action_settings, actions_on, export, parse_import, validate_plugin
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
 from smpldoc.portal.accounts import ROLES, SESSION_SECONDS, AccountError
 
@@ -649,7 +649,10 @@ class Portal:
         try:
             if path == "/admin/plugins":
                 kind, name = form.get("kind", ""), form.get("name", "").strip()
-                settings = {k[2:]: v.strip() for k, v in form.items() if k.startswith("s-") and v.strip()}
+                on = [a for a in (MODULES[kind].actions if kind in MODULES else ()) if form.get(f"action-{a}")]
+                settings = {k[2:]: v.strip() for k, v in form.items() if k.startswith("s-") and v.strip()
+                            and ("." not in k or k[2:].split(".", 1)[0] in on)}  # a switched-off action's fields are left out
+                settings["actions"] = ",".join(on)
                 try:
                     store.add_plugin(company.id, name, kind, settings)
                 except (PluginError, ValueError) as err:
@@ -668,65 +671,84 @@ class Portal:
                     store.add_plugin(company.id, n, k, settings)
                 self.log({"lane": "ui", "component": "ui.portal", **who, "event": "portal.plugins_imported", "count": len(plugins)})
                 return self._redirect("/admin/plugins")
-        except FeatureLevelTooLow:
+        except FeatureLevelTooLow as err:
+            if store.feature_level() >= 2:  # turned on, but this setup needs a higher level
+                return self._plugins_page(session, store, error=str(err), values=form)
             return self._plugins_page(session, store, error="Plugins are not turned on yet. See below.")
         return not_found
 
-    def _plugin_state(self, plugin, states):
+    def _plugin_actions(self, plugin, states):
+        """Each action switched on, where it looks and its state; or why the whole setup is refused."""
         try:
-            validate_plugin(plugin.name, plugin.kind, plugin.settings)
+            settings = validate_plugin(plugin.name, plugin.kind, plugin.settings)
         except PluginError as err:
             return self._badge_word("Refused", "warn") + f' <span class="sd-help">{e(err)}</span>'
-        st = states.get(f"{plugin.company_id}/{plugin.name}")
-        if not st or st.get("state") not in self.PLUGIN_BADGE:
-            return self._badge_word("Not run yet", "neutral")
-        word, kind = self.PLUGIN_BADGE[st["state"]]
-        code = f" ({e(st['code'])})" if st.get("code") else ""
-        return self._badge_word(word, kind) + f' <span class="sd-help">since {e(st.get("since") or "")}{code}</span>'
+        checked = type(plugin)(plugin.company_id, plugin.name, plugin.kind, settings)
+        lines = []
+        for action in actions_on(checked):
+            st = states.get(f"{plugin.company_id}/{plugin.name}/{action}")
+            if not st or st.get("state") not in self.PLUGIN_BADGE:
+                badge = self._badge_word("Not run yet", "neutral")
+            else:
+                word, kind = self.PLUGIN_BADGE[st["state"]]
+                code = f" ({e(st['code'])})" if st.get("code") else ""
+                badge = self._badge_word(word, kind) + f' <span class="sd-help">since {e(st.get("since") or "")}{code}</span>'
+            lines.append(f'<span class="sd-plugin-action"><strong>{e(action)}</strong> '
+                         f'{self._plugin_where(action, action_settings(settings, action))} {badge}</span>')
+        return "".join(lines)
 
     @staticmethod
-    def _plugin_where(p):
-        s = p.settings
-        if p.kind == "s3-watch" and isinstance(s.get("bucket"), str):
-            return f'<code>s3://{e(s["bucket"])}/{e(s.get("folder", ""))}</code>' + (
-                f' <span class="sd-help">files matching <code>{e(s["match"])}</code></span>' if s.get("match") else "")
-        if p.kind == "s3-put" and isinstance(s.get("bucket"), str):
-            return f'<code>s3://{e(s["bucket"])}/{e(s.get("path", ""))}</code>' + "".join(
+    def _plugin_where(action, s):
+        if action == "watch":
+            return f'<code>s3://{e(s["bucket"])}/{e(s["folder"])}</code>' + (
+                f' <span class="sd-help">files matching <code>{e(s["match"])}</code></span>' if s["match"] else "")
+        if action == "put":
+            return f'<code>s3://{e(s["bucket"])}/{e(s["path"])}</code>' + "".join(
                 f' <span class="sd-help">{text}</span>' for text in (
-                    f'files matching <code>{e(s["files"])}</code>' if s.get("files") else "",
-                    "with values.json" if s.get("values") == "json" else "") if text)
+                    f'files matching <code>{e(s["files"])}</code>' if s["files"] else "",
+                    "with values.json" if s["values"] == "json" else "") if text)
         return ""
 
+    def _plugin_field(self, kind, name, prop, default, required, values):
+        value = values.get(f"s-{name}", "") if values.get("kind") == kind else ""
+        label = name.split(".", 1)[-1].replace("-", " ").capitalize() + ("" if required else " (optional)")
+        hint = prop.get("description", "").rstrip(".") + "." + (f" Default: {default}." if default else "")
+        help_id = f"{kind}-{name.replace('.', '-')}-help"
+        if "enum" in prop:
+            chosen = value or default or prop["enum"][0]
+            opts = "".join(f'<option value="{e(v)}"{" selected" if v == chosen else ""}>{e(v)}</option>' for v in prop["enum"])
+            return (f'<label class="sd-field"><span class="sd-label">{e(label)}</span><select class="sd-input" '
+                    f'name="s-{e(name)}" aria-describedby="{e(help_id)}">{opts}</select>'
+                    f'<span class="sd-help" id="{e(help_id)}">{e(hint)}</span></label>')
+        req = " required" if required else ""
+        return (f'<label class="sd-field"><span class="sd-label">{e(label)}</span><input class="sd-input" type="text" '
+                f'name="s-{e(name)}" value="{e(value)}"{req} aria-describedby="{e(help_id)}">'
+                f'<span class="sd-help" id="{e(help_id)}">{e(hint)}</span></label>')
+
     def _plugin_form(self, session, kind, options, values):
-        k = KINDS[kind]
-        required = set(k.schema.get("required", ()))
-        fields = []
-        for name, prop in k.schema["properties"].items():
-            value = values.get(f"s-{name}", "") if values.get("kind") == kind else ""
-            label = name.replace("-", " ").capitalize() + ("" if name in required else " (optional)")
-            hint = prop.get("description", "").rstrip(".") + "." + (f" Default: {k.defaults[name]}." if k.defaults.get(name) else "")
-            if "enum" in prop:
-                chosen = value or k.defaults.get(name, prop["enum"][0])
-                opts = "".join(f'<option value="{e(v)}"{" selected" if v == chosen else ""}>{e(v)}</option>' for v in prop["enum"])
-                fields.append(f'<label class="sd-field"><span class="sd-label">{e(label)}</span><select class="sd-input" '
-                              f'name="s-{e(name)}" aria-describedby="{e(kind)}-{e(name)}-help">{opts}</select>'
-                              f'<span class="sd-help" id="{e(kind)}-{e(name)}-help">{e(hint)}</span></label>')
-            else:
-                req = " required" if name in required else ""
-                fields.append(f'<label class="sd-field"><span class="sd-label">{e(label)}</span><input class="sd-input" type="text" '
-                              f'name="s-{e(name)}" value="{e(value)}"{req} aria-describedby="{e(kind)}-{e(name)}-help">'
-                              f'<span class="sd-help" id="{e(kind)}-{e(name)}-help">{e(hint)}</span></label>')
-        name_value = values.get("name", "") if values.get("kind") == kind else ""
-        name_hint = ("Like scans or supplier-drop. Rules see it as the sender." if k.direction == "in"
-                     else "Like archive. A rule's send move names it.")
-        return (f'<section class="sd-panel"><h2>Add: {e(kind)}</h2><p class="sd-help">{e(k.label)}. Keys are never typed '
-                f'here: name a file that holds them.</p><form method="post" action="/admin/plugins" class="sd-row">'
-                f'{self._csrf(session.csrf)}<input type="hidden" name="kind" value="{e(kind)}">'
+        """One form per module: the shared settings once, then a switch per action with that action's own settings."""
+        m = MODULES[kind]
+        mine = values.get("kind") == kind
+        shared = "".join(self._plugin_field(kind, name, prop, m.defaults.get(name), name in m.required, values)
+                         for name, prop in m.properties.items())
+        groups = []
+        for a in m.actions.values():
+            checked = " checked" if mine and values.get(f"action-{a.name}") else ""
+            fields = "".join(self._plugin_field(kind, f"{a.name}.{name}", prop, a.defaults.get(name), False, values)
+                             for name, prop in a.properties.items())
+            groups.append(f'<fieldset class="sd-action-group"><legend><label class="sd-switch"><input type="checkbox" '
+                          f'name="action-{e(a.name)}" value="on"{checked}> <span>{e(a.name.capitalize())}</span></label></legend>'
+                          f'<p class="sd-help">{e(a.label)}.</p><div class="sd-row">{fields}</div></fieldset>')
+        name_value = values.get("name", "") if mine else ""
+        return (f'<section class="sd-panel"><h2>Add: {e(kind)}</h2><p class="sd-help">{e(m.label)}. Switch on the actions '
+                f'you want. Keys are never typed here: name a file that holds them.</p>'
+                f'<form method="post" action="/admin/plugins">{self._csrf(session.csrf)}'
+                f'<input type="hidden" name="kind" value="{e(kind)}"><div class="sd-row">'
                 f'<label class="sd-field"><span class="sd-label">Mailbox</span><select class="sd-input" name="company">{options}</select></label>'
                 f'<label class="sd-field"><span class="sd-label">Name</span><input class="sd-input" type="text" name="name" '
                 f'value="{e(name_value)}" required aria-describedby="{e(kind)}-name-help"><span class="sd-help" id="{e(kind)}-name-help">'
-                f'{name_hint}</span></label>'
-                f'{"".join(fields)}<button class="sd-button" type="submit">Add</button></form></section>')
+                f'Like scans or archive. Rules see it as the sender of what it brings in, and a send move names it.</span></label>'
+                f'{shared}</div>{"".join(groups)}<button class="sd-button" type="submit">Add</button></form></section>')
 
     def _plugins_page(self, session, store, error="", notice="", values=None):
         companies, states = store.list_companies(), self.plugin_states() or {}
@@ -734,20 +756,21 @@ class Portal:
         sections = []
         for c in companies:
             rows = "".join(
-                f'<tr><td data-label="Name">{e(p.name)}</td><td data-label="Kind">{e(p.kind)}</td>'
-                f'<td data-label="Where"><span>{self._plugin_where(p)}</span></td><td data-label="State"><span>{self._plugin_state(p, states)}</span></td>'
+                f'<tr><td data-label="Name">{e(p.name)}</td><td data-label="Module">{e(p.kind)}</td>'
+                f'<td data-label="Actions"><span>{self._plugin_actions(p, states)}</span></td>'
                 f'<td><div class="sd-actions">'
                 + "".join(f'<form method="post" action="/admin/plugins/{act}">{self._csrf(session.csrf)}'
                           f'<input type="hidden" name="company" value="{e(c.slug)}"><input type="hidden" name="name" value="{e(p.name)}">'
                           f'<button class="sd-button sd-button--quiet" type="submit">{label}</button></form>'
                           for act, label in (("test", "Test"), ("delete", "Delete")))
-                + '</div></td></tr>' for p in store.list_plugins(c.id)) or '<tr><td colspan="5" class="sd-help">No plugins yet.</td></tr>'
+                + '</div></td></tr>' for p in store.list_plugins(c.id)) or '<tr><td colspan="4" class="sd-help">No plugins yet.</td></tr>'
             export_link = f' <a class="sd-help" href="/admin/plugins/export?company={quote(c.slug)}">Export as a file</a>' if on else ""
             sections.append(f'<section class="sd-panel sd-flush"><h2 class="sd-pad">Mailbox {e(c.slug)}{export_link}</h2>'
-                            f'<table class="sd-table sd-stack"><thead><tr><th>Name</th><th>Kind</th><th>Where</th><th>State</th>'
+                            f'<table class="sd-table sd-stack"><thead><tr><th>Name</th><th>Module</th><th>Actions</th>'
                             f'<th><span class="sd-visually-hidden">Actions</span></th></tr></thead><tbody>{rows}</tbody></table></section>')
-        intro = ('<p class="sd-help">A plugin is a setup of something the container already knows how to do. Each one runs on '
-                 'its own: if it breaks, it is paused and shown here, and everything else carries on.</p>')
+        intro = ('<p class="sd-help">A plugin is a setup of something the container already knows how to do: a module, such '
+                 'as a bucket, with the actions you switch on. Each action runs on its own: if it breaks, it is paused and '
+                 'shown here, and everything else carries on.</p>')
         if not companies:
             add = '<div class="sd-empty"><p>No mailbox yet.</p><p class="sd-help">Link the container to a relay first.</p></div>'
         elif not on:
@@ -757,7 +780,7 @@ class Portal:
         else:
             options = "".join(f'<option value="{e(c.slug)}"{" selected" if (values or {}).get("company") == c.slug else ""}>'
                               f'{e(c.slug)}</option>' for c in companies)
-            add = "".join(self._plugin_form(session, kind, options, values or {}) for kind in KINDS) + (
+            add = "".join(self._plugin_form(session, kind, options, values or {}) for kind in MODULES) + (
                 f'<section class="sd-panel"><h2>Import from a file</h2><p class="sd-help">Paste a file that Export made '
                 f'(up to 16 KB). Every plugin in it is checked first; one mistake adds none.</p>'
                 f'<form method="post" action="/admin/plugins/import">{self._csrf(session.csrf)}'

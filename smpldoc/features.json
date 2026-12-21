@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.4.2",
+      "version": "1.4.3",
       "description": "Ingest, extract, bundle, rules and finish, with retries, step events and resume after a crash",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -95,7 +95,7 @@
       ]
     },
     "store-sqlite": {
-      "version": "1.3.1",
+      "version": "1.4.0",
       "description": "Jobs, documents, values and events in SQLite, scoped by company",
       "paths": [
         "smpldoc/adapters/sqlite_store.py"
@@ -110,7 +110,7 @@
       ]
     },
     "journaled-store": {
-      "version": "1.2.2",
+      "version": "1.3.0",
       "description": "Every state change is a journal event first; the database is a rebuildable view",
       "paths": [
         "smpldoc/domain/journaled_store.py"
@@ -193,7 +193,7 @@
       ]
     },
     "cli-admin": {
-      "version": "1.1.2",
+      "version": "1.1.3",
       "description": "Commands for rules, forward targets, webhooks and job moves",
       "paths": [
         "smpldoc/cli_admin.py"
@@ -237,7 +237,7 @@
       ]
     },
     "portal": {
-      "version": "1.4.1",
+      "version": "1.5.0",
       "description": "The web portal: jobs and job moves for members; people, forward targets, plugins and the relay for admins",
       "paths": [
         "smpldoc/portal/__init__.py",
@@ -292,7 +292,7 @@
       ]
     },
     "log-lanes": {
-      "version": "1.4.2",
+      "version": "1.4.3",
       "description": "Log lines in lanes, with a named part, an error code and the job id as the trace",
       "paths": [
         "smpldoc/logs.py",
@@ -314,7 +314,7 @@
       ]
     },
     "feature-level": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Versioned journal events and an operator-raised feature level, so rollback stays safe",
       "paths": [
         "smpldoc/domain/levels.py"
@@ -359,27 +359,22 @@
       ]
     },
     "plugins": {
-      "version": "0.2.0",
-      "description": "A plugin manager: typed setups of kinds in the image, checked, tested and run each call in its own process",
+      "version": "0.3.0",
+      "description": "A plugin manager: checks, tests and runs each action of a module in its own process; a broken action pauses alone",
       "paths": [
         "smpldoc/domain/plugins.py",
         "smpldoc/plugin_host.py",
         "smpldoc/plugin_cli.py",
-        "smpldoc/plugin_kinds/__init__.py"
+        "smpldoc/modules/__init__.py"
       ]
     },
-    "plugin-s3-watch": {
+    "module-s3": {
       "version": "0.1.0",
-      "description": "A plugin kind that makes a job of each new file in a bucket folder",
+      "description": "The s3 module: a bucket with a watch action (new files become jobs) and a put action (write a job's files)",
       "paths": [
-        "smpldoc/plugin_kinds/s3_watch.py"
-      ]
-    },
-    "plugin-s3-put": {
-      "version": "0.1.0",
-      "description": "A plugin kind that writes a job's files, and its values if chosen, to a bucket",
-      "paths": [
-        "smpldoc/plugin_kinds/s3_put.py"
+        "smpldoc/modules/s3/__init__.py",
+        "smpldoc/modules/s3/watch.py",
+        "smpldoc/modules/s3/put.py"
       ]
     }
   }

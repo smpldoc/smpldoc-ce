@@ -16,7 +16,7 @@ than guess. Pure functions: nothing here touches a file.
 """
 
 # The highest feature level this version reads and can raise a data folder to.
-MAX_LEVEL = 2
+MAX_LEVEL = 3
 
 # Store method -> {event version: the feature level needed to write it}.
 VERSIONS = {method: {1: 1} for method in (
@@ -24,10 +24,29 @@ VERSIONS = {method: {1: 1} for method in (
     "add_event", "add_rule", "set_rule_enabled", "delete_rule", "add_target", "delete_target", "settle_send", "wait_send", "add_hook",
     "delete_hook", "set_feature_level")}
 # Level 2: plugins (docs/PLUGINS.md). A version that reads only level 1 stops at start on a folder raised to 2.
-VERSIONS.update({"add_plugin": {1: 2}, "delete_plugin": {1: 2}})
+# Level 3: modules (docs/modules/). Version 2 of add_plugin saves a module with its actions, `s3` with
+# `actions=watch,put`. Below level 3 a setup with one action is written as the kind it had before modules
+# (`s3-watch`, `s3-put`), which the versions before read; a setup with more than one action needs level 3.
+VERSIONS.update({"add_plugin": {1: 2, 2: 3}, "delete_plugin": {1: 2}})
 
-UPCAST = {}    # (method, version) -> function: args at that version -> args at version + 1
-DOWNCAST = {}  # (method, version) -> function: args at that version -> args at version - 1
+
+def _plugin_up(args):
+    from .plugins import from_legacy
+    kind, settings = from_legacy(args.get("kind"), args.get("settings"))
+    return {**args, "kind": kind, "settings": settings}
+
+
+def _plugin_down(args):
+    from .plugins import to_legacy
+    old = to_legacy(args.get("kind"), args.get("settings"))
+    if old is None:
+        raise FeatureLevelTooLow("a plugin with more than one action needs feature level 3. Back up the data folder, then "
+                                 "run `feature-level raise` (docs/UPGRADES.md); or add one plugin per action")
+    return {**args, "kind": old[0], "settings": old[1]}
+
+
+UPCAST = {("add_plugin", 1): _plugin_up}    # (method, version) -> function: args at that version -> args at version + 1
+DOWNCAST = {("add_plugin", 2): _plugin_down}  # (method, version) -> function: args at that version -> args at version - 1
 
 HOW_TO_FIX = ("Start the newer version again, or restore the backup taken before the feature level was "
               "raised (docs/UPGRADES.md).")

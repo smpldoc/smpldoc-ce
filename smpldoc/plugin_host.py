@@ -1,16 +1,17 @@
 """The plugin manager (docs/PLUGINS.md): load, check, test and run the plugins operators set up, and keep one
-broken plugin from touching anything else.
+broken action from touching anything else.
 
-- Every call into a plugin kind runs in its own short-lived process with a time limit and a memory limit
+- Every call into a module's action runs in its own short-lived process with a time limit and a memory limit
   (run_child), so a crash, a hang or a memory blow-up costs that one call.
 - Each plugin is checked again before it runs. Settings this version refuses are shown as refused, never run.
-- Three failed calls in a row mark a plugin broken: it is left alone for 15 minutes, then tried once. Other
-  plugins, mail and jobs carry on. The state of each plugin is written to <data>/plugins/state.json (names,
-  kinds, states and codes only) for the `plugins` command and the portal.
+- State is kept per action (`acme/archive/put`): three failed calls in a row mark that action broken. It is
+  left alone for 15 minutes, then tried once; the plugin's other actions, other plugins, mail and jobs carry
+  on. The states are written to <data>/plugins/state.json (names, actions, states and codes only) for the
+  `plugins` command and the portal.
 
-The `in` kinds bring work in: PluginMailIn puts them beside the mail source, so a new file becomes a job
-exactly like a new email and goes through the same pipeline, journal and rules. The `out` kinds take work out:
-a rule's send move names one, and the runner calls find() and put() (domain/runner.py)."""
+The `in` actions (watch) bring work in: PluginMailIn puts them beside the mail source, so a new file becomes a
+job exactly like a new email and goes through the same pipeline, journal and rules. The `out` actions (put)
+take work out: a rule's send move names the plugin, and the runner calls find() and put() (domain/runner.py)."""
 import hashlib
 import json
 import mimetypes
@@ -24,14 +25,15 @@ from pathlib import Path
 
 from smpldoc.domain.errors import MessageTooLarge
 from smpldoc.domain.models import Inbound
-from smpldoc.domain.plugins import DOMAIN, KINDS, PluginError, decode_bytes, encode_bytes, validate_plugin
+from smpldoc.domain.plugins import (DOMAIN, PluginError, action_settings, actions_on, decode_bytes, encode_bytes,
+                                    out_action, validate_plugin)
 
 ROOT = str(Path(__file__).resolve().parents[1])  # the folder that holds the `smpldoc` package
 # The child sets its own ceilings on memory and CPU time first (argv[2], argv[3]), then serves one request.
 # Done in the child, not with preexec_fn, which is unsafe in a process that runs threads (the portal does).
 CODE = ("import resource, sys; m, c = int(sys.argv[2]), int(sys.argv[3]); "
         "resource.setrlimit(resource.RLIMIT_AS, (m, m)); resource.setrlimit(resource.RLIMIT_CPU, (c, c)); "
-        "sys.path.insert(0, sys.argv[1]); from smpldoc.plugin_kinds import serve; serve()")
+        "sys.path.insert(0, sys.argv[1]); from smpldoc.modules import serve; serve()")
 # What a child process may see of the container's environment: credentials for the platform role, the proxy and
 # the trust store the operator set. Nothing else, so a plugin never sees another setting or secret.
 CHILD_ENV = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_SHARED_CREDENTIALS_FILE", "AWS_PROFILE",
@@ -44,12 +46,12 @@ MAX_SEEN = 100_000
 
 
 class PluginFailed(Exception):
-    """A call into an upload plugin failed this time. The runner tries again, then holds the job."""
+    """A call into an upload action failed this time. The runner tries again, then holds the job."""
     permanent = False
 
 
 class PluginBroken(Exception):
-    """The plugin is paused after failing in a row (SD-PLUG-102): no call is made until the pause ends."""
+    """The action is paused after failing in a row (SD-PLUG-102): no call is made until the pause ends."""
     permanent = True
 
 
@@ -59,7 +61,7 @@ class PluginRefused(Exception):
 
 
 def run_child(request, timeout=CALL_SECONDS, env=None):
-    """One call into a plugin kind, in its own process. Always returns {"ok": ...}; never raises."""
+    """One call into a module's action, in its own process. Always returns {"ok": ...}; never raises."""
     env = os.environ if env is None else env
     child_env = {"LANG": "C.UTF-8", **{k: env[k] for k in CHILD_ENV if env.get(k)}}
     try:
@@ -143,25 +145,28 @@ class PluginHost:
         self._seen = {}
         self._inflight = {}  # message id -> (plugin, key, etag)
 
-    # ---- the plugins and their state -----------------------------------------------------
+    # ---- the plugins and their state, per action -------------------------------------------
     def _plugins(self):
-        out, every = [], self.store.list_plugins()
+        """The plugins this version accepts, each with its settings checked; the state of each action on."""
+        out, every, known = [], self.store.list_plugins(), set()
         for p in every:
             ref = f"{p.company_id}/{p.name}"
             try:
                 validate_plugin(p.name, p.kind, p.settings)
             except PluginError:
+                known.add(ref)
                 if self._state.get(ref, {}).get("state") != "refused":
                     self._set(ref, "refused", "SD-PLUG-103")
                     self.log({"lane": "engine", "component": "engine.plugins", "company": p.company_id, "plugin": p.name,
                               "kind": p.kind, "event": "plugin.refused", "level": "error", "code": "SD-PLUG-103"})
                 continue
-            state = self._state.get(ref)
-            if state is None or state["state"] == "refused":
-                self._set(ref, "loaded", None)
+            self._state.pop(ref, None)  # refused before, accepted now
+            for action in actions_on(p):
+                known.add(f"{ref}/{action}")
+                if f"{ref}/{action}" not in self._state:
+                    self._set(f"{ref}/{action}", "loaded", None)
             out.append(p)
-        known = {f"{p.company_id}/{p.name}" for p in every}
-        for ref in set(self._state) - known:  # deleted
+        for ref in set(self._state) - known:  # deleted, or the action switched off
             del self._state[ref]
         self._save_states()
         return out
@@ -178,15 +183,19 @@ class PluginHost:
         except OSError:
             pass  # the state file is for people; the plugins work without it
 
-    def _call(self, plugin, action, args=None):
-        """One guarded call. Counts failures; the third in a row marks the plugin broken. None on failure."""
-        ref = f"{plugin.company_id}/{plugin.name}"
+    def _request(self, plugin, action, call, args=None):
+        return {"kind": plugin.kind, "action": action, "call": call, "settings": action_settings(plugin.settings, action),
+                "args": args or {}, "max_bytes": self.max_bytes}
+
+    def _call(self, plugin, action, call, args=None):
+        """One guarded call into one action. Counts that action's failures; the third in a row marks it broken.
+        None on failure."""
+        ref = f"{plugin.company_id}/{plugin.name}/{action}"
         state = self._state[ref]
         if state["state"] == "broken" and self.clock() < state["until"]:
             return None
-        answer = self.run({"kind": plugin.kind, "action": action, "settings": plugin.settings, "args": args or {},
-                           "max_bytes": self.max_bytes}, timeout=self.timeout, env=self.env)
-        where = {"company": plugin.company_id, "plugin": plugin.name, "kind": plugin.kind, "action": action}
+        answer = self.run(self._request(plugin, action, call, args), timeout=self.timeout, env=self.env)
+        where = {"company": plugin.company_id, "plugin": plugin.name, "kind": plugin.kind, "action": action, "call": call}
         if answer.get("ok"):
             if state["state"] == "broken":
                 self.log({"lane": "engine", "component": "engine.plugins", **where, "event": "plugin.recovered"})
@@ -210,48 +219,55 @@ class PluginHost:
         return None
 
     def test(self, plugin):
-        """A live check of one setup, now, for the `plugin-test` command and the portal: (ok, what to say).
-        It runs in its own process like any call, and leaves the running state alone."""
+        """A live check of one setup, now, for the `plugin-test` command and the portal: (ok, what to say). Each
+        action on is checked in its own process like any call; the running state is left alone."""
         try:
             settings = validate_plugin(plugin.name, plugin.kind, plugin.settings)
         except PluginError as e:
             return False, f"refused: {e}"
-        answer = self.run({"kind": plugin.kind, "action": "test", "settings": settings, "args": {}, "max_bytes": self.max_bytes},
-                          timeout=self.timeout, env=self.env)
-        if not answer.get("ok"):
-            return False, f"{answer.get('error')}: {answer.get('reason') or 'no details'}"
-        if plugin.kind == "s3-put":
-            return True, (f"can reach s3://{settings['bucket']}/{answer['result']['reachable']} "
-                          "(writing is checked by the first upload)")
-        n = answer["result"]["files"]
-        more = "" if answer["result"]["complete"] else f" (only the first {n} looked at: the folder is larger)"
-        return True, f"{n} matching file{'' if n == 1 else 's'} in s3://{settings['bucket']}/{settings['folder']}{more}"
+        checked = type(plugin)(plugin.company_id, plugin.name, plugin.kind, settings)
+        said, ok = [], True
+        for action in actions_on(checked):
+            answer = self.run(self._request(checked, action, "test"), timeout=self.timeout, env=self.env)
+            if not answer.get("ok"):
+                ok = False
+                said.append(f"{action}: {answer.get('error')}: {answer.get('reason') or 'no details'}")
+                continue
+            s, got = action_settings(settings, action), answer["result"]
+            if action == "put":
+                said.append(f"put can reach s3://{s['bucket']}/{got['reachable']} (writing is checked by the first upload)")
+            else:
+                n = got["files"]
+                more = "" if got["complete"] else f" (only the first {n} looked at: the folder is larger)"
+                said.append(f"watch sees {n} matching file{'' if n == 1 else 's'} in s3://{s['bucket']}/{s['folder']}{more}")
+        return ok, "; ".join(said)
 
-    # ---- the `out` kinds, as a send target -----------------------------------------------
+    # ---- the `out` actions, as a send target ---------------------------------------------
     def find(self, company_id, name):
-        """The company's upload plugin of that name, or None: a send names a webhook or one of these."""
+        """The company's plugin of that name with an upload action on, or None: a send names a webhook or one of these."""
         p = self.store.get_plugin(company_id, name)
-        return p if p is not None and p.kind in KINDS and KINDS[p.kind].direction == "out" else None
+        return p if p is not None and out_action(p) else None
 
     def put(self, plugin, items) -> int:
-        """Write [(key, bytes)] through the plugin, in its own process. Returns how many were written."""
-        ref = f"{plugin.company_id}/{plugin.name}"
+        """Write [(key, bytes)] through the plugin's upload action, in its own process. Returns how many were written."""
         try:
             validate_plugin(plugin.name, plugin.kind, plugin.settings)
         except PluginError:
             raise PluginRefused("this version refuses the plugin's setup") from None
-        if ref not in {f"{p.company_id}/{p.name}" for p in self._plugins()}:
+        action = out_action(plugin)
+        ref = f"{plugin.company_id}/{plugin.name}/{action}"
+        if action is None or ref not in {f"{p.company_id}/{p.name}/{a}" for p in self._plugins() for a in actions_on(p)}:
             raise PluginRefused("the plugin is not loaded")
         if sum(len(data) for _key, data in items) > self.max_bytes:
             raise MessageTooLarge("too much to upload at once")
-        got = self._call(plugin, "put", {"items": [{"key": key, "data": encode_bytes(data)} for key, data in items]})
+        got = self._call(plugin, action, "put", {"items": [{"key": key, "data": encode_bytes(data)} for key, data in items]})
         if got is None:
             if self._state[ref]["state"] == "broken":
-                raise PluginBroken("the plugin is paused after failing")
+                raise PluginBroken("the upload is paused after failing")
             raise PluginFailed("the upload did not go through")
         return int(got["written"])
 
-    # ---- the `in` kinds, as a mail source ------------------------------------------------
+    # ---- the `in` actions, as a mail source ----------------------------------------------
     def _seen_for(self, p):
         ref = f"{p.company_id}/{p.name}"
         if ref not in self._seen:
@@ -262,9 +278,9 @@ class PluginHost:
         out = []
         inflight = {(v[0].company_id, v[0].name, v[1], v[2]) for v in self._inflight.values()}
         for p in self._plugins():
-            if KINDS[p.kind].direction != "in" or len(out) >= limit:
+            if "watch" not in actions_on(p) or len(out) >= limit:
                 continue
-            listed = self._call(p, "list")
+            listed = self._call(p, "watch", "list")
             if listed is None:
                 continue
             seen = self._seen_for(p)
@@ -285,7 +301,7 @@ class PluginHost:
 
     def fetch(self, message) -> bytes:
         p, key, _etag = self._inflight[message.id]
-        got = self._call(p, "fetch", {"key": key})
+        got = self._call(p, "watch", "fetch", {"key": key})
         if got is None:
             raise OSError("the plugin could not fetch the file now")  # the runner gives it back and tries later
         data = decode_bytes(got["data"])

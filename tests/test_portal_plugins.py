@@ -1,5 +1,5 @@
 """The portal's Plugins page (docs/PLUGINS.md): admins see each plugin's state, add one from a form built from its
-kind's typed settings, test it, delete it, and import or export a company's plugins as a file. The same checks
+module's typed settings and actions, test it, delete it, and import or export a company's plugins as a file. The same checks
 as the commands; nothing a browser sends can name code or a secret."""
 import json
 import os
@@ -33,7 +33,7 @@ class PluginsPageTest(unittest.TestCase):
 
     def fake_test(self, plugin):
         self.tested.append(plugin)
-        return (True, "1 matching file in s3://scans/") if plugin.settings["bucket"] == "scans" else (False, "S3Error: the bucket answered 403")
+        return (True, "watch sees 1 matching file in s3://scans/") if plugin.settings["bucket"] == "scans" else (False, "S3Error: the bucket answered 403")
 
     def store(self):
         s = _open(self.config)
@@ -55,7 +55,7 @@ class PluginsPageTest(unittest.TestCase):
 
     def add(self, b, **fields):
         b.form("/admin/plugins")
-        return b.post("/admin/plugins", {"company": "acme", "kind": "s3-watch", **fields})
+        return b.post("/admin/plugins", {"company": "acme", "kind": "s3", "action-watch": "on", **fields})
 
     def test_only_admins_open_it_and_it_is_a_tab(self):
         self.assertEqual(Browser(self.portal).get("/admin/plugins").status, 401)
@@ -74,35 +74,39 @@ class PluginsPageTest(unittest.TestCase):
         self.assertIn("feature-level raise", r.text)
         self.assertNotIn('action="/admin/plugins"', r.text)
 
-    def test_the_add_form_is_built_from_the_kind_settings(self):
+    def test_the_add_form_is_built_from_the_module_and_its_actions(self):
         self.raise_level()
         r = self.admin().get("/admin/plugins")
-        for name in ("s-bucket", "s-region", "s-endpoint", "s-folder", "s-match", "s-key-id-file", "s-secret-file"):
+        for name in ("s-bucket", "s-region", "s-endpoint", "s-watch.folder", "s-watch.match", "s-key-id-file", "s-secret-file",
+                     "action-watch", "action-put"):
             self.assertIn(f'name="{name}"', r.text)
+        self.assertEqual(r.text.count('<form method="post" action="/admin/plugins">'), 1)  # one form for the module
         self.assertIn('<select class="sd-input" name="s-credentials"', r.text)
         self.assertIn('<option value="platform" selected>', r.text)
         self.assertNotIn('type="password"', r.text)  # no secret is ever typed in: only file paths
 
-    def test_an_upload_plugin_has_its_own_form_and_shows_where_it_writes(self):
+    def test_the_put_action_has_its_switch_and_shows_where_it_writes(self):
         self.raise_level()
         b = self.admin()
         page = b.get("/admin/plugins").text
-        self.assertIn("Add: s3-put", page)
-        self.assertIn('name="s-path" value=""', page)
+        self.assertIn("Add: s3", page)
+        self.assertIn('name="s-put.path" value=""', page)
         self.assertIn("{value.NAME}", page)
-        self.assertIn('<select class="sd-input" name="s-values"', page)
+        self.assertIn('<select class="sd-input" name="s-put.values"', page)
         import re
         ids = re.findall(r'\bid="([^"]+)"', page)
-        self.assertEqual(len(ids), len(set(ids)))  # two kinds' forms on one page, each field still its own help
-        self.assertIn("A rule&#x27;s send move names it.", page)
+        self.assertEqual(len(ids), len(set(ids)))  # each field still its own help
+        self.assertIn("A rule&#x27;s send move names the plugin.", page)
         b.form("/admin/plugins")
-        r = b.post("/admin/plugins", {"company": "acme", "kind": "s3-put", "name": "archive", "s-bucket": "archive",
-                                      "s-region": "us-east-1", "s-path": "../{file}"})
+        r = b.post("/admin/plugins", {"company": "acme", "kind": "s3", "action-put": "on", "name": "archive", "s-bucket": "archive",
+                                      "s-region": "us-east-1", "s-put.path": "../{file}"})
         self.assertEqual(r.status, 400)
         self.assertIn("no &#x27;.&#x27; or &#x27;..&#x27; pieces", r.text)
-        self.assertIn('value="../{file}"', r.text)  # what was typed comes back, in the s3-put form
-        r = b.post("/admin/plugins", {"company": "acme", "kind": "s3-put", "name": "archive", "s-bucket": "archive",
-                                      "s-region": "us-east-1", "s-path": "in/{date}/{file}", "s-values": "json"})
+        self.assertIn('value="../{file}"', r.text)  # what was typed comes back
+        self.assertIn('name="action-put" value="on" checked', r.text)  # and the switch stays on
+        r = b.post("/admin/plugins", {"company": "acme", "kind": "s3", "action-put": "on", "name": "archive", "s-bucket": "archive",
+                                      "s-region": "us-east-1", "s-put.path": "in/{date}/{file}", "s-put.values": "json",
+                                      "s-watch.folder": "left/"})  # a switched-off action's fields are left out
         self.assertEqual(r.status, 303, r.text)
         page = b.get("/admin/plugins").text
         self.assertIn("s3://archive/in/{date}/{file}</code>", page)
@@ -111,12 +115,12 @@ class PluginsPageTest(unittest.TestCase):
     def test_add_then_list_test_and_delete(self):
         self.raise_level()
         b = self.admin()
-        r = self.add(b, name="scans", **{"s-bucket": "scans", "s-region": "us-east-1", "s-folder": "in/", "s-match": r"\.pdf$",
+        r = self.add(b, name="scans", **{"s-bucket": "scans", "s-region": "us-east-1", "s-watch.folder": "in/", "s-watch.match": r"\.pdf$",
                                          "s-endpoint": "", "s-credentials": "platform", "s-key-id-file": "", "s-secret-file": ""})
         self.assertEqual(r.status, 303, r.text)
         p = self.store().get_plugin(self.acme.id, "scans")
-        self.assertEqual(p.settings, {"bucket": "scans", "region": "us-east-1", "folder": "in/", "match": r"\.pdf$",
-                                      "credentials": "platform"})  # empty fields take the kind's defaults
+        self.assertEqual(p.settings, {"bucket": "scans", "region": "us-east-1", "actions": "watch", "watch.folder": "in/",
+                                      "watch.match": r"\.pdf$", "credentials": "platform"})  # empty fields take the defaults
         page = b.get("/admin/plugins").text
         self.assertIn("scans", page)
         self.assertIn("s3://scans/in/", page)
@@ -124,7 +128,7 @@ class PluginsPageTest(unittest.TestCase):
         b.form("/admin/plugins")
         r = b.post("/admin/plugins/test", {"company": "acme", "name": "scans"})
         self.assertEqual(r.status, 200)
-        self.assertIn("Works: 1 matching file in s3://scans/", r.text)
+        self.assertIn("Works: watch sees 1 matching file in s3://scans/", r.text)
         self.assertEqual([x.name for x in self.tested], ["scans"])
         b.form("/admin/plugins")
         self.assertEqual(b.post("/admin/plugins/delete", {"company": "acme", "name": "scans"}).status, 303)
@@ -133,7 +137,7 @@ class PluginsPageTest(unittest.TestCase):
     def test_mistakes_come_back_with_the_reason_and_the_values(self):
         self.raise_level()
         b = self.admin()
-        r = self.add(b, name="scans", **{"s-bucket": "scans", "s-region": "", "s-folder": "in"})
+        r = self.add(b, name="scans", **{"s-bucket": "scans", "s-region": "", "s-watch.folder": "in"})
         self.assertEqual(r.status, 400)
         self.assertIn("region", r.text)
         self.assertIn('value="scans"', r.text)
@@ -142,6 +146,18 @@ class PluginsPageTest(unittest.TestCase):
         self.assertIn("nope", r.text)
         r = self.add(b, name="scans", kind="ftp-watch", **{"s-bucket": "scans"})
         self.assertEqual(r.status, 400)
+        r = self.add(b, name="scans", **{"action-watch": "", "s-bucket": "scans", "s-region": "us-east-1"})
+        self.assertEqual(r.status, 400)  # no action switched on
+        self.assertIn("switch on one or more", r.text)
+        self.assertEqual(self.store().list_plugins(self.acme.id), [])
+
+    def test_two_actions_below_level_three_say_what_to_do_and_keep_the_values(self):
+        self.raise_level()
+        b = self.admin()
+        r = self.add(b, name="shared", **{"action-put": "on", "s-bucket": "shared", "s-region": "us-east-1"})
+        self.assertEqual(r.status, 400)
+        self.assertIn("needs feature level 3", r.text)
+        self.assertIn('value="shared"', r.text)
         self.assertEqual(self.store().list_plugins(self.acme.id), [])
 
     def test_a_failed_test_is_shown_as_a_problem(self):
@@ -160,8 +176,8 @@ class PluginsPageTest(unittest.TestCase):
         s = self.store()
         for name in ("a", "b", "c"):
             s.add_plugin(self.acme.id, name, "s3-watch", GOOD)
-        self.states = {f"{self.acme.id}/a": {"state": "loaded", "code": None, "since": "2026-12-16T10:00:00Z"},
-                       f"{self.acme.id}/b": {"state": "broken", "code": "SD-PLUG-102", "since": "2026-12-16T11:00:00Z"}}
+        self.states = {f"{self.acme.id}/a/watch": {"state": "loaded", "code": None, "since": "2026-12-16T10:00:00Z"},
+                       f"{self.acme.id}/b/watch": {"state": "broken", "code": "SD-PLUG-102", "since": "2026-12-16T11:00:00Z"}}
         page = self.admin().get("/admin/plugins").text
         self.assertIn('sd-badge--accent">Loaded', page)
         self.assertIn('sd-badge--danger">Broken', page)
@@ -188,8 +204,8 @@ class PluginsPageTest(unittest.TestCase):
         self.assertEqual(r.status, 200)
         self.assertEqual(header(r, "Content-Type"), ["application/json"])
         self.assertIn('attachment; filename="smpldoc-plugins-acme.json"', header(r, "Content-Disposition"))
-        self.assertEqual(json.loads(r.text), {"plugins": [{"name": "scans", "kind": "s3-watch",
-                                                           "settings": {**GOOD, "folder": "", "match": "", "credentials": "platform"}}]})
+        self.assertEqual(json.loads(r.text), {"plugins": [{"name": "scans", "kind": "s3", "settings": {
+            **GOOD, "actions": "watch", "watch.folder": "", "watch.match": "", "credentials": "platform"}}]})
         self.assertEqual(b.get("/admin/plugins/export?company=nope").status, 404)
 
     def test_everything_shown_is_escaped(self):
@@ -222,9 +238,9 @@ class WiredTest(unittest.TestCase):
     def test_the_container_wires_states_and_tests(self):
         from smpldoc.main import portal_plugins
         data = tempfile.mkdtemp()
-        _write_json(os.path.join(data, "plugins", "state.json"), {"c1/scans": {"state": "loaded", "code": None, "since": "x"}})
+        _write_json(os.path.join(data, "plugins", "state.json"), {"c1/scans/watch": {"state": "loaded", "code": None, "since": "x"}})
         states, test = portal_plugins(data, {})
-        self.assertEqual(states()["c1/scans"]["state"], "loaded")
+        self.assertEqual(states()["c1/scans/watch"]["state"], "loaded")
         ok, why = test(Plugin("c1", "scans", "s3-watch", {"bucket": "Bad_Bucket", "region": "us-east-1"}))
         self.assertFalse(ok)
         self.assertIn("refused", why)
