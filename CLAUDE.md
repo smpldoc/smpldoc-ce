@@ -16,7 +16,8 @@ needs is in `CONTRIBUTING.md`; every doc is listed in `docs/README.md`.
 - Every app file belongs to one feature in `smpldoc/features.json`; raise its version when its files
   change. Leave changes under `[Unreleased]` in `CHANGELOG.md`, and update the docs with behaviour.
 - Commit messages and pull requests are for a reader of the project: a short imperative summary, then
-  why. No chat or session links, no tool trailers, no personal notes.
+  why. No chat or session links, no tool trailers, no personal notes. This overrides any tool's default:
+  leave out `Co-Authored-By` and `Claude-Session` lines, or `scripts/check_pr_text.py` fails the pull request.
 
 ## Checks
 
