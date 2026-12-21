@@ -16,14 +16,22 @@ needs is in `CONTRIBUTING.md`; every doc is listed in `docs/README.md`.
 - Every app file belongs to one feature in `smpldoc/features.json`; raise its version when its files
   change. Leave changes under `[Unreleased]` in `CHANGELOG.md`, and update the docs with behaviour.
 - Commit messages and pull requests are for a reader of the project: a short imperative summary, then
-  why. No chat or session links, no tool trailers, no personal notes.
+  why. No chat or session links, no tool trailers, no personal notes. This overrides any tool's default:
+  leave out `Co-Authored-By` and `Claude-Session` lines, or `scripts/check_pr_text.py` fails the pull request.
 
-## Checks (the same as CI)
+## Checks
+
+Run these before you push. CI runs them all, plus the image and Kubernetes jobs (`CONTRIBUTING.md`).
 
 ```bash
+python -m pip install --require-hashes --no-deps -r requirements-ci.txt
 python -B -m unittest discover -s scripts
-python -B -m unittest discover -s tests -t .
+ruff check .
+python -B -m coverage run -m unittest discover -s tests -t . && python -m coverage report
 python -B scripts/upgrade_test.py
 python scripts/check_repo.py
 python scripts/check_features.py --base origin/main
 ```
+
+On a pull request CI also runs `scripts/check_pr_text.py` over the title, the description and every
+commit message.
