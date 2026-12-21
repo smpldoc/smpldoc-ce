@@ -97,8 +97,8 @@ def run_plugins(command, args, open_store, data_dir, env, out, err, stdin=None) 
                 return fail(f"usage: {USAGE[command]}")
             try:
                 store.add_plugin(cid, rest[0], rest[1], parse_settings(rest[2:]))
-            except FeatureLevelTooLow:
-                return fail(LEVEL)
+            except FeatureLevelTooLow as e:
+                return fail(LEVEL if store.feature_level() < 2 else str(e))
             except (PluginError, ValueError) as e:
                 return fail(str(e))
             say(f"plugin {rest[0]} added. Check it now with: plugin-test {args[0]} {rest[0]}")
@@ -125,8 +125,8 @@ def run_plugins(command, args, open_store, data_dir, env, out, err, stdin=None) 
             try:
                 for name, kind, settings in plugins:
                     store.add_plugin(cid, name, kind, settings)
-            except FeatureLevelTooLow:
-                return fail(LEVEL)
+            except FeatureLevelTooLow as e:
+                return fail(LEVEL if store.feature_level() < 2 else str(e))
             except (PluginError, ValueError) as e:
                 return fail(str(e))
             say(f"{len(plugins)} plugin{'' if len(plugins) == 1 else 's'} added")

@@ -136,6 +136,45 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(pl.validate_plugin(p.name, p.kind, p.settings)["watch.folder"], "in/")
 
 
+class RollbackShapeTest(unittest.TestCase):
+    """A rollback to 0.1.5 without a rebuild reads the database as it is: a one-action row keeps the old shape."""
+
+    def test_a_one_action_row_is_kept_in_the_old_shape_and_read_as_the_module(self):
+        store = journaled()
+        self.addCleanup(store.close)
+        acme = store.add_company("acme", "Acme")
+        store.raise_feature_level(3)
+        store.add_plugin(acme.id, "archive", "s3", {"bucket": "archive", "region": "us-east-1", "actions": "put"})
+        store.add_plugin(acme.id, "shared", "s3", BOTH)
+        rows = dict(store.view.db.execute("SELECT name, kind FROM plugin").fetchall())
+        self.assertEqual(rows, {"archive": "s3-put", "shared": "s3"})
+        self.assertEqual([p.kind for p in store.list_plugins(acme.id)], ["s3", "s3"])
+
+
+class LevelMessageTest(unittest.TestCase):
+    """Below level 3, a plugin with two actions is refused with what to do, in the commands and the portal."""
+
+    def test_the_command_says_level_three_or_one_plugin_per_action(self):
+        import io
+        from smpldoc.config import load
+        from smpldoc.main import _open, main
+        data = tempfile.mkdtemp()
+        env = {"SMPLDOC_DATA_DIR": data}
+
+        def cli(*argv):
+            out, err = io.StringIO(), io.StringIO()
+            return main(list(argv), env, out=out, err=err), err.getvalue()
+        cli("add-company", "acme", "Acme")
+        store = _open(load(env, need_relay=False))
+        store.raise_feature_level(2)
+        store.close()
+        code, err = cli("plugin-add", "acme", "shared", "s3", "actions=watch,put", "bucket=shared", "region=us-east-1")
+        self.assertEqual(code, 1)
+        self.assertIn("needs feature level 3", err)
+        self.assertNotIn("plugins need feature level 2", err)
+        self.assertEqual(cli("plugin-add", "acme", "scans", "s3", "actions=watch", "bucket=scans", "region=us-east-1")[0], 0)
+
+
 class EachActionAloneTest(unittest.TestCase):
     """One plugin, both actions: a broken put pauses only put; watch keeps bringing files in."""
 

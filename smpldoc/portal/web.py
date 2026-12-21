@@ -671,7 +671,9 @@ class Portal:
                     store.add_plugin(company.id, n, k, settings)
                 self.log({"lane": "ui", "component": "ui.portal", **who, "event": "portal.plugins_imported", "count": len(plugins)})
                 return self._redirect("/admin/plugins")
-        except FeatureLevelTooLow:
+        except FeatureLevelTooLow as err:
+            if store.feature_level() >= 2:  # turned on, but this setup needs a higher level
+                return self._plugins_page(session, store, error=str(err), values=form)
             return self._plugins_page(session, store, error="Plugins are not turned on yet. See below.")
         return not_found
 

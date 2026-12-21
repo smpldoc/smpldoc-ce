@@ -151,6 +151,15 @@ class PluginsPageTest(unittest.TestCase):
         self.assertIn("switch on one or more", r.text)
         self.assertEqual(self.store().list_plugins(self.acme.id), [])
 
+    def test_two_actions_below_level_three_say_what_to_do_and_keep_the_values(self):
+        self.raise_level()
+        b = self.admin()
+        r = self.add(b, name="shared", **{"action-put": "on", "s-bucket": "shared", "s-region": "us-east-1"})
+        self.assertEqual(r.status, 400)
+        self.assertIn("needs feature level 3", r.text)
+        self.assertIn('value="shared"', r.text)
+        self.assertEqual(self.store().list_plugins(self.acme.id), [])
+
     def test_a_failed_test_is_shown_as_a_problem(self):
         self.raise_level()
         self.store().add_plugin(self.acme.id, "other", "s3-watch", {"bucket": "other", "region": "us-east-1"})

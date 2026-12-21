@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from smpldoc.domain.deliver import valid_address, valid_name
 from smpldoc.domain.errors import HookError
 from smpldoc.domain.hooks import validate_hook
-from smpldoc.domain.plugins import MAX_PLUGINS, Plugin, from_legacy, out_action, validate_plugin
+from smpldoc.domain.plugins import MAX_PLUGINS, Plugin, from_legacy, out_action, to_legacy, validate_plugin
 from smpldoc.domain.ids import new_id
 from smpldoc.domain.models import Company, Condition, Document, Event, FieldValue, Hook, Job, PENDING, Rule, Target
 
@@ -489,7 +489,9 @@ class SqliteStore:
         if self.db.execute("SELECT COUNT(*) FROM plugin WHERE company_id = ?", (company_id,)).fetchone()[0] >= MAX_PLUGINS:
             raise ValueError(f"a company can have at most {MAX_PLUGINS} plugins")
         try:
-            self.db.execute("INSERT INTO plugin VALUES (?,?,?,?)", (company_id, name, kind, json.dumps(settings, sort_keys=True)))
+            # A setup with one action is kept in the shape 0.1.4 and 0.1.5 read, so a rollback runs it as before.
+            row_kind, row_settings = to_legacy(kind, settings) or (kind, settings)
+            self.db.execute("INSERT INTO plugin VALUES (?,?,?,?)", (company_id, name, row_kind, json.dumps(row_settings, sort_keys=True)))
         except sqlite3.IntegrityError:
             raise ValueError(f"a plugin named {name!r} already exists") from None
         return Plugin(company_id, name, kind, settings)
