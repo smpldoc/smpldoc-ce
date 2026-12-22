@@ -14,12 +14,35 @@ import threading
 import uuid
 from contextlib import contextmanager
 
+from smpldoc.adapters.aws_creds import CredentialError
+from smpldoc.adapters.s3_inbox import S3Error
+from smpldoc.adapters.s3_objects import S3Objects
 from smpldoc.domain.bundle import BUNDLE_ID, COMPANY, check_store_names
+from smpldoc.domain.errors import StorageDown
 from smpldoc.domain.journal import GENESIS, canonical, make_event, utc_now
 
 NAME = re.compile(r"^journal/(\d{12})\.json$")
 BLOB_COMPANY = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 BLOB_KEY = re.compile(r"^[0-9a-f]{64}$")
+
+
+class BucketDown(S3Error, StorageDown):
+    """The storage bucket cannot be used right now: no answer, no access, or too busy."""
+
+
+class StorageObjects(S3Objects):
+    """The storage bucket. Unlike a plugin's bucket, when it cannot be used nothing can be saved, so that is
+    told apart from a refusal of one object (docs/OPERATIONS.md, "Storage that stops taking writes")."""
+
+    def _error(self, status, message):
+        down = status in (0, 401, 403, 404, 408, 429) or status >= 500
+        return BucketDown(message) if down else super()._error(status, message)
+
+    def _send(self, *args, **kwargs):
+        try:
+            return super()._send(*args, **kwargs)
+        except CredentialError as e:
+            raise BucketDown(str(e)) from None
 
 
 class S3Journal:

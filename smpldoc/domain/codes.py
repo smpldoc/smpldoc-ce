@@ -55,6 +55,10 @@ CODES = {
                               "This version does not start, so it never misreads that data.",
                      "Start the newer version again, or restore the backup taken before the feature level was raised "
                      "(UPGRADES.md)."),
+    "SD-STORE-106": ("error", "The storage could not be used: a full disk, or a bucket that refuses or does not answer. "
+                              "Mail stays at its source and jobs wait; nothing is set aside for it.",
+                     "Free disk space, or check the bucket, its permissions and the network. Work carries on by itself "
+                     "once the storage takes writes again."),
     "SD-RULE-101": ("warn", "Applying the routing rules to a job failed. It will be tried again.",
                     "Nothing to do unless SD-RULE-102 follows for the same trace."),
     "SD-RULE-102": ("error", "The routing rules could not be applied. The job waits for a person instead.",

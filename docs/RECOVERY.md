@@ -75,6 +75,7 @@ The data folder then holds only `accounts.db` and `relay_token`, and both can be
 | The machine is gone, folder storage | Nothing answers | [Move to another machine](#move-to-another-machine) using your last backup |
 | The machine is gone, bucket storage | Nothing answers | [Move to another machine](#move-to-another-machine): a new container on the same bucket |
 | The whole cloud is down | The bucket cannot be reached either | [Move to another cloud](#move-to-another-cloud) from your second copy |
+| The disk is full, or the storage bucket refuses or does not answer | `/health` shows `engine.storage` `down` (`SD-STORE-106`) | Free space, or fix the bucket or its permissions. Mail waits at its source meanwhile, and work carries on by itself ([OPERATIONS.md](OPERATIONS.md#storage-that-stops-taking-writes)) |
 | The relay is down | `relay_error` in the log, mail stops | Wait. Senders' mail servers keep trying for days, and the container collects when the relay is back. Jobs already in it carry on |
 
 ## Move to another machine

@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The engine waits out a storage outage.** When the disk is full, or the storage bucket refuses or does not
+  answer, mail goes back to its source and jobs wait without a strike, `/health` shows `engine.storage` as
+  `down` with the code `SD-STORE-106`, and everything carries on by itself once writes work again
+  (`docs/OPERATIONS.md`, "Storage that stops taking writes").
+- **Reprocessing a set-aside email reads the original in full**, as a new job, held unless its sender was
+  trusted (`docs/OPERATIONS.md`, "A job that keeps breaking").
+
 ### Changed
 
 - **Plugins are modules with actions.** `s3-watch` and `s3-put` are now one module, `s3`, with two actions

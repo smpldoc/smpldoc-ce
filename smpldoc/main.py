@@ -118,8 +118,8 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
 
 def _objects(config, env):
     from smpldoc.adapters.aws_creds import CredentialProvider
-    from smpldoc.adapters.s3_objects import S3Objects
-    return S3Objects(config.storage_bucket, config.storage_region, CredentialProvider(env), endpoint=config.storage_endpoint,
+    from smpldoc.adapters.s3_storage import StorageObjects
+    return StorageObjects(config.storage_bucket, config.storage_region, CredentialProvider(env), endpoint=config.storage_endpoint,
                      prefix=config.storage_prefix)
 
 

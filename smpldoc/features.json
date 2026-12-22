@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.8.2",
+      "version": "1.8.3",
       "description": "`python -m smpldoc` and its commands",
       "paths": [
         "smpldoc/__init__.py",
@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.4.3",
+      "version": "1.5.0",
       "description": "Ingest, extract, bundle, rules and finish, with retries, step events and resume after a crash",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -124,7 +124,7 @@
       ]
     },
     "blob-s3": {
-      "version": "1.1.2",
+      "version": "1.2.0",
       "description": "The journal, originals and bundles in an S3-compatible bucket",
       "paths": [
         "smpldoc/adapters/s3_storage.py",
@@ -292,7 +292,7 @@
       ]
     },
     "log-lanes": {
-      "version": "1.4.3",
+      "version": "1.5.0",
       "description": "Log lines in lanes, with a named part, an error code and the job id as the trace",
       "paths": [
         "smpldoc/logs.py",
@@ -300,7 +300,7 @@
       ]
     },
     "component-health": {
-      "version": "1.4.1",
+      "version": "1.5.0",
       "description": "Health per part at `/health`, a pause on failing forwards, and a restart of a stopped portal",
       "paths": [
         "smpldoc/health.py"
@@ -343,7 +343,7 @@
       ]
     },
     "self-healing": {
-      "version": "1.0.2",
+      "version": "1.1.0",
       "description": "Set aside a job that keeps breaking, refuse mail over the size limit, end a hung engine, report work that stops moving",
       "paths": [
         "smpldoc/watchdog.py",
