@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.8.3",
+      "version": "1.8.4",
       "description": "`python -m smpldoc` and its commands",
       "paths": [
         "smpldoc/__init__.py",
@@ -110,7 +110,7 @@
       ]
     },
     "journaled-store": {
-      "version": "1.3.0",
+      "version": "1.4.0",
       "description": "Every state change is a journal event first; the database is a rebuildable view",
       "paths": [
         "smpldoc/domain/journaled_store.py"
