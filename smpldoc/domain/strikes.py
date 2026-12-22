@@ -27,5 +27,14 @@ class Strikes:
         if self._counts.pop(key, None) is not None:
             self._saved()
 
+    def give_back(self, key: str) -> None:
+        """Take back the last strike: what broke was not this work (the storage was down)."""
+        count = self._counts.get(key, 0)
+        if count > 1:
+            self._counts[key] = count - 1
+            self._saved()
+        else:
+            self.end(key)
+
     def _saved(self):
         pass

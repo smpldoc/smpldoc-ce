@@ -5,6 +5,7 @@ after a crash. Self-healing (docs/OPERATIONS.md): each piece of work runs under 
 never stops the others and is set aside after three tries; mail over the size limit is refused without
 being fetched; work queued but not moving for SMPLDOC_STALL_MINUTES is reported. Nothing here imports a
 cloud library."""
+import errno
 import re
 import time
 from collections import Counter
@@ -16,7 +17,7 @@ from . import hooks
 from . import plugins as plugins_mod
 from . import reading as rd
 from .deliver import build_outgoing
-from .errors import ForwardError, IntegrationError, MessageTooLarge, SmpldocError
+from .errors import ForwardError, IntegrationError, MessageTooLarge, SmpldocError, StorageDown
 from .intake import parse_mail, slug_from_recipient
 from .models import Attachment, Document, Inbound, NewDocument, NewValue
 from . import rules as rules_mod
@@ -26,8 +27,16 @@ STATUS_FOR = {"review": "ready", "hold": "held", "close": "closed", "forward": "
 MAX_SENDS = 10  # webhook answers per job whose rules may send it on: two webhooks can never ping-pong forever
 
 
+# What a disk says when nothing can be saved on it: full, over quota, read-only, broken, no permission.
+DISK_DOWN = frozenset({errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO, errno.EACCES})
+
+
 class StepFailed(SmpldocError):
     pass
+
+
+def _storage_is_down(exc) -> bool:
+    return isinstance(exc, StorageDown) or (isinstance(exc, OSError) and exc.errno in DISK_DOWN)
 
 
 @dataclass
@@ -77,6 +86,7 @@ class Runner:
         self.strikes = strikes if strikes is not None else Strikes()  # docs/OPERATIONS.md
         self.pulse = pulse or (lambda: None)  # the watchdog's pulse (smpldoc/watchdog.py): ticked as work moves
         self.stall_seconds, self._stalled, self._stall_said = stall_minutes * 60, None, 0.0
+        self._storage_down = False
 
     def run_once(self, collect_now: bool = False) -> RunSummary:
         summary = RunSummary()
@@ -86,19 +96,43 @@ class Runner:
             self._guarded(f"deliver:{job.id}", job, lambda j=job: self._deliver(j, summary), self._set_aside_forward, summary)
         for job in self.store.list_to_send():  # webhook calls a person or a crash left queued
             self._guarded(f"send:{job.id}", job, lambda j=job: self._send(j, summary), self._set_aside_send, summary)
+        down = False
         for message in (self.mail.poll(self.batch, collect_now=True) if collect_now else self.mail.poll(self.batch)):
-            self._guarded(f"mail:{message.id}", None, lambda m=message: self._ingest(m, summary),
-                          lambda _job, m=message: self._set_aside_mail(m), summary)
+            down = down or not self._guarded(f"mail:{message.id}", None, lambda m=message: self._ingest(m, summary),
+                                             lambda _job, m=message: self._set_aside_mail(m), summary)
+            if down:  # nothing can be saved: this one and the rest wait at their source
+                self.mail.nack(message)
+                summary.deferred += 1
         self._check_flow()
         return summary
 
     # ---- self-healing (docs/OPERATIONS.md) ------------------------------------------------------
-    def _guarded(self, key, job, work, set_aside, summary: RunSummary) -> None:
+    def _guarded(self, key, job, work, set_aside, summary: RunSummary) -> bool:
         """Run one piece of work under a strike. An unexpected error is logged and leaves the strike, and
         the cycle goes on to the next piece. Work that broke LIMIT times (errors, crashes or hangs, counted
-        across restarts) is set aside for a person instead of being run again."""
-        tries = self.strikes.begin(key)
+        across restarts) is set aside for a person instead of being run again. A storage that is down is not
+        the work's fault: a message or a job gets its strike back and waits. Returns False then."""
         where = {"trace": job.id, "company": job.company_id} if job is not None else {}
+        try:
+            self._run_guarded(key, job, work, set_aside, summary, where)
+        except Exception as exc:
+            if not _storage_is_down(exc):
+                raise
+            self._storage_down = True
+            self.log({"lane": "engine", "component": "engine.storage", **where, "event": "storage.down", "level": "error",
+                      "code": "SD-STORE-106", "work": key.split(":", 1)[0], "error": type(exc).__name__})
+            # A forward or a webhook call may have gone out before the write failed: it keeps its strike, so
+            # it is never sent over and over.
+            if key.startswith(("mail:", "job:")):
+                try:
+                    self.strikes.give_back(key)
+                except OSError:
+                    pass  # the same full disk: the count in memory is right
+            return False
+        return True
+
+    def _run_guarded(self, key, job, work, set_aside, summary, where) -> None:
+        tries = self.strikes.begin(key)
         if tries > LIMIT:
             set_aside(job)
             self.strikes.end(key)
@@ -110,10 +144,18 @@ class Runner:
         try:
             work()
         except Exception as exc:  # the message may hold document text: log the class only. A crash is not caught.
+            if _storage_is_down(exc):
+                raise
             self.log({"lane": "engine", "component": "engine.runner", **where, "event": "work.error", "level": "warn",
                       "code": "SD-RUN-102", "work": key.split(":", 1)[0], "try": tries, "error": type(exc).__name__})
             return
         self.strikes.end(key)
+
+    def _saved(self) -> None:
+        """Something was saved: after an outage, say the storage works again."""
+        if self._storage_down:
+            self._storage_down = False
+            self.log({"lane": "engine", "component": "engine.storage", "event": "storage.back"})
 
     def _set_aside_job(self, job):
         self.store.add_event(job.company_id, job.id, "guard", "failed", LIMIT, "Quarantined")
@@ -130,7 +172,8 @@ class Runner:
 
     def _set_aside_mail(self, message: Inbound):
         """A message that broke the engine three times is kept as a failed job holding its raw mail, unread,
-        so a person can see it and nothing is lost. Its parts are not parsed: that is what kept breaking."""
+        so a person can see it and nothing is lost. Its parts are not parsed: that is what kept breaking.
+        Reprocessing it reads the raw mail (_read_again)."""
         slug = slug_from_recipient(message.recipient)
         company = self.store.find_company_by_slug(slug) if slug else None
         if company is None:
@@ -140,6 +183,7 @@ class Runner:
         job, created = self.store.create_job(company.id, f"in:{message.id}", message.sender, "", raw_key, "failed", [],
                                              recipient=message.recipient)
         if created:
+            self.store.add_event(company.id, job.id, "ingest", "ok" if message.verdict == "pass" else "held")
             self.store.add_event(company.id, job.id, "guard", "failed", LIMIT, "Quarantined")
             self.store.set_status(company.id, job.id, "failed", "Quarantined")
         self.mail.ack(message)
@@ -205,13 +249,14 @@ class Runner:
             return
         parsed = parse_mail(raw)
         raw_key = self.blob.put(company.id, raw)
-        docs = [NewDocument(p.filename, p.content_type, self.blob.put(company.id, p.data), len(p.data), p.kind) for p in parsed.parts]
+        docs = self._save_parts(company.id, parsed)
         held = message.verdict != "pass"
         source = f"mid:{parsed.message_id}" if parsed.message_id else f"in:{message.id}"
         job, created = self.store.create_job(company.id, source, message.sender, parsed.subject, raw_key,
                                              "held" if held else "received", docs, recipient=message.recipient)
         outcome = "skipped" if not created else "held" if held else "ok"
         self.store.add_event(company.id, job.id, "ingest", outcome)
+        self._saved()
         self.mail.ack(message)
         self.strikes.end(f"mail:{message.id}")  # from here the job carries the work, under its own strike
         if not created:
@@ -221,11 +266,38 @@ class Runner:
         else:
             self._guarded(f"job:{job.id}", job, lambda: self._finish(job, summary), self._set_aside_job, summary)
 
+    def _save_parts(self, company_id, parsed) -> list:
+        return [NewDocument(p.filename, p.content_type, self.blob.put(company_id, p.data), len(p.data), p.kind) for p in parsed.parts]
+
+    def _read_again(self, job, summary: RunSummary) -> bool:
+        """A person reprocesses a message that was set aside before its parts were read: read the raw mail
+        now, as a new job, and close this one with a note of where it went. The new job starts as the mail
+        would have: held unless its sender was trusted. Safe to repeat: one message makes one new job."""
+        if not job.raw_key or self.store.list_documents(job.company_id, job.id):
+            return False
+        parsed = self._retry(job, "extract", lambda: parse_mail(self.blob.get(job.company_id, job.raw_key)))
+        if not parsed.parts:
+            return False
+        trusted = any(e.step == "ingest" and e.outcome == "ok" for e in self.store.list_events(job.company_id, job.id))
+        source = f"mid:{parsed.message_id}" if parsed.message_id else f"again:{job.id}"
+        new, created = self.store.create_job(job.company_id, source, job.sender, parsed.subject, job.raw_key,
+                                             "received" if trusted else "held", self._save_parts(job.company_id, parsed),
+                                             recipient=job.recipient)
+        if created:
+            self.store.add_event(job.company_id, new.id, "ingest", "ok" if trusted else "held")
+        self.store.add_event(job.company_id, job.id, "guard", "ok", 1, f"read again as job {new.id}")
+        self.store.set_status(job.company_id, job.id, "closed")
+        if created and trusted:
+            self._guarded(f"job:{new.id}", new, lambda: self._finish(new, summary), self._set_aside_job, summary)
+        return True
+
     # ---- extract, rules, finish ------------------------------------------------------------
     def _finish(self, job, summary: RunSummary) -> None:
         try:
             if job.status == "received":
                 self.store.set_status(job.company_id, job.id, "extracting")
+            if self._read_again(job, summary):
+                return
             readings = {}  # document id -> Reading, or the code of why it could not be read
             values = self._retry(job, "extract", lambda: self._extract(job, readings))
             if self.bundles is not None:
@@ -238,6 +310,7 @@ class Runner:
             self._retry(job, "finish", lambda: self.store.complete_job(job.company_id, job.id, values, status=status,
                                                                        conflict=conflict, forward_target=forward,
                                                                        send_hook=send))
+            self._saved()
             summary.completed += 1
         except StepFailed as failure:
             self.store.set_status(job.company_id, job.id, "failed", str(failure))

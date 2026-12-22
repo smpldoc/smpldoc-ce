@@ -2,6 +2,11 @@ class SmpldocError(Exception):
     """Base class. Messages may hold document text, so they are never stored or logged."""
 
 
+class StorageDown(SmpldocError):
+    """The storage (the journal, originals and bundles) cannot be used right now. It says nothing about the
+    work that met it, so that work waits and is tried again."""
+
+
 class ExtractError(SmpldocError):
     """An extractor could not read a document."""
 

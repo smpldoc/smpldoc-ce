@@ -36,6 +36,10 @@ class S3Objects:
         self.timeout, self.max_bytes, self.page = timeout, max_bytes, page
         self._opener = urllib.request.build_opener(_NoRedirect)
 
+    def _error(self, status, message):
+        """The error for an answer that is not ok (status 0: no answer)."""
+        return S3Error(message)
+
     def _send(self, method, key="", query="", body=None, headers=None, ok=(200,)):
         path = quote(self.prefix + key, safe="/-_.~@=+") if key else ""  # a listing goes to the bucket root
         url = f"{self.base}/{path}" + (f"?{query}" if query else "")
@@ -52,10 +56,10 @@ class S3Objects:
             if e.code in ok:
                 return e.code, b""
             if e.code == 403:
-                raise S3Error("the bucket refused the credentials (403)") from None
-            raise S3Error(f"the bucket answered {e.code}") from None
+                raise self._error(403, "the bucket refused the credentials (403)") from None
+            raise self._error(e.code, f"the bucket answered {e.code}") from None
         except (urllib.error.URLError, OSError, TimeoutError) as e:
-            raise S3Error(f"the bucket is unreachable: {type(e).__name__}") from None
+            raise self._error(0, f"the bucket is unreachable: {type(e).__name__}") from None
         if len(data) > self.max_bytes:
             raise S3Error("an object is larger than the allowed size")
         return status, data

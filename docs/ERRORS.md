@@ -123,6 +123,14 @@ does not start, so it never misreads that data.
 Start the newer version again, or restore the backup taken before the feature level was raised
 ([UPGRADES.md](UPGRADES.md#feature-level)).
 
+### SD-STORE-106
+
+**error.** The storage could not be used: a full disk, or a bucket that refuses or does not answer.
+Mail stays at its source and jobs wait; nothing is set aside for it.
+
+Free disk space, or check the bucket, its permissions and the network. Work carries on by itself
+once the storage takes writes again.
+
 ## Routing rules (`RULE`)
 
 ### SD-RULE-101

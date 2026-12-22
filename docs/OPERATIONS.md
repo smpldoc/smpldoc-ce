@@ -95,7 +95,7 @@ curl -s http://127.0.0.1:8080/health
 | `engine.mail_in` | Collecting mail from the relay or the inbox bucket | `degraded`: new mail waits at its source |
 | `engine.runner` | The loop that runs each collection | `down` |
 | `engine.extract` | Reading documents | `degraded`: other jobs carry on |
-| `engine.storage` | Bundles and saved results | `down`: nothing can be saved |
+| `engine.storage` | The journal, originals, bundles and saved results | `down`: nothing can be saved, so mail and jobs wait ([below](#storage-that-stops-taking-writes)) |
 | `engine.rules` | Routing rules | `degraded`: jobs wait for a person |
 | `engine.deliver` | Forwarding by email | `degraded`: forwards wait in the queue |
 | `engine.send` | Sending jobs to webhooks ([INTEGRATIONS.md](INTEGRATIONS.md)) | `degraded`: the job is held, or carries on, as the webhook's `on-fail` says |
@@ -245,6 +245,7 @@ The journal makes a restart cheap and safe, so "end it and start it again" is th
 |---|---|---|
 | A step | One action on one job | Tried 3 times with backoff, then the job is marked failed with a code |
 | The strike guard | One job, forward, webhook call or message | An unexpected error is logged (`SD-RUN-102`) and the rest of the cycle goes on. After 3 broken tries it is set aside (`SD-RUN-103`) |
+| The storage guard | The disk or the storage bucket | Mail waits at its source and jobs wait, with no strike, until writes work again (`SD-STORE-106`) |
 | Forwarding breaker | The mail server | After 3 failures in a row, forwards wait in the queue and one try every 5 minutes decides when to resume (`SD-SEND-104`) |
 | Engine loop | A whole cycle | Waits longer after each failed cycle, up to 8 times the poll interval, and carries on |
 | Web server supervisor | The portal and health pages | Starts the server again, waiting longer each time, up to 30 seconds |
@@ -284,7 +285,23 @@ too much memory, or the watchdog ending a hang. A restart reads the file, so the
 - After **3** broken tries the work is set aside: a job is marked failed with `Quarantined` and a
   `guard` step event; a queued forward or webhook call is taken off the queue; a message that broke the
   engine before it became a job is kept as a failed job holding its raw mail, unread, so nothing is lost.
-- A person reprocesses it from the portal or with `job-action` once the cause is fixed.
+- A person reprocesses it from the portal or with `job-action` once the cause is fixed. For a message that
+  was set aside unread, that reads the original email in full as a new job, and closes the set-aside one
+  with the new job's id in its history. The new job is `held` unless the email's sender was trusted, as for
+  any email.
+
+### Storage that stops taking writes
+
+A full disk, or a storage bucket that refuses or does not answer, is never held against the work that met
+it. `/health` shows `engine.storage` as `down` (`SD-STORE-106`), and:
+
+- **New mail** goes back to its source and is tried again at each collection. The hosted relay keeps mail
+  nobody has collected for 3 days.
+- **Jobs in progress** wait and are finished later. They get no strike.
+- **A forward or webhook call** keeps its strikes, because it may have gone out just before the write
+  failed. After 3 it is taken off the queue, so it is never sent over and over.
+
+Work carries on by itself, and `engine.storage` returns to `ok`, once the storage takes writes again.
 
 ### Working, but hung
 

@@ -30,7 +30,7 @@ PARTS = {  # part: (critical, what people call it)
 }
 # Which part a log line's component belongs to.
 PART_OF = {"engine.mail_in": "engine.mail_in", "engine.runner": "engine.runner", "engine.extract": "engine.extract",
-           "engine.bundle": "engine.storage", "engine.finish": "engine.storage", "engine.rules": "engine.rules",
+           "engine.storage": "engine.storage", "engine.bundle": "engine.storage", "engine.finish": "engine.storage", "engine.rules": "engine.rules",
            "engine.deliver": "engine.deliver", "engine.send": "engine.send", "engine.plugins": "engine.plugins", "engine.flow": "engine.flow", "ui.portal": "ui.portal", "ui.auth": "ui.portal", "ui.jobs": "ui.portal",
            "ui.people": "ui.portal", "lifecycle.upgrade": "lifecycle.upgrade"}
 # Warnings that mean a part is not working now. Others are a retry in progress, or expected (a wrong password).
