@@ -11,8 +11,12 @@ process.
 
 Secrets are never a setting. A setting can only name a file that holds one."""
 import base64
+import ipaddress
 import json
+import os.path
 import re
+import socket
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Optional
 from urllib.parse import urlsplit
@@ -325,6 +329,85 @@ def validate_plugin(name, kind, settings) -> dict:
     return full
 
 
+# ---- the check before a setup is saved, and again each time before it runs ----------------------------
+MAX_SETTINGS = 60
+MAX_VALUE = 1000
+BIDI = frozenset("\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")  # reorder text on a screen
+HOST = re.compile(r"[A-Za-z0-9_]([A-Za-z0-9._-]{0,251}[A-Za-z0-9])?")
+
+
+def _shown(value) -> str:
+    """Anything as short text that is safe in a message."""
+    return ascii(value if isinstance(value, str) else type(value).__name__)[:60]
+
+
+def _hidden(text: str) -> bool:
+    """Whether text holds a character a person would not see: control, line or paragraph break, half a pair, reordering."""
+    return any(c in BIDI or unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") for c in text)
+
+
+def _service_host(url: str) -> None:
+    """An endpoint names a host that could be a bucket service: never this network link's own addresses, where clouds
+    answer with credentials."""
+    try:
+        u = urlsplit(url)
+        host, _port = u.hostname or "", u.port
+    except ValueError:
+        raise PluginError("endpoint is not a valid address") from None
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        if not HOST.fullmatch(host):
+            raise PluginError("endpoint: the host holds letters, digits, '.', '-' and '_' only") from None
+        try:
+            ip = ipaddress.ip_address(socket.inet_aton(host))  # the short, octal and hex ways to write an address
+        except OSError:
+            return
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+        raise PluginError("endpoint: this address is never a bucket service")
+
+
+def _key_path(key: str, path: str) -> None:
+    clean = "/" + os.path.normpath(path).lstrip("/")
+    if ".." in path.split("/") or clean.split("/")[1] in ("proc", "sys", "dev"):
+        raise PluginError(f"{key} must be a file you mounted for this plugin, such as /run/secrets/{key.split('-file')[0].replace('-', '_')}")
+
+
+def vet_plugin(name, kind, settings) -> dict:
+    """The whole check of a setup from outside, whatever its shape: well formed, nothing hidden in it, every setting one
+    of the module's and of its type (validate_plugin), and no address or file that is never a plugin's. Used when
+    a setup is added or imported, and by the manager before each run. Not used when the journal is replayed: a
+    check that grows stricter refuses the plugin, never the data folder."""
+    if not isinstance(name, str) or not NAME.fullmatch(name) or name.endswith("\n"):
+        raise PluginError("a plugin name is lowercase letters, digits and dashes, at most 41 characters")
+    if not isinstance(kind, str) or kind not in (*MODULES, *LEGACY):
+        raise PluginError(f"no plugin kind {_shown(kind)}; kinds: {', '.join(MODULES)}")
+    if not isinstance(settings, dict) or len(settings) > MAX_SETTINGS:
+        raise PluginError("settings must be an object of setting names and values")
+    for k, v in settings.items():
+        if not isinstance(k, str) or not isinstance(v, str):
+            raise PluginError(f"setting {_shown(k)}: a setting is a name and a text")
+        if len(v) > MAX_VALUE:
+            raise PluginError(f"setting {_shown(k)} is too long")
+        if _hidden(k) or _hidden(v):
+            raise PluginError(f"setting {_shown(k)} holds a hidden character, such as a line break")
+    full = validate_plugin(name, kind, settings)
+    if full.get("endpoint"):
+        _service_host(full["endpoint"])
+    for k in ("key-id-file", "secret-file"):
+        if k in full:
+            _key_path(k, full[k])
+    return full
+
+
+def _once(pairs) -> dict:
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise PluginError("the file writes the same key twice")
+    return out
+
+
 def parse_settings(pairs) -> dict:
     """key=value words from the command line. Only the first '=' splits, so a pattern may hold one."""
     out = {}
@@ -345,8 +428,8 @@ def parse_import(text) -> list:
     if len(text) > MAX_IMPORT_BYTES:
         raise PluginError("an import file is at most 256 KB")
     try:
-        doc = json.loads(text)
-    except ValueError:
+        doc = json.loads(text, object_pairs_hook=_once)
+    except (ValueError, RecursionError):
         raise PluginError("the file is not JSON") from None
     if not isinstance(doc, dict) or set(doc) != {"plugins"} or not isinstance(doc["plugins"], list):
         raise PluginError('an import file holds one key, "plugins", a list')
@@ -354,16 +437,17 @@ def parse_import(text) -> list:
         raise PluginError(f"at most {MAX_PLUGINS} plugins")
     out, names = [], set()
     for i, p in enumerate(doc["plugins"], 1):
-        label = f"plugin {i}" + (f" ({p['name']})" if isinstance(p, dict) and isinstance(p.get("name"), str) else "")
+        label = f"plugin {i}" + (f" ({p['name']})" if isinstance(p, dict) and isinstance(p.get("name"), str) and NAME.fullmatch(p["name"].strip())
+                                 and not _hidden(p["name"]) else "")
         if not isinstance(p, dict) or set(p) != {"name", "kind", "settings"}:
             raise PluginError(f'{label}: needs exactly "name", "kind" and "settings"')
+        try:
+            out.append((p["name"], module_name(p["kind"]) if isinstance(p["kind"], str) else "", vet_plugin(p["name"], p["kind"], p["settings"])))
+        except PluginError as e:
+            raise PluginError(f"{label}: {e}") from None
         if p["name"] in names:
             raise PluginError(f"{label}: the name is used twice")
         names.add(p["name"])
-        try:
-            out.append((p["name"], module_name(p["kind"]), validate_plugin(p["name"], p["kind"], p["settings"])))
-        except PluginError as e:
-            raise PluginError(f"{label}: {e}") from None
     return out
 
 

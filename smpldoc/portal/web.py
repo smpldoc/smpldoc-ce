@@ -20,7 +20,7 @@ from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from smpldoc.domain.levels import FeatureLevelTooLow
-from smpldoc.domain.plugins import MODULES, PluginError, action_settings, actions_on, export, parse_import, validate_plugin
+from smpldoc.domain.plugins import MODULES, PluginError, action_settings, actions_on, export, parse_import, vet_plugin
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
 from smpldoc.portal.accounts import ROLES, SESSION_SECONDS, AccountError
 
@@ -653,6 +653,12 @@ class Portal:
                 settings = {k[2:]: v.strip() for k, v in form.items() if k.startswith("s-") and v.strip()
                             and ("." not in k or k[2:].split(".", 1)[0] in on)}  # a switched-off action's fields are left out
                 settings["actions"] = ",".join(on)
+                off = next((k[2:] for k, v in form.items() if k.startswith("s-") and "." in k and kind in MODULES
+                            and self._typed_for_an_action_off(MODULES[kind], k[2:], v.strip(), on)), None)
+                if off:
+                    action, field = off.split(".", 1)
+                    return self._plugins_page(session, store, values=form, error=(
+                        f"{field} is filled in under {action.capitalize()}, which is off. Switch {action.capitalize()} on, or clear {field}."))
                 try:
                     store.add_plugin(company.id, name, kind, settings)
                 except (PluginError, ValueError) as err:
@@ -677,12 +683,21 @@ class Portal:
             return self._plugins_page(session, store, error="Plugins are not turned on yet. See below.")
         return not_found
 
+    @staticmethod
+    def _typed_for_an_action_off(module, setting, value, on):
+        """Whether the form holds something typed or picked for an action that is not switched on."""
+        action, field = setting.split(".", 1)
+        a = module.actions.get(action)
+        return a is not None and action not in on and field in a.properties and value not in ("", a.defaults.get(field, ""))
+
     def _plugin_actions(self, plugin, states):
         """Each action switched on, where it looks and its state; or why the whole setup is refused."""
         try:
-            settings = validate_plugin(plugin.name, plugin.kind, plugin.settings)
+            settings = vet_plugin(plugin.name, plugin.kind, plugin.settings)
         except PluginError as err:
             return self._badge_word("Refused", "warn") + f' <span class="sd-help">{e(err)}</span>'
+        if f"{plugin.company_id}/{plugin.name}" in states:  # refused for something only the running container sees
+            return self._badge_word("Refused", "warn") + ' <span class="sd-help">Press Test for the reason.</span>'
         checked = type(plugin)(plugin.company_id, plugin.name, plugin.kind, settings)
         lines = []
         for action in actions_on(checked):

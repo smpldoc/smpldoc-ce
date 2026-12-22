@@ -219,7 +219,7 @@ class EachActionAloneTest(unittest.TestCase):
     def test_a_test_checks_each_action_and_says_which_failed(self):
         ok, said = self.host.test(self.plugin)
         self.assertFalse(ok)
-        self.assertEqual(said, "watch sees 1 matching file in s3://shared/in/; put: S3Error: denied")
+        self.assertEqual(said, "watch sees 1 matching file in s3://shared/in/ (reading is checked by the first file); put: S3Error: denied")
 
     def test_switching_an_action_off_forgets_its_state(self):
         self.host.poll(10)
@@ -312,7 +312,7 @@ class ProviderTest(unittest.TestCase):
                                                   "secret-file": secret})
         got = answer({"kind": "s3", "action": "watch", "call": "test", "settings": pl.action_settings(settings, "watch"),
                       "args": {}, "max_bytes": 10_000_000})
-        self.assertEqual(got, {"ok": True, "result": {"files": 1, "complete": True}})
+        self.assertEqual(got, {"ok": True, "result": {"files": 1, "complete": True, "read": True}})
 
 
 class ProviderDocsTest(unittest.TestCase):

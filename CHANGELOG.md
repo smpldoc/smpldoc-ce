@@ -15,8 +15,18 @@ All notable changes to this project are documented here. The format follows
 - **Reprocessing a set-aside email reads the original in full**, as a new job, held unless its sender was
   trusted (`docs/OPERATIONS.md`, "A job that keeps breaking").
 
+- **Every plugin setup passes one full check before it is saved and again each time before it runs**: its shape,
+  hidden characters, patterns, address and key files. One that does not pass is refused with the reason
+  (`docs/PLUGINS.md`, "Checked before it runs"). A scan in the tests keeps the module code to a short list of
+  imports.
+
 ### Changed
 
+- **A watch reports reading and listing apart.** `plugin-test` reads one file as well as listing the folder, and
+  a watch whose files cannot be read shows as broken with `SD-PLUG-102`, while new files are still tried.
+- **`/health` shows `engine.plugins` as `ok` only when no plugin is in trouble**, and names a refused setup for
+  as long as it is refused. A setup added again under the same name runs at once.
+- **The portal names a setting filled in under an action that is off**, and keeps what was typed.
 - **Plugins are modules with actions.** `s3-watch` and `s3-put` are now one module, `s3`, with two actions
   you switch on: `actions=watch`, `actions=put` or `actions=watch,put`. The bucket's settings are asked
   once; each action's own settings carry its name (`watch.folder`, `put.path`). Each action runs, fails and

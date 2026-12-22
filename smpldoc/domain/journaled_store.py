@@ -15,7 +15,7 @@ from dataclasses import asdict
 
 from . import levels
 from .models import Condition, NewDocument, NewValue
-from .plugins import from_legacy, validate_plugin
+from .plugins import from_legacy, vet_plugin
 
 # Store method -> event type. Anything not listed here is a read and goes straight to the view.
 WRITES = {
@@ -246,7 +246,7 @@ class JournaledStore:
     # Plugins (docs/PLUGINS.md): new kinds of event, written only once the data folder is at feature level 2. A
     # module with more than one action on needs level 3 (domain/levels.py).
     def add_plugin(self, company_id, name, kind, settings):
-        validate_plugin(name, kind, settings)  # the reason for a mistake comes before any question of level
+        vet_plugin(name, kind, settings)  # the reason for a mistake comes before any question of level
         kind, settings = from_legacy(kind, dict(settings))
         return self._write("add_plugin", company_id, {"company_id": company_id, "name": name, "kind": kind,
                                                       "settings": settings})

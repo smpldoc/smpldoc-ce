@@ -99,7 +99,7 @@ curl -s http://127.0.0.1:8080/health
 | `engine.rules` | Routing rules | `degraded`: jobs wait for a person |
 | `engine.deliver` | Forwarding by email | `degraded`: forwards wait in the queue |
 | `engine.send` | Sending jobs to webhooks ([INTEGRATIONS.md](INTEGRATIONS.md)) | `degraded`: the job is held, or carries on, as the webhook's `on-fail` says |
-| `engine.plugins` | Plugins ([PLUGINS.md](PLUGINS.md)) | `degraded`: one plugin action is paused or a plugin is refused; mail, jobs, other actions and other plugins carry on. `plugins COMPANY` says which |
+| `engine.plugins` | Plugins ([PLUGINS.md](PLUGINS.md)) | `degraded`: one plugin action is paused or a plugin is refused; mail, jobs, other actions and other plugins carry on. It is `ok` only when no plugin is in trouble; a refused one counts for as long as it is refused. `plugins COMPANY` says which |
 | `engine.flow` | Queued work is moving, and no work was set aside in the last hour ([below](#says-it-is-working-but-nothing-comes-out)) | `degraded` (`SD-RUN-105`, `SD-RUN-103`): forwards or webhook calls wait; the rest keeps working |
 | `ui.portal` | The portal | `degraded`: the engine keeps working |
 | `lifecycle.upgrade` | The first jobs after the last upgrade ([UPGRADES.md](UPGRADES.md#after-the-switch)) | `degraded` (`SD-UPG-101`): roll back. The engine keeps working |

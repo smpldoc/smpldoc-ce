@@ -589,6 +589,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     # Plugins that take work out are send targets, as webhooks are.
     from smpldoc.plugin_host import PluginHost, PluginMailIn
     plugins = PluginHost(store, config.data_dir, env=env, log=log, max_bytes=config.max_message_bytes)
+    health.watch("engine.plugins", plugins.problem)
     mail_in = PluginMailIn(mail_in, plugins)
     runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,

@@ -170,7 +170,7 @@ class ChildTest(unittest.TestCase):
         self.assertTrue(listed["result"]["complete"])
         got = self.call("fetch", {"key": "in/a.pdf"})
         self.assertEqual(pl.decode_bytes(got["result"]["data"]), b"%PDF-1 a")
-        self.assertEqual(self.call("test")["result"], {"files": 1, "complete": True})
+        self.assertEqual(self.call("test")["result"], {"files": 1, "complete": True, "read": True})
 
     def test_the_platform_keys_can_come_from_a_shared_credentials_file(self):
         self.s3.put("in/a.pdf", b"%PDF")
@@ -178,7 +178,7 @@ class ChildTest(unittest.TestCase):
         env = {"AWS_SHARED_CREDENTIALS_FILE": write_credentials_file(self.tmp), "SMPLDOC_RELAY_TOKEN": "not-for-plugins"}
         answer = run_child({"kind": "s3", "action": "watch", "call": "test", "settings": settings, "args": {}, "max_bytes": 1000},
                            timeout=20, env=env)
-        self.assertEqual(answer.get("result"), {"files": 1, "complete": True}, answer)
+        self.assertEqual(answer.get("result"), {"files": 1, "complete": True, "read": True}, answer)
 
     def test_a_plugin_process_sees_only_the_settings_it_may(self):
         from smpldoc.plugin_host import CHILD_ENV
@@ -246,7 +246,7 @@ class KindInProcessTest(unittest.TestCase):
         self.s3.put("in/b.txt", b"B")
         self.assertEqual([f["key"] for f in self.ask("list")["result"]["files"]], ["in/a.pdf", "in/b.txt"])
         self.assertEqual(pl.decode_bytes(self.ask("fetch", {"key": "in/b.txt"})["result"]["data"]), b"B")
-        self.assertEqual(self.ask("test")["result"], {"files": 2, "complete": True})
+        self.assertEqual(self.ask("test")["result"], {"files": 2, "complete": True, "read": True})
 
     def test_only_watched_files_are_fetched(self):
         self.s3.put("other/x.pdf", b"X")
@@ -308,7 +308,7 @@ class FakeChild:
             files = [f for f in self.files if f["bucket"] == request["settings"]["bucket"]]
             files = [{k: v for k, v in f.items() if k != "bucket"} for f in files]
             return {"ok": True, "result": {"files": files, "complete": True} if request["call"] == "list"
-                    else {"files": len(files), "complete": True}}
+                    else {"files": len(files), "complete": True, "read": True}}
         data = self.data[request["args"]["key"]]
         if len(data) > request["max_bytes"]:
             return {"ok": False, "error": "TooLarge", "reason": "larger than allowed"}
@@ -425,7 +425,7 @@ class HostTest(unittest.TestCase):
         self.assertEqual(self.codes(), ["SD-PLUG-103"])  # said once
 
     def test_a_test_call_reports_without_touching_the_state(self):
-        self.assertEqual(self.host.test(self.store.get_plugin(self.acme.id, "scans")), (True, "watch sees 1 matching file in s3://scans/in/"))
+        self.assertEqual(self.host.test(self.store.get_plugin(self.acme.id, "scans")), (True, "watch sees 1 matching file in s3://scans/in/ and can read them"))
         self.child.fail = "S3Error"
         ok, why = self.host.test(self.store.get_plugin(self.acme.id, "scans"))
         self.assertFalse(ok)
