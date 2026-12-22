@@ -40,7 +40,7 @@ def _plugin_down(args):
     from .plugins import to_legacy
     old = to_legacy(args.get("kind"), args.get("settings"))
     if old is None:
-        raise FeatureLevelTooLow("a plugin with more than one action needs feature level 3. Back up the data folder, then "
+        raise FeatureLevelTooLow("a plugin with more than one action, or a provider other than aws, needs feature level 3. Back up the data folder, then "
                                  "run `feature-level raise` (docs/UPGRADES.md); or add one plugin per action")
     return {**args, "kind": old[0], "settings": old[1]}
 

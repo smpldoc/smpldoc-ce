@@ -27,7 +27,7 @@ class PluginCommandsTest(unittest.TestCase):
     def test_kinds_are_listed_with_their_settings(self):
         code, out, _ = self.cli("plugin-kinds")
         self.assertEqual(code, 0)
-        self.assertIn("s3  An S3-compatible bucket", out)
+        self.assertIn("s3  A bucket on Amazon S3, Cloudflare R2", out)
         self.assertIn("action watch (in)", out)
         self.assertIn("watch.folder (default ''", out)
         self.assertIn("bucket (required", out)

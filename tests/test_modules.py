@@ -231,6 +231,96 @@ class EachActionAloneTest(unittest.TestCase):
         self.assertEqual(sorted(self.host.states()), [f"{self.acme.id}/shared/watch"])
 
 
+class ProviderTest(unittest.TestCase):
+    """`provider` fills in the address and region rules of each service that speaks the S3 API, so an operator
+    picks a name instead of typing an address. What an action sees is the address to call."""
+
+    def seen(self, **settings):
+        s = pl.validate_plugin("b", "s3", {"bucket": "docs", "actions": "watch", **settings})
+        return pl.action_settings(s, "watch")
+
+    def test_each_provider_gives_its_address_and_region(self):
+        cases = {
+            (): ("", "eu-west-1"),
+            (("provider", "aws"),): ("", "eu-west-1"),
+            (("provider", "r2"), ("account", "0123456789abcdef0123456789abcdef")):
+                ("https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com", "auto"),
+            (("provider", "gcs"),): ("https://storage.googleapis.com", "auto"),
+            (("provider", "spaces"),): ("https://eu-west-1.digitaloceanspaces.com", "eu-west-1"),
+            (("provider", "b2"),): ("https://s3.eu-west-1.backblazeb2.com", "eu-west-1"),
+            (("provider", "wasabi"),): ("https://s3.eu-west-1.wasabisys.com", "eu-west-1"),
+            (("provider", "minio"), ("endpoint", "https://minio.example.test")): ("https://minio.example.test", "us-east-1"),
+        }
+        for given, (endpoint, region) in cases.items():
+            settings = dict(given)
+            if settings.get("provider") not in ("r2", "gcs", "minio"):
+                settings["region"] = "eu-west-1"
+            with self.subTest(given=given):
+                seen = self.seen(**settings)
+                self.assertEqual((seen.get("endpoint", ""), seen["region"]), (endpoint, region))
+
+    def test_a_region_given_for_google_or_r2_is_kept(self):
+        self.assertEqual(self.seen(provider="gcs", region="us")["region"], "us")
+
+    def test_mistakes_are_refused_with_a_reason(self):
+        for settings, why in (
+                ({"provider": "azure", "region": "x1"}, "provider"),
+                ({"provider": "r2"}, "account"),
+                ({"provider": "r2", "account": "not-hex"}, "account"),
+                ({"provider": "gcs", "account": "0123456789abcdef0123456789abcdef"}, "account is used only with provider=r2"),
+                ({"provider": "r2", "account": "0123456789abcdef0123456789abcdef", "endpoint": "https://x.example"},
+                 "endpoint is set by provider=r2"),
+                ({"provider": "spaces"}, "region"),
+                ({"provider": "minio"}, "endpoint"),
+                ({}, "region")):
+            with self.subTest(settings=settings), self.assertRaises(pl.PluginError) as e:
+                pl.validate_plugin("b", "s3", {"bucket": "docs", "actions": "watch", **settings})
+            self.assertIn(why, str(e.exception))
+
+    def test_a_firebase_bucket_is_a_google_bucket(self):
+        seen = self.seen(provider="gcs", bucket="demo-project.firebasestorage.app")
+        self.assertEqual((seen["bucket"], seen["endpoint"]), ("demo-project.firebasestorage.app", "https://storage.googleapis.com"))
+
+    def test_only_an_aws_setup_has_the_old_shape(self):
+        aws = pl.validate_plugin("b", "s3", {"bucket": "docs", "region": "eu-west-1", "actions": "watch", "provider": "aws"})
+        self.assertEqual(pl.to_legacy("s3", aws)[0], "s3-watch")
+        self.assertNotIn("provider", pl.to_legacy("s3", aws)[1])
+        self.assertIsNone(pl.to_legacy("s3", {"bucket": "docs", "actions": "watch", "provider": "gcs"}))
+
+    def test_below_level_three_a_provider_other_than_aws_needs_the_level(self):
+        store = journaled()
+        self.addCleanup(store.close)
+        acme = store.add_company("acme", "Acme")
+        store.raise_feature_level(2)
+        with self.assertRaises(FeatureLevelTooLow) as e:
+            store.add_plugin(acme.id, "g", "s3", {"bucket": "docs", "actions": "watch", "provider": "gcs"})
+        self.assertIn("feature level 3", str(e.exception))
+        store.raise_feature_level(3)
+        p = store.add_plugin(acme.id, "g", "s3", {"bucket": "docs", "actions": "watch", "provider": "gcs"})
+        self.assertEqual(p.settings["provider"], "gcs")
+        self.assertNotIn("endpoint", p.settings)  # the address is worked out, never saved
+
+    def test_the_action_calls_the_providers_address(self):
+        from smpldoc.modules import answer
+        from tests.fake_s3 import FakeS3, write_key_files
+        s3 = FakeS3(bucket="docs")
+        self.addCleanup(s3.close)
+        s3.put("in/a.pdf", b"A")
+        kid, secret = write_key_files(tempfile.mkdtemp())
+        settings = pl.validate_plugin("b", "s3", {"bucket": "docs", "actions": "watch", "provider": "minio", "endpoint": s3.url,
+                                                  "watch.folder": "in/", "credentials": "files", "key-id-file": kid,
+                                                  "secret-file": secret})
+        got = answer({"kind": "s3", "action": "watch", "call": "test", "settings": pl.action_settings(settings, "watch"),
+                      "args": {}, "max_bytes": 10_000_000})
+        self.assertEqual(got, {"ok": True, "result": {"files": 1, "complete": True}})
+
+
+class ProviderDocsTest(unittest.TestCase):
+    def test_every_provider_is_on_the_s3_page(self):
+        page = (ROOT / "docs" / "modules" / "s3.md").read_text(encoding="utf-8")
+        for name in pl.PROVIDERS:
+            self.assertIn(f"`{name}`", page)
+
 class DocsTest(unittest.TestCase):
     """Every module has a page in docs/modules/ with a heading per action, which the website's docs link to."""
 

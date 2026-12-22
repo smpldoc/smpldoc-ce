@@ -160,6 +160,25 @@ class PluginsPageTest(unittest.TestCase):
         self.assertIn('value="shared"', r.text)
         self.assertEqual(self.store().list_plugins(self.acme.id), [])
 
+    def test_the_provider_is_a_choice_and_aws_still_works_below_level_three(self):
+        self.raise_level()
+        b = self.admin()
+        r = b.get("/admin/plugins")
+        self.assertIn('<select class="sd-input" name="s-provider"', r.text)
+        self.assertIn('<option value="aws" selected>', r.text)
+        self.assertIn('<option value="gcs"', r.text)
+        r = self.add(b, name="scans", **{"s-provider": "aws", "s-bucket": "scans", "s-region": "us-east-1"})
+        self.assertEqual(r.status, 303)
+        r = self.add(b, name="google", **{"s-provider": "gcs", "s-bucket": "docs"})
+        self.assertEqual(r.status, 400)
+        self.assertIn("needs feature level 3", r.text)
+        s = _open(self.config)
+        s.raise_feature_level(3)
+        s.close()
+        r = self.add(b, name="google", **{"s-provider": "gcs", "s-bucket": "docs"})
+        self.assertEqual(r.status, 303)
+        self.assertEqual(self.store().get_plugin(self.acme.id, "google").settings["provider"], "gcs")
+
     def test_a_failed_test_is_shown_as_a_problem(self):
         self.raise_level()
         self.store().add_plugin(self.acme.id, "other", "s3-watch", {"bucket": "other", "region": "us-east-1"})
