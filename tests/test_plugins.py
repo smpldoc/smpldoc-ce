@@ -31,7 +31,7 @@ def level_two(store):
 class SettingsTest(unittest.TestCase):
     def test_the_watch_action_has_its_typed_settings(self):
         m = pl.MODULES["s3"]
-        self.assertEqual(set(m.properties), {"bucket", "region", "endpoint", "credentials", "key-id-file", "secret-file"})
+        self.assertEqual(set(m.properties), {"provider", "bucket", "region", "account", "endpoint", "credentials", "key-id-file", "secret-file"})
         self.assertEqual(m.actions["watch"].direction, "in")
         self.assertEqual(set(m.actions["watch"].properties), {"folder", "match"})
 

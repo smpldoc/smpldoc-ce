@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
   `plugin-test` show and check each action. The portal shows one form per module with a switch per action.
   Setups and export files from 0.1.4 and 0.1.5 are read as `s3` with that one action
   (`docs/modules/s3.md`, `docs/PLUGINS.md`).
+- **`provider` for the `s3` module.** Pick the service by name, `aws`, `r2` (Cloudflare R2), `gcs` (Google
+  Cloud Storage and Firebase Storage), `spaces` (DigitalOcean Spaces), `b2` (Backblaze B2), `wasabi` or
+  `minio`, and the module works out its address; `region` is optional where the service needs none. Setups
+  with `endpoint` alone work as before (`docs/modules/s3.md`, "Providers").
 - **Feature level 3**: one plugin with more than one action. Below it, a plugin with one action is saved the
   way 0.1.5 reads it, so rolling back stays safe (`docs/UPGRADES.md`, "Feature level").
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run

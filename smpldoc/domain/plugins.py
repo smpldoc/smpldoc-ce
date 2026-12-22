@@ -64,14 +64,31 @@ class Module:
     defaults: dict
     check: object
     actions: dict  # name -> Action, in the order they are shown
+    resolve: object = None  # shared settings as saved -> as an action's code sees them (an address worked out)
 
 
 _PATH = {"type": "string", "minLength": 2, "maxLength": 300}
+# Each service that speaks the S3 API, by name: its address (from the region or the account), and the region
+# used when none is given (None: the region must be given). docs/modules/s3.md shows the same table.
+PROVIDERS = {
+    "aws": {"label": "Amazon S3", "endpoint": None, "region": None},
+    "r2": {"label": "Cloudflare R2", "endpoint": "https://{account}.r2.cloudflarestorage.com", "region": "auto"},
+    "gcs": {"label": "Google Cloud Storage, and Firebase Storage", "endpoint": "https://storage.googleapis.com",
+            "region": "auto"},
+    "spaces": {"label": "DigitalOcean Spaces", "endpoint": "https://{region}.digitaloceanspaces.com", "region": None},
+    "b2": {"label": "Backblaze B2", "endpoint": "https://s3.{region}.backblazeb2.com", "region": None},
+    "wasabi": {"label": "Wasabi", "endpoint": "https://s3.{region}.wasabisys.com", "region": None},
+    "minio": {"label": "MinIO, or another service at an address you give", "endpoint": None, "region": "us-east-1"},
+}
 _BUCKET = {
+    "provider": {"enum": list(PROVIDERS), "description": "The service: " + ", ".join(
+        f"{k} ({v['label']})" for k, v in PROVIDERS.items()) + ". Empty means aws"},
     "bucket": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", "description": "The bucket name"},
     "region": {"type": "string", "pattern": r"^[a-z0-9-]{2,30}$",
-               "description": "The bucket's region; 'auto' for Cloudflare R2"},
-    "endpoint": {"type": "string", "maxLength": 300, "description": "For a service other than AWS: its https address"},
+               "description": "The bucket's region; may be left empty for r2, gcs and minio"},
+    "account": {"type": "string", "description": "With provider=r2: the Cloudflare account id"},
+    "endpoint": {"type": "string", "maxLength": 300,
+                 "description": "With provider=minio, or aws for another service: its https address"},
 }
 _KEYS = {
     "credentials": {"enum": ["platform", "files"],
@@ -114,9 +131,31 @@ def _pattern(s: dict, key: str) -> None:
 
 
 def _s3(s: dict) -> dict:
+    name = s.get("provider", "aws")
+    preset = PROVIDERS[name]
+    if "account" in s and name != "r2":
+        raise PluginError("account is used only with provider=r2")
+    if name == "r2" and not re.fullmatch(r"[0-9a-f]{32}", s.get("account", "")):
+        raise PluginError("provider=r2 needs account: the Cloudflare account id, 32 letters a-f and digits")
+    if preset["endpoint"] and "endpoint" in s:
+        raise PluginError(f"endpoint is set by provider={name}; leave it out")
+    if name == "minio" and not s.get("endpoint"):
+        raise PluginError("provider=minio needs endpoint: the service's https address")
+    if preset["region"] is None and "region" not in s:
+        raise PluginError(f"provider={name} needs region" if name != "aws" else "s3: region is required")
     if s.get("endpoint"):
         _https(s["endpoint"], "endpoint")
     return _keys(s)
+
+
+def _s3_resolve(s: dict) -> dict:
+    """The address and region the client calls, from the provider; settings without one are used as saved."""
+    preset = PROVIDERS.get(s.get("provider", "aws"), PROVIDERS["aws"])
+    out = {k: v for k, v in s.items() if k != "account"}
+    region = out.setdefault("region", preset["region"] or "")
+    if preset["endpoint"]:
+        out["endpoint"] = preset["endpoint"].format(region=region, account=s.get("account", ""))
+    return out
 
 
 def _watch(s: dict) -> dict:
@@ -148,8 +187,10 @@ def _keys(s: dict) -> dict:
 
 MODULES = {
     "s3": Module(
-        name="s3", label="An S3-compatible bucket: AWS S3, Cloudflare R2, MinIO, Backblaze B2, Wasabi",
-        properties={**_BUCKET, **_KEYS}, required=("bucket", "region"), defaults={"credentials": "platform"}, check=_s3,
+        name="s3", label="A bucket on Amazon S3, Cloudflare R2, Google Cloud or Firebase, DigitalOcean Spaces, "
+                         "Backblaze B2, Wasabi or MinIO",
+        properties={**_BUCKET, **_KEYS}, required=("bucket",), defaults={"credentials": "platform"}, check=_s3,
+        resolve=_s3_resolve,
         actions={
             "watch": Action(
                 name="watch", direction="in", label="Make a job of each new file in a folder of the bucket. Read only",
@@ -199,6 +240,9 @@ def to_legacy(kind, settings):
     legacy = [k for k, (m, a) in LEGACY.items() if m == kind and [a] == on]
     if not legacy:
         return None
+    if settings.get("provider", "aws") != "aws":
+        return None  # the versions before modules know only aws and an address
+    settings = {k: v for k, v in settings.items() if k != "provider"}
     shared, prefix = MODULES[kind].properties, on[0] + "."
     if any(k not in shared and k != "actions" and not k.startswith(prefix) for k in settings):
         return None
@@ -225,7 +269,9 @@ def _actions(module, value) -> list:
 def action_settings(settings: dict, action: str) -> dict:
     """What one action's code sees: the module's shared settings and the action's own, without its name in front."""
     prefix = action + "."
-    return {**{k: v for k, v in settings.items() if "." not in k and k != "actions"},
+    shared = {k: v for k, v in settings.items() if "." not in k and k != "actions"}
+    module = next((m for m in MODULES.values() if m.resolve and set(shared) <= set(m.properties)), None)
+    return {**(module.resolve(shared) if module else shared),
             **{k[len(prefix):]: v for k, v in settings.items() if k.startswith(prefix)}}
 
 
