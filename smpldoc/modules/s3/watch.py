@@ -35,5 +35,9 @@ def fetch(s, args, max_bytes):
 
 
 def test(s, args, max_bytes):
+    """Lists the folder, then reads the smallest file in it: being allowed to list is not being allowed to read."""
     listed = list(s, args, max_bytes)
-    return {"files": len(listed["files"]), "complete": listed["complete"]}
+    small = min((f for f in listed["files"] if f["size"] <= max_bytes), key=lambda f: f["size"], default=None)
+    if small is not None:
+        fetch(s, {"key": small["key"]}, max_bytes)
+    return {"files": len(listed["files"]), "complete": listed["complete"], "read": small is not None}

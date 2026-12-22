@@ -22,13 +22,31 @@ Plugins work from the command line and from the portal's **Admin → Plugins** p
   with the reason. Nothing you write runs in the container. Secrets are never a setting: a setting
   can only name a file that holds one.
 
+## Checked before it runs
+
+The code a plugin runs is the module's own, in the signed image. A setup cannot bring any: it is text in
+named fields. Every setup passes the same check when it is added, when it is imported, and again each time
+before it runs. One that does not pass is refused with the reason, and nothing of it runs.
+
+| Checked | Refused |
+|---|---|
+| Its shape | Anything but a name, a module and that module's settings, each of its type and length. In an import file also a key written twice, or anything beside `name`, `kind` and `settings` |
+| Its text | Hidden characters: line breaks, control characters, and characters that reorder text on a screen |
+| Its patterns | Regular expressions with the shapes that can make matching explode, as for rules |
+| Its address | An `endpoint` that is not `https` (plain `http` only to this machine), holds a user name or a path, or is an address that is never a bucket service, such as a cloud's metadata address |
+| Its key files | A path under `/proc`, `/sys` or `/dev`, one with `..`, one of the container's own secrets, or a file that does not hold an access key id |
+
+`tests/test_plugin_safety.py` runs malformed and hostile setups through this check. It also scans the module
+code on every change: a short list of imports, and no call that runs text as code, starts a program or
+deletes a file.
+
 ## Kept apart from everything else
 
 | What can go wrong | What happens |
 |---|---|
 | A call crashes, hangs or uses too much memory | Each call runs in its own short-lived process, with a 60-second limit and a 1 GB memory limit. Only that process ends (`SD-PLUG-101`) |
-| The same action fails 3 times in a row | That action is **broken**: paused for 15 minutes, then tried once more (`SD-PLUG-102`). It resumes by itself when a call works. The plugin's other actions carry on |
-| A saved setup that this version refuses (after an upgrade) | It is **refused** and never run (`SD-PLUG-103`) |
+| The same action fails 3 times in a row | That action is **broken**: paused for 15 minutes, then tried once more (`SD-PLUG-102`). It resumes by itself when the call that failed works. The plugin's other actions carry on. **Watch** counts listing the folder and reading its files apart: while files cannot be read it is broken, and new files are still tried one at a time |
+| A saved setup that this version refuses (after an upgrade) | It is **refused** and never run (`SD-PLUG-103`). `/health` says so until it is deleted or corrected. A setup added again under the same name runs at once |
 | Any of the above | Mail, jobs and every other plugin carry on. `/health` shows the part `engine.plugins` as `degraded`, never the container as down ([OPERATIONS.md](OPERATIONS.md#health-per-part)) |
 
 A call's process sees only the settings of its own action and its module and, for the platform role, the `AWS_*` credential
@@ -55,7 +73,7 @@ action needs **feature level 3**, raised the same way; at level 2, add one plugi
 ```bash
 python -m smpldoc plugin-kinds                          # every module, its actions and their settings
 python -m smpldoc plugin-add acme scans s3 actions=watch bucket=acme-scans region=eu-west-1 watch.folder=in/ 'watch.match=\.pdf$'
-python -m smpldoc plugin-test acme scans                # a live check of each action now: "ok: watch sees 3 matching files in s3://acme-scans/in/"
+python -m smpldoc plugin-test acme scans                # a live check of each action now: "ok: watch sees 3 matching files in s3://acme-scans/in/ and can read them"
 python -m smpldoc plugins acme                          # each plugin and each action: loaded, broken or refused, since when, and its code
 python -m smpldoc plugin-export acme > plugins.json     # every setup of the company, as a file
 python -m smpldoc plugin-import acme plugins.json       # add them all; one mistake in the file adds none
@@ -84,7 +102,8 @@ Admins see **Admin → Plugins**. It does what the commands do, with the same ch
   a live check of each action and shows the answer; **Delete** removes the plugin.
 - **Add** shows a form for each module: its shared settings once, then a switch for each action with that
   action's settings under it. A list where a setting has fixed choices, a hint under every field. A
-  mistake keeps what you typed and says what is wrong. There is no field for a key: a setting can only
+  mistake keeps what you typed and says what is wrong, and so does a setting filled in under an action that
+  is off. There is no field for a key: a setting can only
   name a file that holds one.
 - **Export as a file** downloads the mailbox's setups. **Import from a file** takes that file pasted in;
   one mistake, or a name already in use, adds none.

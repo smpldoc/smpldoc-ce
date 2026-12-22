@@ -106,7 +106,7 @@ class PluginsPageTest(unittest.TestCase):
         self.assertIn('name="action-put" value="on" checked', r.text)  # and the switch stays on
         r = b.post("/admin/plugins", {"company": "acme", "kind": "s3", "action-put": "on", "name": "archive", "s-bucket": "archive",
                                       "s-region": "us-east-1", "s-put.path": "in/{date}/{file}", "s-put.values": "json",
-                                      "s-watch.folder": "left/"})  # a switched-off action's fields are left out
+                                      "s-watch.folder": "", "s-watch.match": ""})  # a switched-off action's empty fields are left out
         self.assertEqual(r.status, 303, r.text)
         page = b.get("/admin/plugins").text
         self.assertIn("s3://archive/in/{date}/{file}</code>", page)
@@ -150,6 +150,19 @@ class PluginsPageTest(unittest.TestCase):
         self.assertEqual(r.status, 400)  # no action switched on
         self.assertIn("switch on one or more", r.text)
         self.assertEqual(self.store().list_plugins(self.acme.id), [])
+
+    def test_settings_typed_for_an_action_that_is_off_are_named_and_kept(self):
+        self.raise_level()
+        b = self.admin()
+        good = {"s-bucket": "scans", "s-region": "us-east-1", "s-put.values": "none"}  # a list always sends its default
+        for typed in ({"s-put.path": "invoices/{file}"}, {"s-put.values": "json"}):
+            r = self.add(b, name="scans", **{**good, **typed})
+            self.assertEqual(r.status, 400)
+            self.assertIn("under Put, which is off", r.text)
+        r = self.add(b, name="scans", **{**good, "s-put.path": "invoices/{file}"})
+        self.assertIn('value="invoices/{file}"', r.text)
+        self.assertEqual(self.store().list_plugins(self.acme.id), [])
+        self.assertEqual(self.add(b, name="scans", **good).status, 303)
 
     def test_two_actions_below_level_three_say_what_to_do_and_keep_the_values(self):
         self.raise_level()

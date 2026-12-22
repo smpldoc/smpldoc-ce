@@ -237,7 +237,7 @@
       ]
     },
     "portal": {
-      "version": "1.5.0",
+      "version": "1.6.0",
       "description": "The web portal: jobs and job moves for members; people, forward targets, plugins and the relay for admins",
       "paths": [
         "smpldoc/portal/__init__.py",
@@ -300,7 +300,7 @@
       ]
     },
     "component-health": {
-      "version": "1.5.0",
+      "version": "1.6.0",
       "description": "Health per part at `/health`, a pause on failing forwards, and a restart of a stopped portal",
       "paths": [
         "smpldoc/health.py"
@@ -359,7 +359,7 @@
       ]
     },
     "plugins": {
-      "version": "0.4.0",
+      "version": "0.5.0",
       "description": "A plugin manager: checks, tests and runs each action of a module in its own process; a broken action pauses alone",
       "paths": [
         "smpldoc/domain/plugins.py",
@@ -369,7 +369,7 @@
       ]
     },
     "module-s3": {
-      "version": "0.2.0",
+      "version": "0.3.0",
       "description": "The s3 module: a bucket on any S3 provider, with watch (new files become jobs) and put (write a job's files)",
       "paths": [
         "smpldoc/modules/s3/__init__.py",

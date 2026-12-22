@@ -3,9 +3,10 @@ broken action from touching anything else.
 
 - Every call into a module's action runs in its own short-lived process with a time limit and a memory limit
   (run_child), so a crash, a hang or a memory blow-up costs that one call.
-- Each plugin is checked again before it runs. Settings this version refuses are shown as refused, never run.
+- Each plugin is checked again before it runs (_vet). Settings this version refuses are shown as refused, never run.
 - State is kept per action (`acme/archive/put`): three failed calls in a row mark that action broken. It is
-  left alone for 15 minutes, then tried once; the plugin's other actions, other plugins, mail and jobs carry
+  left alone for 15 minutes, then tried once. Calls are counted by kind, so a watch that can list a folder
+  but not read its files is broken too, until a read works; the plugin's other actions, other plugins, mail and jobs carry
   on. The states are written to <data>/plugins/state.json (names, actions, states and codes only) for the
   `plugins` command and the portal.
 
@@ -26,7 +27,7 @@ from pathlib import Path
 from smpldoc.domain.errors import MessageTooLarge
 from smpldoc.domain.models import Inbound
 from smpldoc.domain.plugins import (DOMAIN, PluginError, action_settings, actions_on, decode_bytes, encode_bytes,
-                                    out_action, validate_plugin)
+                                    out_action, vet_plugin)
 
 ROOT = str(Path(__file__).resolve().parents[1])  # the folder that holds the `smpldoc` package
 # The child sets its own ceilings on memory and CPU time first (argv[2], argv[3]), then serves one request.
@@ -42,6 +43,7 @@ CALL_SECONDS = 60
 MEMORY_BYTES = 1 << 30
 FAILS_TO_BREAK = 3
 PAUSE_SECONDS = 900
+SHOWN_SECONDS = 3600  # /health names a broken action for an hour after its last failed call (docs/OPERATIONS.md)
 MAX_SEEN = 100_000
 
 
@@ -141,7 +143,8 @@ class PluginHost:
         self.store, self.data_dir, self.env = store, data_dir, os.environ if env is None else env
         self.log, self.run, self.clock = log or (lambda line: None), run or run_child, clock
         self.max_bytes, self.timeout = max_bytes, timeout
-        self._state = {}  # company/name -> {"state", "code", "since", "fails", "until"}
+        self._state = {}  # company/name -> {"state", "code", "since", "at", "setup", "fails": {call: in a row}, "until": {call: time}}
+        self._unread = {}  # company/name/action -> {(key, etag): None}: files a read failed for, the longest ago first
         self._seen = {}
         self._inflight = {}  # message id -> (plugin, key, etag)
 
@@ -152,7 +155,7 @@ class PluginHost:
         for p in every:
             ref = f"{p.company_id}/{p.name}"
             try:
-                validate_plugin(p.name, p.kind, p.settings)
+                self._vet(p)
             except PluginError:
                 known.add(ref)
                 if self._state.get(ref, {}).get("state") != "refused":
@@ -163,16 +166,41 @@ class PluginHost:
             self._state.pop(ref, None)  # refused before, accepted now
             for action in actions_on(p):
                 known.add(f"{ref}/{action}")
-                if f"{ref}/{action}" not in self._state:
-                    self._set(f"{ref}/{action}", "loaded", None)
+                setup = (p.kind, action_settings(p.settings, action))
+                if self._state.get(f"{ref}/{action}", {}).get("setup") != setup:  # new, or set up anew under its old name
+                    self._set(f"{ref}/{action}", "loaded", None, setup=setup)
+                    self._unread.pop(f"{ref}/{action}", None)
             out.append(p)
         for ref in set(self._state) - known:  # deleted, or the action switched off
             del self._state[ref]
+            self._unread.pop(ref, None)
         self._save_states()
         return out
 
+    def _vet(self, plugin):
+        """The full check of one saved setup before it runs: its settings (vet_plugin), and that its key id file, which
+        is sent to the bucket's address, is not one of the container's own secrets. PluginError says why not."""
+        settings = vet_plugin(plugin.name, plugin.kind, plugin.settings)
+        if "key-id-file" in settings:
+            secrets = [v for k, v in self.env.items() if k.startswith("SMPLDOC_") and k.endswith("_FILE") and v]
+            own = {os.path.realpath(p) for p in (*secrets, os.path.join(self.data_dir, "relay_token"))}  # link.py saves it there
+            if os.path.realpath(settings["key-id-file"]) in own:
+                raise PluginError("key-id-file is one of the container's own secrets; name a file made for this plugin")
+        return settings
+
     def _set(self, ref, state, code, **extra):
-        self._state[ref] = {"state": state, "code": code, "since": _iso(self.clock()), "fails": 0, "until": 0, **extra}
+        now, setup = self.clock(), self._state.get(ref, {}).get("setup")
+        self._state[ref] = {"state": state, "code": code, "since": _iso(now), "at": now, "setup": setup, "fails": {}, "until": {}, **extra}
+
+    def problem(self):
+        """What is wrong with the plugins now, for /health: (code, since) or None. A refused setup counts until it is gone;
+        a broken action for an hour after its last failed call."""
+        states = list(self._state.values())  # a copy: /health asks from another thread
+        refused = [s["at"] for s in states if s["state"] == "refused"]
+        if refused:
+            return "SD-PLUG-103", min(refused)
+        broken = [s["at"] for s in states if s["state"] == "broken" and self.clock() - s["at"] < SHOWN_SECONDS]
+        return ("SD-PLUG-102", max(broken)) if broken else None
 
     def states(self):
         return {ref: {k: v for k, v in s.items() if k in ("state", "code", "since")} for ref, s in self._state.items()}
@@ -188,41 +216,47 @@ class PluginHost:
                 "args": args or {}, "max_bytes": self.max_bytes}
 
     def _call(self, plugin, action, call, args=None):
-        """One guarded call into one action. Counts that action's failures; the third in a row marks it broken.
-        None on failure."""
+        """One guarded call into one action. Counts failures in a row of each kind of call; the third marks the action
+        broken, and only that kind of call working again clears it. None on failure."""
         ref = f"{plugin.company_id}/{plugin.name}/{action}"
         state = self._state[ref]
-        if state["state"] == "broken" and self.clock() < state["until"]:
+        paused = self.clock() < state["until"].get(call, 0)
+        if paused and call != "fetch":  # poll() picks what may be read during a pause
             return None
         answer = self.run(self._request(plugin, action, call, args), timeout=self.timeout, env=self.env)
         where = {"company": plugin.company_id, "plugin": plugin.name, "kind": plugin.kind, "action": action, "call": call}
         if answer.get("ok"):
-            if state["state"] == "broken":
-                self.log({"lane": "engine", "component": "engine.plugins", **where, "event": "plugin.recovered"})
-                self._set(ref, "loaded", None)
-                self._save_states()
-            state = self._state[ref]
-            state["fails"] = 0
+            self._works(ref, call, where)
             return answer["result"]
         if answer.get("error") == "TooLarge":
             raise MessageTooLarge("the file is over the size limit")
-        state["fails"] += 1
-        if state["fails"] >= FAILS_TO_BREAK:
-            self._set(ref, "broken", "SD-PLUG-102", until=self.clock() + PAUSE_SECONDS, fails=state["fails"])
+        fails = {**state["fails"], call: state["fails"].get(call, 0) + 1}
+        if fails[call] >= FAILS_TO_BREAK and not paused:
+            self._set(ref, "broken", "SD-PLUG-102", until={**state["until"], call: self.clock() + PAUSE_SECONDS}, fails=fails)
             self.log({"lane": "engine", "component": "engine.plugins", **where, "event": "plugin.broken", "level": "error",
                       "code": "SD-PLUG-102", "error": str(answer.get("error"))[:40], "tries": FAILS_TO_BREAK,
                       "pause_seconds": PAUSE_SECONDS})
             self._save_states()
         else:
+            state["fails"] = fails
             self.log({"lane": "engine", "component": "engine.plugins", **where, "event": "plugin.failed", "level": "warn",
-                      "code": "SD-PLUG-101", "error": str(answer.get("error"))[:40], "try": state["fails"]})
+                      "code": "SD-PLUG-101", "error": str(answer.get("error"))[:40], "try": fails[call]})
         return None
+
+    def _works(self, ref, call, where):
+        """This kind of call works. The action has recovered once no other kind is still failing."""
+        state = self._state[ref]
+        state["fails"].pop(call, None)
+        if state["until"].pop(call, None) is not None and not state["until"]:
+            self.log({"lane": "engine", "component": "engine.plugins", **where, "event": "plugin.recovered"})
+            self._set(ref, "loaded", None, fails=state["fails"])
+            self._save_states()
 
     def test(self, plugin):
         """A live check of one setup, now, for the `plugin-test` command and the portal: (ok, what to say). Each
         action on is checked in its own process like any call; the running state is left alone."""
         try:
-            settings = validate_plugin(plugin.name, plugin.kind, plugin.settings)
+            settings = self._vet(plugin)
         except PluginError as e:
             return False, f"refused: {e}"
         checked = type(plugin)(plugin.company_id, plugin.name, plugin.kind, settings)
@@ -239,7 +273,8 @@ class PluginHost:
             else:
                 n = got["files"]
                 more = "" if got["complete"] else f" (only the first {n} looked at: the folder is larger)"
-                said.append(f"watch sees {n} matching file{'' if n == 1 else 's'} in s3://{s['bucket']}/{s['folder']}{more}")
+                said.append(f"watch sees {n} matching file{'' if n == 1 else 's'} in s3://{s['bucket']}/{s['folder']}{more}"
+                            + (" and can read them" if got.get("read") else " (reading is checked by the first file)"))
         return ok, "; ".join(said)
 
     # ---- the `out` actions, as a send target ---------------------------------------------
@@ -251,7 +286,7 @@ class PluginHost:
     def put(self, plugin, items) -> int:
         """Write [(key, bytes)] through the plugin's upload action, in its own process. Returns how many were written."""
         try:
-            validate_plugin(plugin.name, plugin.kind, plugin.settings)
+            self._vet(plugin)
         except PluginError:
             raise PluginRefused("this version refuses the plugin's setup") from None
         action = out_action(plugin)
@@ -287,7 +322,7 @@ class PluginHost:
             if listed["complete"]:
                 seen.keep_only({f["key"] for f in listed["files"]})
             company = self.store.get_company(p.company_id)
-            for f in listed["files"]:
+            for f in self._to_read(p, listed, seen):
                 if len(out) >= limit:
                     break
                 if seen.has(f["key"], f["etag"]) or (p.company_id, p.name, f["key"], f["etag"]) in inflight:
@@ -299,10 +334,31 @@ class PluginHost:
                 out.append(m)
         return out
 
+    def _to_read(self, p, listed, seen):
+        """The listed files not taken yet, in the order to try them. Files a read failed for come last. While reading is
+        broken, one file a cycle: a new one, or after the pause the one that failed longest ago."""
+        ref = f"{p.company_id}/{p.name}/watch"
+        unread, until = self._unread.get(ref, {}), self._state[ref]["until"].get("fetch")
+        there = {(f["key"], f["etag"]): f for f in listed["files"]}
+        if listed["complete"]:
+            for gone in [k for k in unread if k not in there]:
+                del unread[gone]
+            if until is not None and not unread:  # nothing left that could not be read
+                self._works(ref, "fetch", {"company": p.company_id, "plugin": p.name, "kind": p.kind, "action": "watch", "call": "fetch"})
+                until = None
+        new = [f for k, f in there.items() if k not in unread and not seen.has(*k)]
+        old = [there[k] for k in unread if k in there]
+        if until is None:
+            return new + old
+        return (old or new)[:1] if self.clock() >= until else new[:1]
+
     def fetch(self, message) -> bytes:
-        p, key, _etag = self._inflight[message.id]
+        p, key, etag = self._inflight[message.id]
+        unread = self._unread.setdefault(f"{p.company_id}/{p.name}/watch", {})
         got = self._call(p, "watch", "fetch", {"key": key})
+        unread.pop((key, etag), None)
         if got is None:
+            unread[(key, etag)] = None  # to the end of the line
             raise OSError("the plugin could not fetch the file now")  # the runner gives it back and tries later
         data = decode_bytes(got["data"])
         if len(data) > self.max_bytes:

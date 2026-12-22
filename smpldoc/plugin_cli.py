@@ -5,7 +5,7 @@ import sys
 from smpldoc.cli_admin import clean
 from smpldoc.domain.levels import FeatureLevelTooLow
 from smpldoc.domain.plugins import (MODULES, PluginError, action_settings, actions_on, export, parse_import, parse_settings,
-                                    validate_plugin)
+                                    vet_plugin)
 from smpldoc.plugin_host import PluginHost, read_states
 
 COMMANDS = {"plugin-kinds", "plugins", "plugin-add", "plugin-test", "plugin-delete", "plugin-import", "plugin-export"}
@@ -77,9 +77,13 @@ def run_plugins(command, args, open_store, data_dir, env, out, err, stdin=None) 
             states = read_states(data_dir)
             for p in store.list_plugins(cid):
                 try:
-                    p = type(p)(p.company_id, p.name, p.kind, validate_plugin(p.name, p.kind, p.settings))
+                    p = type(p)(p.company_id, p.name, p.kind, vet_plugin(p.name, p.kind, p.settings))
                 except PluginError as e:
                     say(f"{p.name}  {clean(p.kind, 40)}  refused: {e}")
+                    continue
+                st = states.get(f"{cid}/{p.name}")
+                if st:  # refused for something only the running container sees, such as where a key file leads
+                    say(f"{p.name}  {p.kind}  {st['state']} since {st['since']} ({st['code']}): run plugin-test for the reason")
                     continue
                 say(f"{p.name}  {p.kind}")
                 for action in actions_on(p):
