@@ -126,5 +126,5 @@ failure is a journal event, so it can be replayed ([ARCHITECTURE.md](ARCHITECTUR
 
 - Outbound only: smpldoc calls out and waits, or checks back. It opens no port for the answer.
 - TLS is verified and redirects are never followed. Checks back go only to the webhook's own host.
-- Only the addresses you named are called. This is the one kind of outbound call besides mail and storage,
-  and you configure it ([SECURITY.md](../SECURITY.md)).
+- Only the addresses you named are called. Like every outbound call, mail, storage and plugins, it is
+  one you configured ([SECURITY.md](../SECURITY.md)).

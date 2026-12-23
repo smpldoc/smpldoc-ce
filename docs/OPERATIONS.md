@@ -150,6 +150,8 @@ on a domain through a proxy (`SMPLDOC_PORTAL=public`), block `/metrics` at the p
 | `smpldoc_collect_errors_total` | counter | Collections that failed since the container started |
 | `smpldoc_jobs_total{outcome}` | counter | Jobs handled since the start: `completed`, `failed`, `held`, `delivered` and more |
 | `smpldoc_documents_total{result}` | counter | PDFs and images given to the reader: `read`, or why not: `unreadable`, `timeout`, `encrypted`, `too-large`, `too-many-pages`, `no-reader` |
+| `smpldoc_ai_jobs_total{action,outcome}` | counter | With an [`openrouter`](modules/openrouter.md) plugin, jobs that went to the model. `read`: `answered`, `unclear`, `no-answer`. `compare`: `same`, `different`, `no-answer` |
+| `smpldoc_ai_compared_values_total{result}` | counter | Values read by both readers: `same`, `different`, `only-ai`, `only-built-in` |
 | `smpldoc_problems_total{code,level}` | counter | Warnings and errors, by their code from [ERRORS.md](ERRORS.md). Every code is listed from the start, at `0` |
 | `smpldoc_relay_waiting_messages` | gauge | Emails still waiting at the relay after the last collection. Shown only when the relay says |
 | `smpldoc_last_cycle_seconds` | gauge | How long the last good cycle took |
@@ -190,6 +192,7 @@ time() - smpldoc_last_collect_success_timestamp_seconds > 1800
 | Did any job fail today? | `increase(smpldoc_jobs_total{outcome="failed"}[1d]) > 0` |
 | Which problems came up in the last hour? | `increase(smpldoc_problems_total[1h]) > 0` |
 | What share of documents cannot be read? | `sum(increase(smpldoc_documents_total{result!="read"}[1d])) / sum(increase(smpldoc_documents_total[1d]))` |
+| How often do the two readers disagree? | `sum(increase(smpldoc_ai_compared_values_total{result="different"}[7d])) / sum(increase(smpldoc_ai_compared_values_total[7d]))` |
 | Is the container up at all? | `up{job="smpldoc"} == 0` |
 
 Ready-made rules for these are in [`deploy/monitoring/smpldoc-rules.yaml`](../deploy/monitoring/smpldoc-rules.yaml), in the

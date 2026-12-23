@@ -47,6 +47,17 @@ with `"level": "error"`, then `"warn"`, and look up each `code`.
 | `plugin.recovered` | info | The action works again | `plugin`, `action`, `call` |
 | `plugin.refused` | error | A saved plugin does not pass this version's checks and is not run | `plugin`, `kind` |
 
+## The AI model you set up (`engine`)
+
+Only with an [`openrouter`](modules/openrouter.md) plugin.
+
+| Event | Level | What happened | Fields |
+|---|---|---|---|
+| `ai.read` | info | A job's documents went to the model | `trace`, `plugin`, `outcome` (`answered`, `unclear` or `no-answer`), `documents`, `kept`: values added, `held`, `ms` |
+| `ai.compared` | info | A document that was read well was read by the model too | `trace`, `plugin`, `outcome` (`same`, `different` or `no-answer`), `same`, `different`, `only_ai`, `only_built_in`: how many values |
+| `ai.limit` | warn | The plugin's daily limit is used up | `plugin`, `calls` |
+| `ai.error` | warn | Asking the model stopped on an unexpected error. The job waits for a person | `trace`, `error` |
+
 ## The portal (`ui`)
 
 | Event | Level | What happened | Fields |

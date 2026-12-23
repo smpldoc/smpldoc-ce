@@ -613,13 +613,17 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     plugins = PluginHost(store, config.data_dir, env=env, log=log, max_bytes=config.max_message_bytes)
     health.watch("engine.plugins", plugins.problem)
     mail_in = PluginMailIn(mail_in, plugins)
+    second = None
+    if reader is not None:  # an AI model as a second reader, only through a plugin the operator set up (docs/modules/openrouter.md)
+        from smpldoc.second_reader import SecondReader
+        second = SecondReader(plugins, reader.pictures, config.data_dir, log=log, progress=pulse.tick)
     runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
                     mail_out=mail_out, evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
                     integration=WebhookOut(), hook_secret=config.hook_secret, log=log,
                     max_message_bytes=config.max_message_bytes, strikes=FileStrikes(config.data_dir), pulse=pulse.tick,
-                    stall_minutes=config.stall_minutes, outputs=plugins, pick=GuardedPicker())
+                    stall_minutes=config.stall_minutes, outputs=plugins, pick=GuardedPicker(), second=second)
     accounts = portal = None
     collect = Collector(stop, data_dir=config.data_dir) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":

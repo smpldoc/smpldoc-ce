@@ -12,6 +12,8 @@ you run it ([docs/RELEASES.md](docs/RELEASES.md)).
 ## What smpldoc will never do
 
 - **Send your documents to us.** Documents and extracted values stay in storage you own.
+- **Send a document to an AI model on its own.** Reading happens inside the container. Only if you add an
+  [`openrouter` plugin](docs/modules/openrouter.md), with your own key, are pages sent to the model you named.
 - **Phone home.** No usage data, no analytics, no update check. The container makes no outbound
   call except to a service you configured (your mail source, your storage bucket, your mail server,
   a webhook or plugin you named).

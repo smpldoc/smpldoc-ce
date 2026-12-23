@@ -50,6 +50,8 @@ def _summary(p, action):
     if action == "put":
         return (f"s3://{clean(s['bucket'], 63)}/{clean(s['path'], 300)}" + (f" files {clean(s['files'])}" if s["files"] else "")
                 + (" with values.json" if s["values"] == "json" else ""))
+    if action in ("read", "compare"):
+        return f"{clean(s['model'], 120)} " + (s["when"] if action == "read" else s["how-often"]) + f" {s['privacy']}"
     return ""
 
 
@@ -88,7 +90,8 @@ def run_plugins(command, args, open_store, data_dir, env, out, err, stdin=None) 
                 say(f"{p.name}  {p.kind}")
                 for action in actions_on(p):
                     st = states.get(f"{cid}/{p.name}/{action}")
-                    shown = (f"{st['state']} since {st['since']}" + (f" ({st['code']})" if st.get("code") else "")) if st else "not run yet"
+                    shown = (f"{st['state']} since {st['since']}" + (f" ({st['code']})" if st.get("code") else "")
+                             + (f", {clean(st['note'])}" if st.get("note") else "")) if st else "not run yet"
                     say(f"  {action}  {shown}  {_summary(p, action)}")
             return 0
 

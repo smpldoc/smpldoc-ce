@@ -40,7 +40,7 @@ What runs inside the container, and how it recovers on its own: [OPERATIONS.md](
 | `MailOut`: send a message | `smtp` (any SMTP service, including SES) |
 | `Integration`: send a job to a tool the operator named and read its answer ([INTEGRATIONS.md](INTEGRATIONS.md)) | `webhook`, a plugin with an upload action such as `s3` **Put** ([modules/s3.md](modules/s3.md)) |
 | `Extractor`: read a document, return field values | `plain-text` |
-| `Reader`: read a PDF or an image into pages of words, with positions and confidence | `local`: Poppler and Tesseract as time- and memory-limited programs |
+| `Reader`: read a PDF or an image into pages of words, with positions and confidence | `local`: Poppler and Tesseract as time- and memory-limited programs. Behind it, only when set up: an AI model through the `openrouter` plugin ([modules/openrouter.md](modules/openrouter.md)) |
 | `Store`: jobs, documents, field values, history. Changed only through the journal | `sqlite` |
 | `Blob`: original documents | `filesystem`, `s3` |
 | `BundleStore`: one bundle per document, replaced whole | `filesystem`, `s3` (versions plus a `HEAD` written last) |

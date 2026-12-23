@@ -232,6 +232,14 @@ resumes by itself. If it keeps happening, run `report` and attach the file to a 
 Run `plugins COMPANY` to see the reason, then `plugin-delete` and `plugin-add` it with settings this
 version accepts ([PLUGINS.md](PLUGINS.md)).
 
+### SD-PLUG-104
+
+**warn.** An AI plugin used up its daily limit of calls, so it is not asked again today (UTC). Jobs that would
+have gone to it wait for a person.
+
+Look at the held jobs, or raise the plugin's `daily-limit`: delete it and add it again
+([modules/openrouter.md](modules/openrouter.md)).
+
 ## The portal (`UI`)
 
 ### SD-UI-101

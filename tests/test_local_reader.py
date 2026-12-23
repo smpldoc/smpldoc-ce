@@ -201,6 +201,19 @@ class RealEnginesTest(unittest.TestCase):
             self.assertEqual(r.pages[0].source, "ocr")
             self.assertEqual(self.fields(r).get("amount_due"), "1234.56", kind)
 
+    def test_pictures_for_an_ai_reader(self):
+        """At most the first 5 pages, drawn to a size a model reads, and nothing left behind."""
+        for pages, want in ((2, 2), (7, 5)):
+            got = self.reader.pictures("pdf", make_docs.text_pdf([[f"Page {n}"] for n in range(pages)]))
+            self.assertEqual(len(got), want)
+            for kind, data in got:
+                self.assertEqual((kind, data[:8]), ("image/png", b"\x89PNG\r\n\x1a\n"))
+                self.assertEqual(max(int.from_bytes(data[16:20]), int.from_bytes(data[20:24])), lr.PICTURE_SIDE_PX)
+        self.assertEqual(os.listdir(self.scratch), [])
+        self.assertEqual(self.reader.pictures("jpeg", b"\xff\xd8\xff.."), [("image/jpeg", b"\xff\xd8\xff..")])
+        for kind, data in (("tiff", b"II*\x00"), ("pdf", b"%PDF-1.4 broken"), ("png", b"x" * (lr.MAX_PICTURE_BYTES + 1))):
+            self.assertEqual(self.reader.pictures(kind, data), [], kind)
+
     def test_a_multi_page_tiff(self):
         # Values long enough that OCR cannot mistake them: "A1" was once read as "Al" (Tesseract 5.5).
         pdf = make_docs.text_pdf([["Invoice number: INV-1042"], ["Order number: ORD-58213"]])

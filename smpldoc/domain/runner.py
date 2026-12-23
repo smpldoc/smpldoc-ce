@@ -65,7 +65,7 @@ class Runner:
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
                  max_forward_files=32, integration=None, hook_secret=None, log=None, clock=time.time, pause_after=3,
                  pause_seconds=300, max_message_bytes=25_000_000, strikes=None, pulse=None, stall_minutes=60,
-                 outputs=None, pick=None):
+                 outputs=None, pick=None, second=None):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
@@ -81,6 +81,8 @@ class Runner:
         self.integration, self.hook_secret = integration, hook_secret  # webhooks
         # upload plugins (docs/PLUGINS.md): find(company_id, name) -> plugin or None; put(plugin, [(key, bytes)]) -> count
         self.outputs = outputs
+        # the second reader (docs/modules/openrouter.md): read(job, docs, found), compare_later(job, docs), compared()
+        self.second = second
         self.pick = pick or plugins_mod.pick  # which file names a plugin's pattern takes
         self._checks = {}  # job id -> (checks done, next check time) for slow webhooks; a restart checks at once
         self.max_message_bytes = max_message_bytes
@@ -104,6 +106,7 @@ class Runner:
             if down:  # nothing can be saved: this one and the rest wait at their source
                 self.mail.nack(message)
                 summary.deferred += 1
+        self._write_compared()
         self._check_flow()
         trouble = getattr(self.mail, "trouble", None)
         if trouble is not None:  # the mail source is down; the plugins' files were handled all the same
@@ -305,9 +308,11 @@ class Runner:
                 return
             readings = {}  # document id -> Reading, or the code of why it could not be read
             values = self._retry(job, "extract", lambda: self._extract(job, readings))
+            asked = self._ask_second(job, values, readings)
             if self.bundles is not None:
                 self._retry(job, "bundle", lambda: self._bundle(job, values, readings), detail=lambda note: note)
-            decision = self._decide(job, [(v.name, v.value) for v in values])
+            wait = asked is not None and asked.hold  # a person looks before any rule acts
+            decision = rules_mod.Decision("move", "hold") if wait else self._decide(job, [(v.name, v.value) for v in values])
             status = "ready" if decision.kind == "conflict" else STATUS_FOR.get(decision.action, "ready")
             forward = decision.target if decision.kind == "move" and decision.action == "forward" else ""
             send = decision.target if decision.kind == "move" and decision.action == "send" else ""
@@ -317,6 +322,8 @@ class Runner:
                                                                        send_hook=send))
             self._saved()
             summary.completed += 1
+            if self.second is not None and asked is None:
+                self.second.compare_later(job, self._read_docs(job, readings))
         except StepFailed as failure:
             self.store.set_status(job.company_id, job.id, "failed", str(failure))
             summary.failed += 1
@@ -325,6 +332,12 @@ class Runner:
             self._deliver(self.store.get_job(job.company_id, job.id), summary)
         if send:
             self._send(self.store.get_job(job.company_id, job.id), summary)
+
+    def _write_compared(self) -> None:
+        """Write what the second reader's comparisons found into the jobs' histories. They change nothing else."""
+        for job, outcome, details in self.second.compared() if self.second is not None else ():
+            for detail in details:
+                self.store.add_event(job.company_id, job.id, "compare", outcome, 1, detail)
 
     def _extract(self, job, readings) -> list:
         """Field values from every document. An attached PDF or image goes to the reader, once; what it
@@ -349,6 +362,21 @@ class Runner:
                       "pages": len(reading.pages), "ms": int((self.clock() - started) * 1000)})
             values += [NewValue(doc.id, f.name, f.value) for f in rd.label_fields(reading)]
         return values
+
+    def _read_docs(self, job, readings) -> list:
+        """What went to the reader, for the second one: (document id, a function that gives its bytes, what came of it)."""
+        return [(d.id, lambda key=d.blob_key: self.blob.get(job.company_id, key), readings[d.id])
+                for d in self.store.list_documents(job.company_id, job.id) if d.id in readings]
+
+    def _ask_second(self, job, values, readings):
+        """Let the second reader add what the built-in one could not read to `values`. None when it was not asked."""
+        if self.second is None or not readings:
+            return None
+        asked = self.second.read(job, self._read_docs(job, readings), [(v.name, v.value) for v in values])
+        if asked is not None:
+            values += [NewValue(*v) for v in asked.values]
+            self.store.add_event(job.company_id, job.id, "ai-read", "held" if asked.hold else "ok", 1, asked.note)
+        return asked
 
     def _bundle(self, job, values, readings) -> str:
         """One bundle per document (docs/BUNDLE_FORMAT.md). Attachments are the documents; the message text

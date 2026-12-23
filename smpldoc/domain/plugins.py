@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from urllib.parse import urlsplit
 
+from .answer_form import FormError, parse_fields
 from .errors import SmpldocError
 from .rules import _unsafe
 from .schema_check import check
@@ -50,7 +51,7 @@ class Action:
     """One switch inside a module: watch, put. Its settings are written with the action's name in front,
     `watch.folder=in/`, and it runs, fails and pauses on its own."""
     name: str
-    direction: str  # in: brings work in, like a mail source; out: a rule's send move names the plugin
+    direction: str  # in: brings work in, like a mail source; out: a rule's send move names the plugin; reader: reads documents
     label: str
     properties: dict  # its own settings, as JSON Schema properties the standard-library checker understands
     defaults: dict
@@ -189,6 +190,41 @@ def _keys(s: dict) -> dict:
     return s
 
 
+_ASKS = {
+    "model": {"type": "string", "pattern": r"[A-Za-z0-9][A-Za-z0-9._:/~-]{2,119}",
+              "description": "The model's name on OpenRouter, such as maker/model. It must read images and support structured outputs"},
+    "key-file": {**_PATH, "description": "The file holding your OpenRouter API key"},
+    "fields": {"type": "string", "maxLength": 900,
+               "description": "What to read, each with its type: customer:name,total:amount,due:date. Types: text, name, "
+                              "date, amount, number, email"},
+    "privacy": {"enum": ["zero-retention", "no-training", "any"],
+                "description": "Which companies may run the model. zero-retention: only ones that do not keep your pages; "
+                               "no-training: they may keep them, never train on them; any: no limit, which most free models need"},
+    "daily-limit": {"type": "string", "pattern": r"[1-9][0-9]{0,4}", "description": "The most calls in one day (UTC)"},
+    "endpoint": {"type": "string", "maxLength": 300,
+                 "description": "Leave empty for OpenRouter. The https address of your own gateway that speaks its API"},
+}
+
+
+def _openrouter(s: dict) -> dict:
+    if not s["key-file"].startswith("/") or "\x00" in s["key-file"]:
+        raise PluginError("key-file must be an absolute path, such as /run/secrets/openrouter_key")
+    if s.get("endpoint"):
+        _https(s["endpoint"], "endpoint")
+    if s.get("fields"):
+        try:
+            parse_fields(s["fields"])
+        except FormError as e:
+            raise PluginError(str(e)) from None
+    return s
+
+
+def _second_reader(s: dict) -> dict:
+    if not s.get("fields"):
+        raise PluginError("fields is required: what to read, such as customer:name,total:amount,due:date")
+    return s
+
+
 MODULES = {
     "s3": Module(
         name="s3", label="A bucket on Amazon S3, Cloudflare R2, Google Cloud or Firebase, DigitalOcean Spaces, "
@@ -218,6 +254,29 @@ MODULES = {
                                "description": "json: also write the values read from the job, as values.json"}},
                 defaults={"path": "{company}/{date}/{job}/{file}", "files": "", "values": "none"}, calls=("put", "test"),
                 check=_put),
+        }),
+    "openrouter": Module(
+        name="openrouter", label="An AI model, through OpenRouter and with your own key, as a second reader. Pages are sent to it "
+                                 "only by the actions you switch on",
+        properties=_ASKS, required=("model", "key-file"), defaults={"privacy": "zero-retention", "daily-limit": "40"}, check=_openrouter,
+        actions={
+            "read": Action(
+                name="read", direction="reader", label="Read your fields from a PDF or an image the built-in reader could not read",
+                properties={
+                    "when": {"enum": ["failed", "unsure"],
+                             "description": "failed: the built-in reader could not read the document. unsure: also when its print was "
+                                            "hard to read or one of your fields was not found"},
+                    "then": {"enum": ["hold", "rules"],
+                             "description": "hold: a person checks the job first. rules: your rules act on the values at once, unless "
+                                            "something about the answer is unclear"}},
+                defaults={"when": "failed", "then": "hold"}, calls=("ask", "test"), check=_second_reader),
+            "compare": Action(
+                name="compare", direction="reader",
+                label="Now and then, have the AI read a document that was read well, and count where the two differ. It never changes a job",
+                properties={
+                    "how-often": {"enum": ["light", "medium", "heavy"],
+                                  "description": "light: about 1 job in 100; medium: 1 in 10; heavy: 1 in 2"}},
+                defaults={"how-often": "light"}, calls=("ask", "test"), check=lambda s: s),
         }),
 }
 # The kinds before modules (0.1.4 and 0.1.5), each one action of a module. Their saved setups and export files
@@ -395,7 +454,7 @@ def vet_plugin(name, kind, settings) -> dict:
     full = validate_plugin(name, kind, settings)
     if full.get("endpoint"):
         _service_host(full["endpoint"])
-    for k in ("key-id-file", "secret-file"):
+    for k in ("key-id-file", "secret-file", "key-file"):
         if k in full:
             _key_path(k, full[k])
     return full
