@@ -49,8 +49,8 @@ what can and cannot publish a release, are in [docs/RELEASES.md](docs/RELEASES.m
 - Pull requests run a vulnerability scan on the image, and a release scans the tagged commit again.
 - The image `compose.yaml` names is scanned again every week, because new vulnerabilities are found after a
   release. A fixable high or critical one means a patch release.
-- A release is announced only after the published image itself, pulled by digest, passes the end-to-end
-  test on both `linux/amd64` and `linux/arm64`.
+- The image is built once. It gets its version tag, and the release is announced, only after that same image,
+  pulled by digest, passes the end-to-end test on both `linux/amd64` and `linux/arm64`.
 - OpenSSF Scorecard runs weekly and its result is public.
 - Dependency updates arrive in small, reviewed pull requests, at least a week after the version was
   published. Security updates arrive as soon as they are published.

@@ -42,7 +42,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         test = job(self.text, "test")
         self.assertIn("scripts/check-version-match.sh", test)
         self.assertIn("scripts/check-release-version.sh", test)
-        self.assertRegex(job(self.text, "publish"), r"needs: test")
+        self.assertRegex(job(self.text, "publish"), r"needs: test\n")
 
     def test_a_release_passes_the_same_gates_as_a_pull_request(self):
         # On the tagged commit itself: the upgrade test, and the image built, scanned and run end to end.
@@ -53,8 +53,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1", test)
         self.assertIn("tests.test_local_reader", test)
         self.assertIn("scripts/image_smoke.py", test)
-        # The test job holds no write permission; only publish does, after it.
-        self.assertNotRegex(test, r"permissions:|write")
+        # The test job holds no write permission; only publish and promote do, after it.
+        self.assertNotRegex(test, r"permissions:|: write\b|write-all")
 
     def test_the_image_is_signed_and_then_verified(self):
         publish = job(self.text, "publish")
@@ -76,32 +76,96 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertEqual(set(re.findall(r"secrets\.([A-Z_]+)", self.text)) - {"GITHUB_TOKEN"}, set())
 
     def test_files_and_provenance_ship_with_the_release(self):
+        build = job(self.text, "test")
+        self.assertIn("provenance: mode=max", build)
+        self.assertIn("sbom: true", build)
         publish = job(self.text, "publish")
-        self.assertIn("provenance: mode=max", publish)
-        self.assertIn("sbom: true", publish)
         self.assertIn("SHA256SUMS", publish)
         self.assertIn("--verify-tag", publish)
 
+    def test_the_image_is_built_once_and_tested_before_it_leaves_the_runner(self):
+        # One build of both platforms, into a file. The tests run on that file, and publish pushes that file.
+        self.assertEqual(len(re.findall(r"docker/build-push-action@", self.text)), 1)
+        self.assertNotRegex(self.text, r"docker (buildx )?build\b|push: true")
+        test = job(self.text, "test")
+        build = test.index("docker/build-push-action@")
+        self.assertIn("platforms: linux/amd64,linux/arm64", test)
+        self.assertRegex(test, r"outputs: type=oci,dest=[^\n]+/candidate\.tar")
+        unpack = test.index('skopeo copy "oci-archive:$RUNNER_TEMP/candidate.tar"')
+        keep = test.index("actions/upload-artifact@")
+        self.assertLess(build, unpack)
+        self.assertLess(unpack, test.index("trivy@sha256:"))
+        self.assertLess(test.index("scripts/image_smoke.py"), keep)
+        self.assertIn("digest: ${{ steps.build.outputs.digest }}", test)
 
-    def test_the_published_image_is_checked_on_both_platforms_before_the_release_shows(self):
-        # The image people pull is rebuilt by publish, for amd64 and arm64 (Apple Silicon, Graviton).
-        # Those exact bytes are pulled back by digest, with no sign-in, and run end to end on each platform.
+    def test_publish_pushes_the_tested_file_as_a_candidate(self):
+        publish = job(self.text, "publish")
+        self.assertIn("actions/download-artifact@", publish)
+        self.assertIn("DIGEST: ${{ needs.test.outputs.digest }}", publish)
+        push = publish.index('scripts/release-image.sh push "$RUNNER_TEMP/candidate.tar" "$IMAGE" "${TAG#v}" "$DIGEST"')
+        self.assertLess(push, publish.index("cosign sign --yes"))
+
+    def test_the_image_is_labelled_with_its_version_not_as_a_candidate(self):
+        # The labels are part of the image, and the image does not change when it is approved.
+        test = job(self.text, "test")
+        self.assertIn("type=semver,pattern={{version}}\n", test)
+        self.assertIn("labels: ${{ steps.meta.outputs.labels }}", test)
+
+    def test_the_candidate_is_checked_on_both_platforms(self):
+        # Pulled back by digest, with no sign-in, on amd64 and arm64 (Apple Silicon, Graviton).
         check = job(self.text, "check-published")
-        self.assertRegex(check, r"needs: publish")
+        self.assertRegex(check, r"needs: \[test, publish\]")
+        self.assertIn("DIGEST: ${{ needs.test.outputs.digest }}", check)
         self.assertIn("ubuntu-24.04-arm", check)
         self.assertRegex(check, r"- ubuntu-24\.04\n")
         self.assertIn('docker pull "${IMAGE}@${DIGEST}"', check)
         self.assertIn('cosign verify "${IMAGE}@${DIGEST}"', check)
+        self.assertRegex(check, r"trivy@sha256:[0-9a-f]{64}")
+        self.assertIn("--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1", check)
         self.assertIn("tests.test_local_reader", check)
+        self.assertIn("-m unittest discover -s tests -t .", check)
         self.assertIn('scripts/image_smoke.py "${IMAGE}@${DIGEST}"', check)
         self.assertNotRegex(check, r"write|docker/login-action")
-        self.assertIn("digest: ${{ steps.build.outputs.digest }}", job(self.text, "publish"))
 
-    def test_the_release_stays_a_draft_until_the_published_image_passes(self):
+    def test_the_digest_to_approve_is_shown_once_the_checks_pass(self):
+        ready = job(self.text, "ready")
+        self.assertRegex(ready, r"needs: \[test, check-published\]")
+        self.assertIn("${IMAGE}@${DIGEST}", ready)
+        self.assertIn('>> "$GITHUB_STEP_SUMMARY"', ready)
+        # It says so when the environment names no reviewer, because promote then does not wait.
+        self.assertIn("environments/release", ready)
+        self.assertIn("required_reviewers", ready)
+        self.assertIn("::warning", ready)
+        self.assertNotIn("write", ready)
+
+    def test_promote_waits_for_the_checks_and_for_a_person(self):
+        promote = job(self.text, "promote")
+        self.assertRegex(promote, r"needs: \[test, check-published, ready\]")
+        self.assertRegex(promote, r"\n    environment:\n      name: release\n")
+        self.assertIn("DIGEST: ${{ needs.test.outputs.digest }}", promote)
+        # A failed or skipped check stops it: no condition that runs a job anyway.
+        self.assertNotRegex(self.text, r"always\(\)|failure\(\)|cancelled\(\)|continue-on-error")
+
+    def test_only_promote_adds_the_version_tag_and_shows_the_release(self):
+        promote = job(self.text, "promote")
+        rest = self.text.replace(promote, "")
+        tag = promote.index('scripts/release-image.sh promote "$IMAGE" "${TAG#v}" "$DIGEST"')
+        show = promote.index('gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false')
+        self.assertLess(tag, show)
+        self.assertNotIn("release-image.sh promote", rest)
+        self.assertNotIn("--draft=false", rest)
         self.assertIn("--draft", job(self.text, "publish"))
-        announce = job(self.text, "announce")
-        self.assertRegex(announce, r"needs: check-published")
-        self.assertIn('gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false', announce)
+        # Nothing else in the workflow writes a tag to the registry.
+        self.assertNotRegex(self.text, r"docker push|imagetools|cosign copy")
+        self.assertEqual(re.findall(r"skopeo copy (?!\"oci-archive:\S+ \"docker-archive:)", self.text), [])
+
+    def test_the_digest_is_compared_before_and_after_each_copy(self):
+        script = (ROOT / "scripts" / "release-image.sh").read_text()
+        before = script.index('[ "$found" = "$digest" ] || fail')
+        copy = script.index('skopeo copy --all --preserve-digests "$source"')
+        after = script.index('[ "$result" = "$digest" ] || fail')
+        self.assertLess(before, copy)
+        self.assertLess(copy, after)
 
 
 class ReleaseVersionScriptTest(unittest.TestCase):

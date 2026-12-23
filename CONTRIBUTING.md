@@ -76,7 +76,10 @@ says which features need it. Keep a pull request to one feature where you can.
 ## Releases
 
 Maintainers release from the **Actions** tab with `_manual:release`. Merging a pull request never
-publishes anything. Releases are patch bumps by default; a minor or major version is a deliberate
+publishes anything. The run builds the image once, tests it, and pushes it as `<version>-candidate`. When
+every check has passed on both platforms, its summary shows the digest and the run waits for a reviewer of
+the `release` environment. Approving gives that same digest the version tag and publishes the release;
+rejecting means the next patch. Releases are patch bumps by default; a minor or major version is a deliberate
 choice that the release notes explain. How releases are made and checked:
 [docs/RELEASES.md](docs/RELEASES.md).
 
