@@ -10,8 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - **An AI model of your choice as a second reader** (`docs/modules/openrouter.md`), with your own OpenRouter key. Off until
   you add the `openrouter` plugin. **Read** asks it for your fields when a document could not be read, and the job waits for a
-  person unless you say otherwise. It fills in a fixed form, and every value is checked against the line it was copied from, so
-  half a name or a made-up amount is refused.
+  person unless you say otherwise. It fills in a fixed form, and every value is checked against the line it says it copied, so
+  half a name or a chatty answer is refused. A value that is not among the words found on the page makes the job wait.
 - **Compare**, in the same plugin: about 1 in 100, 1 in 10 or 1 in 2 jobs that were read well also go to the model, and the
   portal, the job's history and `/metrics` show where the two readers differ. It never changes a job.
 - **Every problem is a number you can alert on.** `/metrics` counts each warning and error by its code
