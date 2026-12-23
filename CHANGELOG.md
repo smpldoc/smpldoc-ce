@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format follows
 
 - **`preflight` names the feature level the data folder is at**, and its `feature_level` check fails when the
   database is at a level above what the image reads (`docs/UPGRADES.md`, "Feature level").
+- **A watched file becomes the same email, byte for byte, each time it is fetched**, so its original is
+  stored once however often it is tried.
 - **A watch reports reading and listing apart.** `plugin-test` reads one file as well as listing the folder, and
   a watch whose files cannot be read shows as broken with `SD-PLUG-102`, while new files are still tried.
 - **`/health` shows `engine.plugins` as `ok` only when no plugin is in trouble**, and names a refused setup for

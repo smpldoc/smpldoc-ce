@@ -369,8 +369,10 @@ class PluginHost:
         mail["From"], mail["To"] = message.sender, message.recipient
         mail["Subject"] = key
         mail["Date"] = formatdate(0, usegmt=True)  # fixed, so the same file is always the same bytes
-        mail["Message-ID"] = f"<{message.id.split(':', 1)[1]}@{DOMAIN}>"
+        ident = message.id.split(":", 1)[1]
+        mail["Message-ID"] = f"<{ident}@{DOMAIN}>"
         mail.add_attachment(data, maintype=kind[0], subtype=kind[1], filename=name)
+        mail.set_boundary(f"=_{ident}")  # fixed too; the file is base64, which never holds a boundary line
         return mail.as_bytes()
 
     def ack(self, message):

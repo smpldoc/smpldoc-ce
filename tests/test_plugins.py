@@ -350,6 +350,7 @@ class HostTest(unittest.TestCase):
         self.assertEqual([(p.filename, p.content_type, p.data) for p in mail.parts], [("a.pdf", "application/pdf", b"AAA")])
         self.assertTrue(mail.message_id)
         self.assertEqual(parsedate_to_datetime(message_from_bytes(raw)["Date"]), datetime(1970, 1, 1, tzinfo=timezone.utc))
+        self.assertEqual(self.host.fetch(m), raw)  # the same file is always the same bytes
         self.assertEqual(parse_mail(self.host.fetch(m)).message_id, mail.message_id)  # the same file, the same id
         self.assertEqual(self.host.poll(10), [])  # in flight: not handed out twice
         self.host.ack(m)
