@@ -15,6 +15,38 @@ GitHub Actions publishes:
 - release files: the image digest, a CycloneDX SBOM and a checksums file, each with its own signature,
 - release notes taken from `CHANGELOG.md`, with the exact commands to check all of the above.
 
+## How a release is made
+
+The image is built once, and the bytes that were tested are the bytes that are released. `_manual:release`
+has two steps, and a maintainer starts each one. The `candidate` step runs these jobs in order, and each one
+waits for the one before:
+
+1. **`test`** runs every check on the tagged commit, then builds the image for both platforms into a file,
+   scans it and runs it end to end. This job cannot publish.
+2. **`publish`** pushes that file as `<version>-candidate`, signs its digest, and prepares the release files
+   and a draft release that only maintainers see.
+3. **`check-published`** pulls the candidate back by digest with no sign-in, on `linux/amd64` and
+   `linux/arm64`, checks its signature, scans it and runs every image test again.
+4. **`ready`** prints the candidate's digest in the run's summary.
+
+The `release` step runs one job, **`promote`**. It takes the digest from the draft's signed files, checks that
+every job above passed for that version, gives the same digest the version tag and publishes the draft release.
+
+A `-candidate` tag is not a release. Run an image only by a version, or its digest, from the
+[releases page](https://github.com/smpldoc/smpldoc-ce/releases). After a release, the candidate tag and the
+version tag name the same digest.
+
+`scripts/release-image.sh` does both copies. It works out the digest from the image index itself, before and
+after each copy, and stops on any difference. That digest covers both platforms, the SBOM and the build
+provenance, and the signature belongs to the digest, so all of them stay valid when the version tag is added.
+
+For maintainers:
+
+- **Running it again.** "Re-run failed jobs" carries on with the same digest. A version has one candidate:
+  "Re-run all jobs" builds a new image, and `publish` refuses to replace the first one with it.
+- **A candidate that fails a check, or is not released,** never gets the version tag, and its release is never
+  published. Delete the draft release, fix the cause on `main` and release the next patch.
+
 ## What is never published
 
 - **Nothing from a pull request or a push to `main`.** Those build, test and scan the image, then
@@ -23,6 +55,7 @@ GitHub Actions publishes:
 - **No release from a branch.** The workflow stops if the tagged commit is not on `main`.
 - **No release built with a cache or a stored secret.** The workflow uses the built-in GitHub token
   and a short-lived signing identity only, so there is no long-lived key to steal.
+- **No image under a version tag before the `release` step.** Until then it is tagged `<version>-candidate`.
 - **No changed release.** Version tags cannot be moved or deleted, and a published release cannot be
   edited.
 
@@ -69,7 +102,8 @@ status` and `/metrics` show them for a running container, so two images can be c
 | Code scanning (CodeQL) and OpenSSF Scorecard | GitHub code scanning, `scorecard.yml` |
 | Image scanned for high and critical vulnerabilities on every pull request, and again on the tagged commit before publishing | `_auto:deploy`, `_manual:release` |
 | The built image is run end to end (mail in, rules, portal sign-in, restart, clean logs) | `scripts/image_smoke.py` in `_auto:deploy` and `_manual:release` |
-| The published image is pulled back by digest with no sign-in, its signature checked, and run end to end on both `linux/amd64` and `linux/arm64` (Apple Silicon, Graviton). The release stays a draft until both pass | `check-published` in `_manual:release` |
+| The candidate is pulled back by digest with no sign-in, its signature checked, scanned, and run end to end on both `linux/amd64` and `linux/arm64` (Apple Silicon, Graviton). The release stays a draft until both pass | `check-published` in `_manual:release` |
+| The image is built once, and the version tag goes only to the digest that passed, in a step a maintainer starts | `promote` in `_manual:release`, `scripts/tested-candidate.sh`, `scripts/release-image.sh` |
 | Data from each of the last three releases upgrades, rolls back and reads the same | `scripts/upgrade_test.py` in `_auto:deploy` |
 | The released image is scanned again every week, on both platforms, against new vulnerability data. A failed run is emailed by GitHub, and the fix is a patch release | `released-image` in `_auto:deploy` |
 | The Kubernetes example is applied to a throwaway cluster that enforces the `restricted` Pod Security Standard | `kubernetes` in `_auto:deploy` |

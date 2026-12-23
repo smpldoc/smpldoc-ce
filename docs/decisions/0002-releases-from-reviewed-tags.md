@@ -34,12 +34,14 @@ c. Specifically:
   short-lived Sigstore identity for signing.
 - The image, the SBOM and the checksums are signed, and the workflow verifies each signature the way a
   user would before it creates the release.
+- The image is built once and tested before it is pushed. It carries a `-candidate` tag until every check
+  passes on it and a person approves its digest; only then does that digest get the version tag.
 - Every action is pinned to a commit SHA and every base image to a digest, and CI fails otherwise.
 - No workflow uses `pull_request_target`.
 - Routine dependency updates wait seven days after a version is published. Security updates do not wait.
 
 ## Consequences
 
-- A release takes one manual step, and nothing reaches users by accident.
+- A release takes two manual steps, starting it and approving its digest, and nothing reaches users by accident.
 - A user can check where an image came from with one command.
 - `tests/test_release_workflow.py` fails if any of these steps is removed from the workflow.

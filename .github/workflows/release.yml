@@ -3,11 +3,11 @@ name: "_manual:release"
 # Publishes a signed container image and a GitHub release. Nothing else in this
 # repository publishes anything: pull requests and pushes to main only build and test.
 #
-# Two ways in:
-#   - Run this workflow by hand on main with a version, such as 0.1.1. The `tag`
-#     job tags that commit and starts this workflow again on the tag, so the
-#     signature identity is the same as for a pushed tag.
-#   - Push a v*.*.* tag. It gets the same checks.
+# Two steps, both started by hand on main with a version, such as 0.1.1:
+#   - `candidate`: the `tag` job tags that commit and starts this workflow again on the tag, so the
+#     signature identity is the same as for a pushed tag. It ends with a tested, signed candidate and a
+#     draft release. Pushing a v*.*.* tag does the same, with the same checks.
+#   - `release`: the `promote` job releases that candidate. Nothing starts this step by itself.
 #
 # Rules (docs/RELEASES.md):
 #   - The tagged commit must already be on main, so only reviewed code is released.
@@ -15,6 +15,8 @@ name: "_manual:release"
 #   - No build cache, no stored secrets: the built-in token and a short-lived
 #     signing identity only.
 #   - No moving `latest` tag. Users pin a version or a digest.
+#   - The image is built once. The same bytes are tested, pushed as VERSION-candidate, signed, checked on
+#     both platforms and, in the `release` step, given the version tag.
 on:
   push:
     tags: ["v*.*.*"]
@@ -24,6 +26,12 @@ on:
         description: "Version to release, such as 0.1.1. Must be in CHANGELOG.md and smpldoc/__init__.py."
         required: true
         type: string
+      step:
+        description: "candidate builds, tests and signs the image. release publishes the candidate that passed."
+        required: false
+        type: choice
+        options: [candidate, release]
+        default: candidate
       minor_or_major:
         description: "Minor or major release. Leave off for a patch, the default (docs/RELEASES.md)."
         required: false
@@ -42,7 +50,7 @@ env:
 
 jobs:
   tag:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.step == 'candidate'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -79,11 +87,14 @@ jobs:
 
   # Runs on every tag run, however the tag was made, and publish waits for it.
   # The same gates as a pull request, on the tagged commit: tests, the upgrade test, and the image built,
-  # scanned and run end to end. Nothing is published until they pass.
+  # scanned and run end to end. Nothing is published until they pass. This is the only build in the release:
+  # the image goes into a file, and later jobs copy that file or its digest. This job has no way to publish.
   test:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 75
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -132,12 +143,41 @@ jobs:
           python scripts/check_repo.py
           python -B scripts/upgrade_test.py
 
-      - name: Build the image to test it (thrown away; publish builds its own without a cache)
-        run: docker build -t smpldoc-ce:release-test .
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Only the labels are used. They are part of the image, so they name the version, not the candidate.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}}
+          labels: |
+            org.opencontainers.image.title=smpldoc Community Edition
+            org.opencontainers.image.licenses=Apache-2.0
+
+      - name: Build the image for both platforms, into a file
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          outputs: type=oci,dest=${{ runner.temp }}/candidate.tar
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+
+      - name: Load this platform's image out of the file
+        run: |
+          skopeo copy "oci-archive:$RUNNER_TEMP/candidate.tar" "docker-archive:$RUNNER_TEMP/image.tar:smpldoc-ce:release-test"
+          docker load -i "$RUNNER_TEMP/image.tar"
 
       - name: Scan the image (high and critical, fixable only)
         run: |
-          docker save smpldoc-ce:release-test -o "$RUNNER_TEMP/image.tar"
           docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" \
             ghcr.io/aquasecurity/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c \
             image --input /image.tar --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
@@ -157,25 +197,34 @@ jobs:
       - name: End-to-end regression test of the image (engine, portal, lifecycle)
         run: python -B scripts/image_smoke.py smpldoc-ce:release-test
 
+      - name: Keep the tested file for the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate
+          path: ${{ runner.temp }}/candidate.tar
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  # Pushes the tested file as VERSION-candidate, signs its digest and prepares a draft release. A version has
+  # one candidate: running this job again pushes the same digest, and a different one is refused.
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     permissions:
       contents: write
       packages: write
       id-token: write
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
+    env:
+      TAG: ${{ github.ref_name }}
+      DIGEST: ${{ needs.test.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -183,39 +232,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          images: ${{ env.IMAGE }}
-          flavor: |
-            latest=false
-          tags: |
-            type=semver,pattern={{version}}
-          labels: |
-            org.opencontainers.image.title=smpldoc Community Edition
-            org.opencontainers.image.licenses=Apache-2.0
+          name: candidate
+          path: ${{ runner.temp }}
 
-      - id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          provenance: mode=max
-          sbom: true
+      - name: Push the tested image as a candidate
+        run: bash scripts/release-image.sh push "$RUNNER_TEMP/candidate.tar" "$IMAGE" "${TAG#v}" "$DIGEST"
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign the image
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
       - name: Verify the signature as a user would
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           cosign verify "${IMAGE}@${DIGEST}" \
             --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v" \
@@ -226,16 +256,13 @@ jobs:
       - name: Software bill of materials for the release
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          image: ${{ env.IMAGE }}@${{ needs.test.outputs.digest }}
           format: cyclonedx-json
           output-file: release/smpldoc-ce-${{ github.ref_name }}.sbom.cdx.json
           upload-artifact: false
           upload-release-assets: false
 
       - name: Sign and check the release files
-        env:
-          TAG: ${{ github.ref_name }}
-          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           cd release
           echo "${IMAGE}@${DIGEST}" > "smpldoc-ce-${TAG}.image.txt"
@@ -251,8 +278,6 @@ jobs:
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           version="${TAG#v}"
           awk -v v="$version" '
@@ -286,15 +311,17 @@ jobs:
             echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
             echo '```'
           } >> notes.md
-          # A draft until check-published passes: nobody sees it, and its files can still be replaced.
+          # A draft until promote: only maintainers see it. A draft left by an earlier run of this job is replaced.
+          if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+          fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md --verify-tag --draft release/*
 
-  # The image publish pushed is a fresh build, not the one the test job ran, and arm64 (Apple Silicon Macs on
-  # Docker Desktop, AWS Graviton) is never run before this point. So pull the published digest back the way a
-  # user would, with no sign-in, check its signature, and run the same end-to-end tests on each platform.
+  # Pull the candidate back by digest the way a user would, with no sign-in, check its signature, and run every
+  # image check on each platform: amd64, and arm64 (Apple Silicon Macs on Docker Desktop, AWS Graviton).
   check-published:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: publish
+    needs: [test, publish]
     strategy:
       fail-fast: false
       matrix:
@@ -304,7 +331,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
-      DIGEST: ${{ needs.publish.outputs.digest }}
+      DIGEST: ${{ needs.test.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -312,7 +339,7 @@ jobs:
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Pull the published image by digest and check its signature, as a user would
+      - name: Pull the candidate by digest and check its signature, as a user would
         run: |
           docker pull "${IMAGE}@${DIGEST}"
           cosign verify "${IMAGE}@${DIGEST}" \
@@ -320,27 +347,96 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
           echo "platform: $(docker image inspect "${IMAGE}@${DIGEST}" --format '{{.Os}}/{{.Architecture}}')"
 
-      - name: Read PDFs and images inside the published image, with the hardening flags
+      - name: Scan the candidate (high and critical, fixable only)
+        run: |
+          docker run --rm ghcr.io/aquasecurity/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c \
+            image --platform "$(docker image inspect "${IMAGE}@${DIGEST}" --format '{{.Os}}/{{.Architecture}}')" \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "${IMAGE}@${DIGEST}"
+
+      - name: Read PDFs and images inside the candidate, with the hardening flags
         run: |
           docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m \
             --tmpfs /tmp:size=64m,noexec,nosuid -e SMPLDOC_TEST_READER=required -v "$PWD/tests:/app/tests:ro" \
             --entrypoint python "${IMAGE}@${DIGEST}" -B -m unittest -v tests.test_local_reader
 
-      - name: End-to-end regression test of the published image (engine, portal, lifecycle)
+      - name: All unit tests inside the candidate, with the hardening flags
+        run: |
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --memory 1g \
+            --tmpfs /tmp:size=256m,noexec,nosuid -e SMPLDOC_TEST_READER=required -v "$PWD:/src:ro" -w /src \
+            --entrypoint python "${IMAGE}@${DIGEST}" -B -m unittest discover -s tests -t .
+
+      - name: End-to-end regression test of the candidate (engine, portal, lifecycle)
         run: python3 -B scripts/image_smoke.py "${IMAGE}@${DIGEST}"
 
-  # Only now does the release show. If check-published fails, the draft and the signed digest stay unannounced:
-  # delete the draft, fix on main and release the next patch.
-  announce:
+  # The last job of the candidate step. `promote` releases only a version whose `ready` job succeeded.
+  ready:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: check-published
+    needs: [test, check-published]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    env:
+      TAG: ${{ github.ref_name }}
+      DIGEST: ${{ needs.test.outputs.digest }}
+    steps:
+      - name: Show the candidate
+        run: |
+          {
+            echo "### ${TAG}: every check passed on both platforms"
+            echo
+            echo "The candidate, which is not released yet:"
+            echo
+            echo '```'
+            echo "${IMAGE}@${DIGEST}"
+            echo '```'
+            echo
+            echo "To release it, run \`_manual:release\` on main with version ${TAG#v} and step \`release\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The release step. The digest that was checked gets the version tag, with no rebuild, and the release shows.
+  # A candidate that fails a check, or is never released, gets neither: delete the draft, fix on main and
+  # release the next patch.
+  promote:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.step == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
+      packages: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: ${{ github.ref_name }}
+      VERSION: ${{ inputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Find the candidate whose every check passed
+        id: candidate
+        run: |
+          digest=$(bash scripts/tested-candidate.sh "$VERSION")
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Check its signature, as a user would
+        env:
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+        run: |
+          cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v${VERSION}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Add the version tag to that digest
+        env:
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+        run: bash scripts/release-image.sh promote "$IMAGE" "$VERSION" "$DIGEST"
+
       - name: Publish the draft release
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+        run: gh release edit "v${VERSION}" --repo "$GITHUB_REPOSITORY" --draft=false
