@@ -273,6 +273,11 @@ class PortalTest(unittest.TestCase):
         self.assertIn(f"/jobs/acme/{self.job.id}", b.get("/?q=invoice&status=held").text)
         self.assertNotIn(f"/jobs/acme/{self.job.id}", b.get("/?q=invoice&status=ready").text)
 
+    def test_a_job_with_no_values_says_so_in_a_sentence_not_an_empty_list(self):
+        text = self.member().get(f"/jobs/acme/{self.job.id}").text
+        self.assertIn('<h2>Values</h2><p class="sd-help">No values read.</p></section>', text)
+        self.assertNotIn("<dl", text)  # a screen reader announces a <dl> as names with values
+
     def test_a_member_moves_a_job_with_the_allowed_actions(self):
         b = self.member()
         r = b.form(f"/jobs/acme/{self.job.id}")

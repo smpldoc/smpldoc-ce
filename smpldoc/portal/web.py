@@ -430,7 +430,8 @@ class Portal:
         conflict = ('<p class="sd-notice sd-notice--warn">Rules disagreed about this job, so it waits for a person.</p>'
                     if job.rule_conflict else "")
         error_html = self._notice(job.error, "warn") if job.error else ""
-        vals = "".join(f'<div><dt>{e(v.name)}</dt><dd>{e(v.value)}</dd></div>' for v in values) or '<p class="sd-help">No values read.</p>'
+        vals = "".join(f'<div><dt>{e(v.name)}</dt><dd>{e(v.value)}</dd></div>' for v in values)
+        vals = f'<dl class="sd-values">{vals}</dl>' if vals else '<p class="sd-help">No values read.</p>'
         doc_list = "".join(f'<li>{e(d.filename)} <span class="sd-help">{e(d.content_type)}, {d.size:,} bytes</span></li>' for d in docs) \
             or '<li class="sd-help">No documents.</li>'
         timeline = "".join(f'<li><span class="sd-mono">{e(ev.at[:19].replace("T", " "))}</span> {e(ev.step)} '
@@ -439,7 +440,7 @@ class Portal:
         body = (f'<p class="sd-meta">{self._badge(job.status)} <span>from {e(job.sender)}</span> '
                 f'<span class="sd-mono">{e(job.created_at[:16].replace("T", " "))}</span> <span>mailbox {e(slug)}</span></p>'
                 f'{self._notice(error)}{conflict}{error_html}'
-                f'<div class="sd-grid"><section class="sd-panel"><h2>Values</h2><dl class="sd-values">{vals}</dl></section>'
+                f'<div class="sd-grid"><section class="sd-panel"><h2>Values</h2>{vals}</section>'
                 f'<section class="sd-panel"><h2>Next step</h2>'
                 + (f'<form method="post" class="sd-row">{self._csrf(session.csrf)}{buttons}</form>' if buttons else "")
                 + forward + ("" if actions else '<p class="sd-help">Nothing to do: this job is finished.</p>')
