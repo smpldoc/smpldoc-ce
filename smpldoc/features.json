@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.7.0",
+      "version": "1.7.1",
       "description": "Ingest, extract, bundle, rules and finish, with retries, step events and resume after a crash",
       "paths": [
         "smpldoc/domain/runner.py",

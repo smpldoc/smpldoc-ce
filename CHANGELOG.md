@@ -23,6 +23,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **An email is never blamed for the relay going away.** However often the connection drops while an email is fetched or
+  acknowledged, it gets no strike and becomes one normal job (`docs/OPERATIONS.md`, "Self-healing").
 - **Watched folders are read while the relay or the inbox bucket cannot be reached.** Their files become jobs as usual,
   and mail is tried again as always (`docs/PLUGINS.md`).
 - **A plugin call uses at most 256 MB of memory**, half of the example container. The limit, and the size of an upload,

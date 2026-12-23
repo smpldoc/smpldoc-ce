@@ -311,6 +311,13 @@ too much memory, or the watchdog ending a hang. A restart reads the file, so the
   with the new job's id in its history. The new job is `held` unless the email's sender was trusted, as for
   any email.
 
+### A relay that goes away in the middle of an email
+
+An email that could not be fetched gets no strike, however often it happens: the relay hands it out again when its
+lease ends. An email that was saved but could not be acknowledged is worked on at once, and is known when it comes
+again, so it stays one job. The log says `message.waits`, and `/health` shows the outage at the next collection
+(`SD-MAIL-101`).
+
 ### Storage that stops taking writes
 
 A full disk, or a storage bucket that refuses or does not answer, is never held against the work that met
