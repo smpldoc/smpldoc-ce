@@ -71,6 +71,8 @@ def run_child(request, timeout=CALL_SECONDS, env=None):
                               input=json.dumps(request).encode(), capture_output=True, timeout=timeout, env=child_env)
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "TimedOut", "reason": f"no answer within {int(timeout)} seconds"}
+    except OSError:  # the machine has no process or memory to spare for it now
+        return {"ok": False, "error": "NotStarted", "reason": "the plugin process could not be started"}
     if done.returncode != 0:
         return {"ok": False, "error": "Crashed", "reason": f"the plugin process ended with code {done.returncode}"}
     try:
@@ -228,20 +230,25 @@ class PluginHost:
         if answer.get("ok"):
             self._works(ref, call, where)
             return answer["result"]
-        if answer.get("error") == "TooLarge":
+        if answer.get("error") == "TooLarge" and call != "list":  # a file, not the folder's listing
             raise MessageTooLarge("the file is over the size limit")
+        self._fails(ref, call, where, answer.get("error"), paused)
+        return None
+
+    def _fails(self, ref, call, where, error, paused=False):
+        """Count one failure of this kind of call. The third in a row marks the action broken and pauses that kind."""
+        state = self._state[ref]
         fails = {**state["fails"], call: state["fails"].get(call, 0) + 1}
         if fails[call] >= FAILS_TO_BREAK and not paused:
             self._set(ref, "broken", "SD-PLUG-102", until={**state["until"], call: self.clock() + PAUSE_SECONDS}, fails=fails)
             self.log({"lane": "engine", "component": "engine.plugins", **where, "event": "plugin.broken", "level": "error",
-                      "code": "SD-PLUG-102", "error": str(answer.get("error"))[:40], "tries": FAILS_TO_BREAK,
+                      "code": "SD-PLUG-102", "error": str(error)[:40], "tries": FAILS_TO_BREAK,
                       "pause_seconds": PAUSE_SECONDS})
             self._save_states()
         else:
             state["fails"] = fails
             self.log({"lane": "engine", "component": "engine.plugins", **where, "event": "plugin.failed", "level": "warn",
-                      "code": "SD-PLUG-101", "error": str(answer.get("error"))[:40], "try": fails[call]})
-        return None
+                      "code": "SD-PLUG-101", "error": str(error)[:40], "try": fails[call]})
 
     def _works(self, ref, call, where):
         """This kind of call works. The action has recovered once no other kind is still failing."""
@@ -310,28 +317,46 @@ class PluginHost:
         return self._seen[ref]
 
     def poll(self, limit):
+        """New files of every watch. Trouble in one is counted against that action alone, as a failed call is: the
+        others, and the mail polled beside them (PluginMailIn), go on."""
         out = []
-        inflight = {(v[0].company_id, v[0].name, v[1], v[2]) for v in self._inflight.values()}
         for p in self._plugins():
             if "watch" not in actions_on(p) or len(out) >= limit:
                 continue
-            listed = self._call(p, "watch", "list")
-            if listed is None:
+            ref = f"{p.company_id}/{p.name}/watch"
+            if self.clock() < self._state[ref]["until"].get("poll", 0):
                 continue
-            seen = self._seen_for(p)
-            if listed["complete"]:
-                seen.keep_only({f["key"] for f in listed["files"]})
-            company = self.store.get_company(p.company_id)
-            for f in self._to_read(p, listed, seen):
-                if len(out) >= limit:
-                    break
-                if seen.has(f["key"], f["etag"]) or (p.company_id, p.name, f["key"], f["etag"]) in inflight:
-                    continue
-                digest = hashlib.sha256(json.dumps([p.company_id, p.name, f["key"], f["etag"], f["size"]]).encode()).hexdigest()[:40]
-                m = Inbound(id=f"plugin:{digest}", receipt=f["key"], sender=f"{p.name}@{DOMAIN}",
-                            recipient=f"{company.slug}@{DOMAIN}", verdict="pass", size=max(f["size"], 0))
-                self._inflight[m.id] = (p, f["key"], f["etag"])
+            where = {"company": p.company_id, "plugin": p.name, "kind": p.kind, "action": "watch", "call": "poll"}
+            try:
+                found = self._poll_one(p, limit - len(out))
+            except Exception as exc:  # its class only: a message may hold a file's name
+                self._fails(ref, "poll", where, type(exc).__name__)
+                continue
+            self._works(ref, "poll", where)
+            for m, taken in found:
+                self._inflight[m.id] = taken
                 out.append(m)
+        return out
+
+    def _poll_one(self, p, limit):
+        """Up to `limit` new files of one watch: [(message, (plugin, key, etag))]."""
+        listed = self._call(p, "watch", "list")
+        if listed is None:
+            return []
+        out, inflight = [], {(v[0].company_id, v[0].name, v[1], v[2]) for v in self._inflight.values()}
+        seen = self._seen_for(p)
+        if listed["complete"]:
+            seen.keep_only({f["key"] for f in listed["files"]})
+        company = self.store.get_company(p.company_id)
+        for f in self._to_read(p, listed, seen):
+            if len(out) >= limit:
+                break
+            if seen.has(f["key"], f["etag"]) or (p.company_id, p.name, f["key"], f["etag"]) in inflight:
+                continue
+            digest = hashlib.sha256(json.dumps([p.company_id, p.name, f["key"], f["etag"], f["size"]]).encode()).hexdigest()[:40]
+            m = Inbound(id=f"plugin:{digest}", receipt=f["key"], sender=f"{p.name}@{DOMAIN}",
+                        recipient=f"{company.slug}@{DOMAIN}", verdict="pass", size=max(f["size"], 0))
+            out.append((m, (p, f["key"], f["etag"])))
         return out
 
     def _to_read(self, p, listed, seen):

@@ -13,6 +13,7 @@ import unittest
 from datetime import datetime, timezone
 from email import message_from_bytes
 from email.utils import parsedate_to_datetime
+from unittest import mock
 
 from smpldoc.domain import levels
 from smpldoc.domain import plugins as pl
@@ -219,6 +220,11 @@ class ChildTest(unittest.TestCase):
                                 "max_bytes": 10, "pad": "x" * (80 << 20)}, timeout=20, env={})
         self.assertEqual((answer["ok"], answer["error"]), (False, "Crashed"))
 
+    def test_a_process_that_cannot_start_is_a_failed_call(self):
+        for error in (BlockingIOError(11, "no process left"), OSError(12, "no memory left")):
+            with mock.patch("smpldoc.plugin_host.subprocess.run", side_effect=error):
+                self.assertEqual(run_child({"kind": "s3"}, env={})["error"], "NotStarted")
+
     def test_an_unknown_module_action_or_call_never_runs(self):
         for request in ({"kind": "nope", "action": "watch", "call": "list"}, {"kind": "s3", "action": "watch", "call": "delete"},
                         {"kind": "s3", "action": "nope", "call": "list"}, {"kind": "s3-watch", "action": "list"},
@@ -265,8 +271,14 @@ class KindInProcessTest(unittest.TestCase):
         answer = self.ask("list", settings={**self.settings, "secret-file": "/nonexistent/secret"})
         self.assertEqual((answer["error"], answer["reason"]), ("CredentialError", "a key file could not be read"))
 
+    def test_a_small_size_limit_is_for_files_not_for_the_listing(self):
+        for i in range(40):
+            self.s3.put(f"in/more-{i}.pdf", b"x")
+        answer = self.ask("list", max_bytes=1000)
+        self.assertTrue(answer["ok"], answer)
+        self.assertGreaterEqual(len(answer["result"]["files"]), 40)
+
     def test_a_long_folder_is_listed_in_part(self):
-        from unittest import mock
         from smpldoc.modules.s3 import watch
         for i in range(4):
             self.s3.put(f"in/{i}.pdf", b"x")

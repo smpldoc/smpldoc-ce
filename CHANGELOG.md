@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A watch in trouble pauses alone, whatever the trouble is.** A plugin process the machine has no room to start, or
+  any other error around a call, counts as a failed call of that action (`SD-PLUG-101`, then `SD-PLUG-102`), while mail
+  and the other plugins carry on.
+- **`SMPLDOC_MAX_MESSAGE_BYTES` limits files, not the folder's listing**, so a small limit works with a full folder.
+
 ## [0.1.6] - 2026-12-23
 
 ### Added
