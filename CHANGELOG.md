@@ -41,8 +41,8 @@ All notable changes to this project are documented here. The format follows
 - **Feature level 3**: one plugin with more than one action. Below it, a plugin with one action is saved the
   way 0.1.5 reads it, so rolling back stays safe (`docs/UPGRADES.md`, "Feature level").
 - **The image that was tested is the image that is released.** `_manual:release` builds the image once and pushes
-  it as `<version>-candidate`. After every check passes on `linux/amd64` and `linux/arm64` and a maintainer
-  approves it, the same digest gets the version tag. The commands to verify a release are the same
+  it as `<version>-candidate`. After every check passes on `linux/amd64` and `linux/arm64`, a second step
+  gives the same digest the version tag. The commands to verify a release are the same
   (`docs/RELEASES.md`, "How a release is made").
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run
   the signed 0.1.5 image by its digest.

@@ -3,11 +3,11 @@ name: "_manual:release"
 # Publishes a signed container image and a GitHub release. Nothing else in this
 # repository publishes anything: pull requests and pushes to main only build and test.
 #
-# Two ways in:
-#   - Run this workflow by hand on main with a version, such as 0.1.1. The `tag`
-#     job tags that commit and starts this workflow again on the tag, so the
-#     signature identity is the same as for a pushed tag.
-#   - Push a v*.*.* tag. It gets the same checks.
+# Two steps, both started by hand on main with a version, such as 0.1.1:
+#   - `candidate`: the `tag` job tags that commit and starts this workflow again on the tag, so the
+#     signature identity is the same as for a pushed tag. It ends with a tested, signed candidate and a
+#     draft release. Pushing a v*.*.* tag does the same, with the same checks.
+#   - `release`: the `promote` job releases that candidate. Nothing starts this step by itself.
 #
 # Rules (docs/RELEASES.md):
 #   - The tagged commit must already be on main, so only reviewed code is released.
@@ -16,7 +16,7 @@ name: "_manual:release"
 #     signing identity only.
 #   - No moving `latest` tag. Users pin a version or a digest.
 #   - The image is built once. The same bytes are tested, pushed as VERSION-candidate, signed, checked on
-#     both platforms and, once a person approves the `release` environment, given the version tag.
+#     both platforms and, in the `release` step, given the version tag.
 on:
   push:
     tags: ["v*.*.*"]
@@ -26,6 +26,12 @@ on:
         description: "Version to release, such as 0.1.1. Must be in CHANGELOG.md and smpldoc/__init__.py."
         required: true
         type: string
+      step:
+        description: "candidate builds, tests and signs the image. release publishes the candidate that passed."
+        required: false
+        type: choice
+        options: [candidate, release]
+        default: candidate
       minor_or_major:
         description: "Minor or major release. Leave off for a patch, the default (docs/RELEASES.md)."
         required: false
@@ -44,7 +50,7 @@ env:
 
 jobs:
   tag:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.step == 'candidate'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -362,62 +368,64 @@ jobs:
       - name: End-to-end regression test of the candidate (engine, portal, lifecycle)
         run: python3 -B scripts/image_smoke.py "${IMAGE}@${DIGEST}"
 
-  # Shows the digest to approve, and whether `promote` will wait for a person.
+  # The last job of the candidate step. `promote` releases only a version whose `ready` job succeeded.
   ready:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [test, check-published]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      actions: read
     env:
-      GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
       DIGEST: ${{ needs.test.outputs.digest }}
     steps:
-      - name: Show the candidate and who approves it
+      - name: Show the candidate
         run: |
-          reviewers=$(gh api "repos/${GITHUB_REPOSITORY}/environments/release" \
-            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length' 2>/dev/null) || reviewers=unknown
-          case "$reviewers" in
-            unknown) approval="The reviewers of the \`release\` environment could not be read. If it has none, \`promote\` runs without waiting." ;;
-            0) approval="The \`release\` environment has no required reviewer, so \`promote\` runs without waiting." ;;
-            *) approval="\`promote\` waits until a reviewer of the \`release\` environment approves it. Reject it and ${TAG} is not released." ;;
-          esac
-          case "$reviewers" in unknown|0) echo "::warning title=Release approval::${approval}" ;; esac
           {
             echo "### ${TAG}: every check passed on both platforms"
             echo
-            echo "Digest to approve:"
+            echo "The candidate, which is not released yet:"
             echo
             echo '```'
             echo "${IMAGE}@${DIGEST}"
             echo '```'
             echo
-            echo "$approval"
+            echo "To release it, run \`_manual:release\` on main with version ${TAG#v} and step \`release\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Waits for a reviewer of the `release` environment (repository Settings, Environments). Then the digest that
-  # was checked gets the version tag, with no rebuild, and the release shows. A candidate that is rejected or
-  # fails a check gets neither: delete the draft, fix on main and release the next patch.
+  # The release step. The digest that was checked gets the version tag, with no rebuild, and the release shows.
+  # A candidate that fails a check, or is never released, gets neither: delete the draft, fix on main and
+  # release the next patch.
   promote:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, check-published, ready]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.step == 'release'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment:
-      name: release
     permissions:
+      actions: read
       contents: write
       packages: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: ${{ github.ref_name }}
-      DIGEST: ${{ needs.test.outputs.digest }}
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Find the candidate whose every check passed
+        id: candidate
+        run: |
+          digest=$(bash scripts/tested-candidate.sh "$VERSION")
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Check its signature, as a user would
+        env:
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+        run: |
+          cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v${VERSION}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -425,15 +433,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: The release is ready to show
-        id: release
-        run: |
-          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
-          echo "draft=${draft}" >> "$GITHUB_OUTPUT"
-
-      - name: Add the version tag to the approved digest
-        run: bash scripts/release-image.sh promote "$IMAGE" "${TAG#v}" "$DIGEST"
+      - name: Add the version tag to that digest
+        env:
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+        run: bash scripts/release-image.sh promote "$IMAGE" "$VERSION" "$DIGEST"
 
       - name: Publish the draft release
-        if: steps.release.outputs.draft == 'true'
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+        run: gh release edit "v${VERSION}" --repo "$GITHUB_REPOSITORY" --draft=false
