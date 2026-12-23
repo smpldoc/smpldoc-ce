@@ -33,8 +33,16 @@ class Metrics:
             self._cycles += 1
             self._attempt = self._success = self._clock()
             self._ok = True
-            for k in OUTCOMES:
-                self._jobs[k] += int(getattr(summary, k, 0) or 0)
+            self._count(summary)
+
+    def handled(self, summary):
+        """Jobs handled in a cycle whose mail source could not be reached."""
+        with self._lock:
+            self._count(summary)
+
+    def _count(self, summary):
+        for k in OUTCOMES:
+            self._jobs[k] += int(getattr(summary, k, 0) or 0)
 
     def failed(self):
         with self._lock:

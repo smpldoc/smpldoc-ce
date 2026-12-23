@@ -69,6 +69,14 @@ class LoopTest(unittest.TestCase):
                             for l in logs))
         self.assertNotIn("secret", json.dumps(logs))
 
+    def test_jobs_handled_while_the_relay_is_down_reach_the_metrics(self):
+        error = RelayError("down")
+        error.summary = Summary()
+        seen = mock.Mock()
+        run_loop(mock.Mock(**{"run_once.side_effect": error}), Heartbeat(), 30, lambda _s: True, lambda _l: None, metrics=seen)
+        seen.handled.assert_called_once_with(error.summary)
+        seen.failed.assert_called_once_with()
+
     def test_unexpected_errors_are_logged_by_class_only_and_do_not_stop_the_loop(self):
         class R:
             def run_once(self):

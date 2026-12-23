@@ -105,6 +105,10 @@ class Runner:
                 self.mail.nack(message)
                 summary.deferred += 1
         self._check_flow()
+        trouble = getattr(self.mail, "trouble", None)
+        if trouble is not None:  # the mail source is down; the plugins' files were handled all the same
+            trouble.summary = summary
+            raise trouble
         return summary
 
     # ---- self-healing (docs/OPERATIONS.md) ------------------------------------------------------

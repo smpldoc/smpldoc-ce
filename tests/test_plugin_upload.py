@@ -7,8 +7,10 @@ safe path piece; the child process only writes the keys it is given, so a file n
 the folder the template names."""
 import json
 import os
+import re
 import tempfile
 import unittest
+from pathlib import Path
 
 from smpldoc.domain import plugins as pl
 from smpldoc.domain.errors import RuleTimeout
@@ -136,6 +138,21 @@ class KindTest(unittest.TestCase):
                          "args": {"items": [{"key": "out/big.bin", "data": pl.encode_bytes(data)}]}}, timeout=30, env={})
         self.assertEqual(got, {"ok": True, "result": {"written": 1}})
         self.assertEqual(self.s3.objects["out/big.bin"], data)
+
+    def test_an_upload_as_large_as_a_raised_size_limit_goes_through_the_child(self):
+        data = os.urandom(35_000_000)
+        got = run_child({"kind": "s3", "action": "put", "call": "put", "settings": self.settings, "max_bytes": 36_000_000,
+                         "args": {"items": [{"key": "out/big.bin", "data": pl.encode_bytes(data)}]}}, timeout=60, env={})
+        self.assertEqual(got, {"ok": True, "result": {"written": 1}})
+        self.assertEqual(len(self.s3.objects["out/big.bin"]), len(data))
+
+    def test_a_call_may_use_half_the_example_container_and_more_only_with_a_raised_size_limit(self):
+        from smpldoc.plugin_host import limits
+        compose = (Path(__file__).resolve().parents[1] / "compose.yaml").read_text()
+        container = int(re.search(r"mem_limit: (\d+)m", compose).group(1)) << 20
+        self.assertLessEqual(limits(25_000_000)[0], container // 2)
+        self.assertGreater(limits(100_000_000)[0], 4 * 100_000_000)
+        self.assertGreater(limits(100_000_000)[1], 100_000_000 * 4 // 3)
 
 
 class HostTest(unittest.TestCase):

@@ -266,6 +266,7 @@ Every way in has a size limit, checked before the data is read into memory:
 | One email | 25 MB | `SMPLDOC_MAX_MESSAGE_BYTES` (up to 100 MB) |
 | One file for the reader | 25 MB, 100 pages | `SMPLDOC_READER_MAX_PAGES` |
 | One reader program | 120 seconds a call, 512 MB of memory | fixed |
+| One plugin call | 60 seconds, 256 MB of memory | grows with `SMPLDOC_MAX_MESSAGE_BYTES` |
 | One forward | 10 MB, 32 files | `SMPLDOC_MAX_FORWARD_BYTES` |
 | The container | 512 MB of memory, 128 processes | `mem_limit`, `pids_limit` in `compose.yaml` |
 
