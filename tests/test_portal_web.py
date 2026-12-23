@@ -4,10 +4,12 @@ import re
 import tempfile
 import unittest
 from http.cookies import SimpleCookie
+from pathlib import Path
 from urllib.parse import urlencode
 
 from smpldoc.config import load
 from smpldoc.main import _open
+from smpldoc.portal import web
 from smpldoc.portal.accounts import Accounts
 from smpldoc.portal.web import Portal, Request
 
@@ -285,6 +287,12 @@ class PortalTest(unittest.TestCase):
         b = self.member()
         self.assertIn(f"/jobs/acme/{self.job.id}", b.get("/?q=invoice&status=held").text)
         self.assertNotIn(f"/jobs/acme/{self.job.id}", b.get("/?q=invoice&status=ready").text)
+
+    def test_every_command_box_scrolls_by_keyboard(self):
+        source = Path(web.__file__).read_text(encoding="utf-8")
+        boxes = re.findall(r"<pre[^>]*>", source)
+        self.assertTrue(boxes)
+        self.assertEqual(set(boxes), {'<pre class="sd-code" tabindex="0">'})
 
     def test_a_job_with_no_values_says_so_in_a_sentence_not_an_empty_list(self):
         text = self.member().get(f"/jobs/acme/{self.job.id}").text
