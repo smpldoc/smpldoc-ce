@@ -1,7 +1,7 @@
 import unittest
 
-from smpldoc.adapters.aws_creds import Credentials
-from smpldoc.adapters.s3_inbox import S3Error, S3Inbox, endpoint_for
+from smpldoc.adapters.aws_creds import CredentialError, Credentials
+from smpldoc.adapters.s3_inbox import InboxError, InboxRefused, S3Error, S3Inbox, endpoint_for
 from tests.contracts import MailInContract, RAW
 from tests.fake_s3 import ACCESS, REGION, SECRET, FakeS3
 
@@ -141,6 +141,17 @@ class S3InboxBehaviourTest(unittest.TestCase):
     def test_a_missing_bucket_is_an_error_not_an_empty_inbox(self):
         with self.assertRaises(S3Error):
             inbox(self.s3, bucket="nope").poll(1)
+
+    def test_refused_or_missing_credentials_are_told_apart_from_an_outage(self):
+        class NoKeys:
+            def get(self):
+                raise CredentialError("no AWS credentials")
+        for credentials in (Static(secret="wrong"), NoKeys()):
+            with self.assertRaises(InboxRefused):
+                inbox(self.s3, credentials=credentials).poll(1)
+        with self.assertRaises(InboxError) as down:
+            inbox(self.s3, endpoint="http://127.0.0.1:1", timeout=1).poll(1)
+        self.assertNotIsInstance(down.exception, InboxRefused)
 
     def test_an_unreachable_endpoint_is_an_error(self):
         with self.assertRaises(S3Error):

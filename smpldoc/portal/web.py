@@ -430,6 +430,9 @@ class Portal:
         conflict = ('<p class="sd-notice sd-notice--warn">Rules disagreed about this job, so it waits for a person.</p>'
                     if job.rule_conflict else "")
         error_html = self._notice(job.error, "warn") if job.error else ""
+        if job.status == "held" and any(ev.step == "ingest" and ev.outcome == "held" for ev in events):
+            error_html += self._notice("The sender could not be verified (no passing SPF or DKIM check), so this job waits for "
+                                       "a person. Check that the message is genuine before you move it on.", "warn")
         vals = "".join(f'<div><dt>{e(v.name)}</dt><dd>{e(v.value)}</dd></div>' for v in values)
         vals = f'<dl class="sd-values">{vals}</dl>' if vals else '<p class="sd-help">No values read.</p>'
         doc_list = "".join(f'<li>{e(d.filename)} <span class="sd-help">{e(d.content_type)}, {d.size:,} bytes</span></li>' for d in docs) \

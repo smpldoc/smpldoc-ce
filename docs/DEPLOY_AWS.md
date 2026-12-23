@@ -71,7 +71,8 @@ aws ses set-active-receipt-rule-set --region eu-west-1 --rule-set-name smpldoc-m
 
 ## 4. Run smpldoc-ce on a small EC2 instance
 
-Launch the smallest instance that fits (for example a `t4g.nano` or `t4g.micro`) **with the stack's
+Launch a small instance with at least 1 GB of memory, since the container may use up to 512 MB (for example a
+`t4g.micro`) **with the stack's
 instance profile** (`InstanceProfileName`). The container reaches the role through the instance metadata
 service, which by default is one network hop away from the instance, so allow two hops and require tokens:
 
@@ -161,8 +162,8 @@ for `/data` (an EBS volume; SQLite should not live on a network file system) and
 
 | You see | Likely cause |
 |---|---|
-| `no AWS credentials` in the logs | Instance profile not attached, or the metadata hop limit is still 1 |
-| `S3 refused the credentials (403)` | Wrong bucket or region setting, or the role is not the stack's |
+| `SD-MAIL-105` in the logs | The bucket refused the container, or the container has no credentials: the instance profile is not attached, the metadata hop limit is still 1, the bucket or region setting is wrong, or the role is not the stack's |
+| `SD-MAIL-101` with `InboxError` | The bucket did not answer, or answered with an error. Check outbound HTTPS and the bucket name |
 | Nothing in `inbox/` | MX not live yet, rule set not active, or the domain identity is not verified |
 | Mail sits in `quarantine/` | It was too large, or `inbox/` had no mailbox folder: the stack's rule sets one |
 | Job is `held` | The sender failed SPF and DKIM, so it was not trusted |

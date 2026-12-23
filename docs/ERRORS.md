@@ -43,6 +43,12 @@ Ask the sender for smaller files, or raise SMPLDOC_MAX_MESSAGE_BYTES (up to 100 
 
 Mail is not affected and the report is sent again in 10 minutes. If it repeats, the relay may not know the call: set SMPLDOC_RELAY_HEALTH=off, or check outbound HTTPS to SMPLDOC_RELAY_URL.
 
+### SD-MAIL-105
+
+**error.** The inbox bucket refused this container's credentials, or the container has none.
+
+Mail waits in the bucket. Check that the machine has its role (or the AWS_* settings), that the role may read this bucket, and that the bucket and region settings are right. docs/DEPLOY_AWS.md, Troubleshooting.
+
 ## The collection cycle (`RUN`)
 
 ### SD-RUN-101

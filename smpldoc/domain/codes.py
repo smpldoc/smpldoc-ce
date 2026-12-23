@@ -38,6 +38,9 @@ CODES = {
     "SD-MAIL-104": ("warn", "The relay did not take this container's health report (SMPLDOC_RELAY_HEALTH=on).",
                     "Mail is not affected and the report is sent again in 10 minutes. If it repeats, the relay may not "
                     "know the call: set SMPLDOC_RELAY_HEALTH=off, or check outbound HTTPS to SMPLDOC_RELAY_URL."),
+    "SD-MAIL-105": ("error", "The inbox bucket refused this container's credentials, or the container has none.",
+                    "Mail waits in the bucket. Check that the machine has its role (or the AWS_* settings), that the role may "
+                    "read this bucket, and that the bucket and region settings are right. docs/DEPLOY_AWS.md, Troubleshooting."),
     "SD-READ-101": ("warn", "Reading a document failed. It will be tried again.",
                     "Nothing to do unless SD-READ-102 follows for the same trace."),
     "SD-READ-102": ("error", "Reading a document failed on every attempt. The job is marked failed.",

@@ -17,7 +17,7 @@ from . import hooks
 from . import plugins as plugins_mod
 from . import reading as rd
 from .deliver import build_outgoing
-from .errors import ForwardError, IntegrationError, MessageTooLarge, SmpldocError, StorageDown
+from .errors import ForwardError, IntegrationError, MessageTooLarge, RuleTimeout, SmpldocError, StorageDown
 from .intake import parse_mail, slug_from_recipient
 from .models import Attachment, Document, Inbound, NewDocument, NewValue
 from . import rules as rules_mod
@@ -65,7 +65,7 @@ class Runner:
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
                  max_forward_files=32, integration=None, hook_secret=None, log=None, clock=time.time, pause_after=3,
                  pause_seconds=300, max_message_bytes=25_000_000, strikes=None, pulse=None, stall_minutes=60,
-                 outputs=None):
+                 outputs=None, pick=None):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
@@ -81,6 +81,7 @@ class Runner:
         self.integration, self.hook_secret = integration, hook_secret  # webhooks
         # upload plugins (docs/PLUGINS.md): find(company_id, name) -> plugin or None; put(plugin, [(key, bytes)]) -> count
         self.outputs = outputs
+        self.pick = pick or plugins_mod.pick  # which file names a plugin's pattern takes
         self._checks = {}  # job id -> (checks done, next check time) for slow webhooks; a restart checks at once
         self.max_message_bytes = max_message_bytes
         self.strikes = strikes if strikes is not None else Strikes()  # docs/OPERATIONS.md
@@ -500,7 +501,10 @@ class Runner:
         fields = {"company": self.store.get_company(cid).slug, "job": job.id, "created": job.created_at, "plugin": plugin.name}
         try:
             settings = plugins_mod.action_settings(plugin.settings, plugins_mod.out_action(plugin) or "put")
-            plan = plugins_mod.plan_upload(settings, fields, [(d.filename, d) for d in docs], values)
+            plan = plugins_mod.plan_upload(settings, fields, [(d.filename, d) for d in docs], values, pick=self.pick)
+        except RuleTimeout:
+            self.store.add_event(cid, job.id, "send", "failed", 1, "PatternTimedOut")
+            return fail("PatternTimedOut", "held")
         except (plugins_mod.PluginError, KeyError, re.error):
             self.store.add_event(cid, job.id, "send", "failed", 1, "PathError")
             return fail("PathError", "held")

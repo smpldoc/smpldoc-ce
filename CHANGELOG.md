@@ -10,6 +10,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A job held for its sender says so on its page**: the sender could not be verified, so a person checks it.
+- **`SD-MAIL-105`: the inbox bucket refused the container's credentials, or it has none.** Other trouble reaching
+  the inbox bucket is logged as `SD-MAIL-101`, like trouble reaching the relay (`docs/ERRORS.md`).
+- **A Put `files` pattern is matched under the same 2-second limit as rules.** One that takes longer holds the job
+  with `PatternTimedOut` (`docs/modules/s3.md`).
 - **The engine waits out a storage outage.** When the disk is full, or the storage bucket refuses or does not
   answer, mail goes back to its source and jobs wait without a strike, `/health` shows `engine.storage` as
   `down` with the code `SD-STORE-106`, and everything carries on by itself once writes work again

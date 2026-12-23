@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 from smpldoc.adapters.relay_pull import RelayError
 from smpldoc.adapters.sqlite_store import SqliteStore
@@ -84,6 +85,16 @@ class LoopTest(unittest.TestCase):
                 raise RelayAuthError("401")
         _, logs, _ = self.loop(R())
         self.assertEqual((logs[0]["code"], logs[0]["level"]), ("SD-MAIL-102", "error"))
+
+    def test_the_inbox_bucket_has_the_codes_of_collecting_mail(self):
+        from smpldoc.adapters.s3_inbox import InboxError, InboxRefused
+        for exc, code, level in ((InboxError("S3 answered 500"), "SD-MAIL-101", "warn"),
+                                 (InboxRefused("S3 refused the credentials (403)"), "SD-MAIL-105", "error")):
+            runner = mock.Mock(**{"run_once.side_effect": exc})
+            _, logs, waited = self.loop(runner)
+            self.assertEqual(logs[0], {"lane": "engine", "component": "engine.mail_in", "event": "inbox_error", "level": level,
+                                       "code": code, "error": type(exc).__name__})
+            self.assertEqual(waited, [60, 120, 240])
 
     def test_a_crash_is_not_swallowed(self):
         class Crash(BaseException):

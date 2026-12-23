@@ -521,7 +521,19 @@ def piece(text: str, limit: int = 120) -> str:
     return re.sub(r"[^A-Za-z0-9._ -]", "_", str(text)).strip()[:limit].strip()
 
 
-def plan_upload(settings: dict, fields: dict, files, values=()) -> list:
+def pick(pattern: str, names) -> list:
+    """Whether each file name matches, in order. The service runs this in a time-limited process
+    (adapters/rules_guard.py), as it does rules: a regular expression cannot be interrupted."""
+    match = re.compile(pattern)
+    return [match.search(name[:255]) is not None for name in names]
+
+
+def pick_json(text: str) -> str:
+    raw = json.loads(text)
+    return json.dumps(pick(raw["pattern"], raw["names"]))
+
+
+def plan_upload(settings: dict, fields: dict, files, values=(), pick=pick) -> list:
     """Where each of a job's files goes: [(key, ref)], for files [(filename, ref)] whose name matches. With
     values=json a last entry (key, bytes) holds the values. fields: company, job, created (ISO time), plugin.
     PluginError when the path needs a value the job lacks, or two entries would share a path."""
@@ -554,8 +566,10 @@ def plan_upload(settings: dict, fields: dict, files, values=()) -> list:
         pieces = [p if p.strip(" .") else "_" for p in key.split("/")]
         return "/".join(pieces)[:MAX_KEY].rstrip("/") or "_"
 
-    match = re.compile(settings["files"]) if settings["files"] else None
-    plan = [(render(name), ref) for name, ref in files if match is None or match.search(name[:255])]
+    files = list(files)
+    if settings["files"] and files:
+        files = [f for f, wanted_one in zip(files, pick(settings["files"], [name for name, _ in files]), strict=True) if wanted_one]
+    plan = [(render(name), ref) for name, ref in files]
     if settings["values"] == "json":
         body = json.dumps({"job": fields["job"], "values": [[n, v] for n, v in values]}, ensure_ascii=False).encode()
         plan.append((render("values.json"), body))
