@@ -52,6 +52,9 @@ The journal is the fourth record: who changed what, kept for good
 | `ms` | on step lines | How long that attempt took |
 | `error` | on failures | The error's class name only, never its message |
 
+Every event, with what it means and the fields it carries, is in [EVENTS.md](EVENTS.md), so a person or an AI assistant can
+read a log without the source.
+
 A job's lines, in order, are its trace: when each step ran, how long it took, which attempt failed,
 and the portal action that moved it. The portal shows the same steps on the job's page.
 
@@ -94,7 +97,7 @@ curl -s http://127.0.0.1:8080/health
 |---|---|---|
 | `engine.mail_in` | Collecting mail from the relay or the inbox bucket | `degraded`: new mail waits at its source |
 | `engine.runner` | The loop that runs each collection | `down` |
-| `engine.extract` | Reading documents | `degraded`: other jobs carry on |
+| `engine.extract` | Reading documents | `degraded`: other jobs carry on. `SD-READ-104` when at least 5 of the last 20 documents could not be read |
 | `engine.storage` | The journal, originals, bundles and saved results | `down`: nothing can be saved, so mail and jobs wait ([below](#storage-that-stops-taking-writes)) |
 | `engine.rules` | Routing rules | `degraded`: jobs wait for a person |
 | `engine.deliver` | Forwarding by email | `degraded`: forwards wait in the queue |
@@ -146,6 +149,8 @@ on a domain through a proxy (`SMPLDOC_PORTAL=public`), block `/metrics` at the p
 | `smpldoc_next_collect_timestamp_seconds` | gauge | When the relay said the next collection is due. `0` if it has not said |
 | `smpldoc_collect_errors_total` | counter | Collections that failed since the container started |
 | `smpldoc_jobs_total{outcome}` | counter | Jobs handled since the start: `completed`, `failed`, `held`, `delivered` and more |
+| `smpldoc_documents_total{result}` | counter | PDFs and images given to the reader: `read`, or why not: `unreadable`, `timeout`, `encrypted`, `too-large`, `too-many-pages`, `no-reader` |
+| `smpldoc_problems_total{code,level}` | counter | Warnings and errors, by their code from [ERRORS.md](ERRORS.md). Every code is listed from the start, at `0` |
 | `smpldoc_relay_waiting_messages` | gauge | Emails still waiting at the relay after the last collection. Shown only when the relay says |
 | `smpldoc_last_cycle_seconds` | gauge | How long the last good cycle took |
 | `smpldoc_cycle_seconds_total` | counter | Time spent in good cycles. `rate()` of it is the share of time the runner is busy |
@@ -183,7 +188,12 @@ time() - smpldoc_last_collect_success_timestamp_seconds > 1800
 | Is mail piling up at the relay? | `smpldoc_relay_waiting_messages > 100` |
 | Are collections failing? | `increase(smpldoc_collect_errors_total[1h]) > 3` |
 | Did any job fail today? | `increase(smpldoc_jobs_total{outcome="failed"}[1d]) > 0` |
+| Which problems came up in the last hour? | `increase(smpldoc_problems_total[1h]) > 0` |
+| What share of documents cannot be read? | `sum(increase(smpldoc_documents_total{result!="read"}[1d])) / sum(increase(smpldoc_documents_total[1d]))` |
 | Is the container up at all? | `up{job="smpldoc"} == 0` |
+
+Ready-made rules for these are in [`deploy/monitoring/smpldoc-rules.yaml`](../deploy/monitoring/smpldoc-rules.yaml), in the
+format Prometheus, Mimir and Grafana Cloud read.
 
 Mail the container has not collected waits at the relay, so an alert can wait for working hours.
 
@@ -274,6 +284,13 @@ A message over the limit is **not fetched**. It shows in the portal as a failed 
 its sender and no files, and the log says `SD-MAIL-103`. It is acknowledged at the relay, so it is
 never handed out again. A file the reader cannot handle is noted on the job (`too-large`,
 `too-many-pages`, `timeout`) and the rest of the job carries on.
+
+### Documents that cannot be read
+
+One file that cannot be read is noted on its job (`SD-READ-103`, with the reason) and the job carries on. When at least 5 of
+the last 20 documents cannot be read, `/health` and the portal say so (`SD-READ-104`): that points at the scanner, the sender
+or the machine rather than at one file. It clears by itself when newer documents can be read, or after a day. Files that
+are locked with a password or over a limit are not counted: the reader works.
 
 ### A job that keeps breaking
 

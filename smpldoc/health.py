@@ -53,10 +53,10 @@ class Health:
         self._cleared = dict.fromkeys(PARTS, True)
         self._live = {}  # part -> a function that says what is wrong with it now
 
-    def watch(self, part, problem):
+    def watch(self, part, problem, only=True):
         """Ask the part itself what is wrong now, instead of reading it from the last line it wrote: a part made of many
-        pieces works only when all of them do. problem() -> (code, wall time) or None."""
-        self._live[part] = problem
+        pieces works only when all of them do. problem() -> (code, wall time) or None. only=False: ask as well as read."""
+        self._live[part] = (problem, only)
 
     def observe(self, fields):
         """Called by the log for every line, written or not."""
@@ -75,14 +75,15 @@ class Health:
 
     def snapshot(self):
         now, out = self.clock(), {}
-        live = {part: ask() for part, ask in list(self._live.items())}
+        live = {part: (ask(), only) for part, (ask, only) in list(self._live.items())}
         with self._lock:
             for part, (critical, label) in PARTS.items():
                 problem = self._problem[part]
                 active = problem is not None and not self._cleared[part] and now - problem[2] < CLEARS_AFTER
                 if part in live:
-                    active = live[part] is not None
-                    problem = live[part] or problem
+                    said, only = live[part]
+                    if said or only:
+                        active, problem = said is not None, said or problem
                 if part in self._off:
                     status = "off"
                 elif active:

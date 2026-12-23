@@ -23,6 +23,7 @@ from smpldoc.config import ConfigError, load
 from smpldoc.domain import bundle, levels
 from smpldoc.domain.levels import JournalTooNew
 from smpldoc.domain.runner import Runner
+from smpldoc.domain.trend import ReadingTrend
 from smpldoc.exposure import ExposureError, check_exposure, probe_host, self_check
 from smpldoc.health import Health, health_route
 from smpldoc.http_server import Heartbeat, Route, build_server, default_routes, supervise
@@ -552,7 +553,10 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     # Health per part (docs/OPERATIONS.md): fed by every log line, served at /health.
     health = Health(version=__version__, off=[part for part, off in (("engine.deliver", mail_out is None),
                                                                       ("ui.portal", config.portal == "off")) if off])
-    log = Log(write, version=__version__, level=config.log_level, observe=health.observe)
+    trend = ReadingTrend()
+    health.watch("engine.extract", trend.problem, only=False)
+    watchers = [health.observe, trend.observe]
+    log = Log(write, version=__version__, level=config.log_level, observe=lambda line: [see(line) for see in watchers])
     beat = Heartbeat()
     routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + [health_route(health)] + list(extra_routes)
     mail_in, metrics = build_mail_in(config, env), None
@@ -562,6 +566,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         from smpldoc.features import versions
         metrics = Metrics(version=__version__, waiting=lambda: getattr(mail_in, "waiting", None), health=health, features=versions())
         routes.append(metrics_route(metrics))
+        watchers.append(metrics.observe)
     # The portal's own pages, probed like protected routes: signed out, they must refuse.
     probes = [Route("/", None, public=False), Route("/admin", None, public=False)] if config.portal != "off" else []
     try:

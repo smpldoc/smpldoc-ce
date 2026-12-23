@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Every problem is a number you can alert on.** `/metrics` counts each warning and error by its code
+  (`smpldoc_problems_total`) and each PDF and image by whether it could be read (`smpldoc_documents_total`), all from
+  `0` at the start. Ready-made alert rules are in `deploy/monitoring/smpldoc-rules.yaml` (`docs/OPERATIONS.md`, "Alerts").
+- **`/health` and the portal say when many documents cannot be read** (`SD-READ-104`): at least 5 of the last 20.
+  Each one is logged with its reason (`SD-READ-103`).
+- **`docs/EVENTS.md` explains every event in the log**, so a person or an AI assistant can read a log on its own.
+
 ### Fixed
 
 - **Watched folders are read while the relay or the inbox bucket cannot be reached.** Their files become jobs as usual,

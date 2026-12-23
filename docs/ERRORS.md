@@ -95,6 +95,20 @@ Nothing to do unless SD-READ-102 follows for the same trace.
 
 Open the job. A damaged or password-protected file cannot be read. Otherwise reprocess it (job-action COMPANY JOB reprocess).
 
+### SD-READ-103
+
+**warn.** One document could not be read. The job carries on with what the rest of it says.
+
+The reason is on the line: encrypted, too-large, too-many-pages, unreadable, timeout or no-reader. Open the job and read the document yourself.
+
+### SD-READ-104
+
+**warn.** At least 5 of the last 20 documents could not be read.
+
+Open a few of those jobs. The same scanner or sender behind all of them points there: scan straight, in black and white, at 300 dpi. With the reason timeout, give the container more CPU; with no-reader, run the published image.
+
+Shown on `/health` and in the portal, not written to the log. It clears when newer documents can be read, or after a day.
+
 ## Bundles and saved results (`STORE`)
 
 ### SD-STORE-101

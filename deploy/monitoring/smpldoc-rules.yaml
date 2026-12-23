@@ -1,0 +1,34 @@
+# Example alert rules for smpldoc (docs/OPERATIONS.md, "Alerts"). Prometheus, Grafana Cloud and Mimir read this
+# format. Turn the numbers on with SMPLDOC_METRICS=on, collect them under job="smpldoc", then change the limits
+# to suit how much you receive.
+groups:
+  - name: smpldoc
+    rules:
+      - alert: SmpldocDown
+        expr: up{job="smpldoc"} == 0
+        for: 5m
+        annotations:
+          summary: The container does not answer.
+      - alert: SmpldocPartNotWorking
+        expr: smpldoc_component_up == 0
+        for: 10m
+        annotations:
+          summary: "{{ $labels.component }} is not working. The code is on /health."
+      - alert: SmpldocMailNotCollected
+        expr: time() - smpldoc_last_collect_success_timestamp_seconds > 1800
+        for: 5m
+        annotations:
+          summary: No mail was collected for 30 minutes.
+      - alert: SmpldocJobsFailing
+        expr: sum(increase(smpldoc_jobs_total{outcome="failed"}[1h])) > 3
+        annotations:
+          summary: More than 3 jobs failed in the last hour.
+      - alert: SmpldocDocumentsUnreadable
+        expr: sum(increase(smpldoc_documents_total{result!="read"}[1d])) / sum(increase(smpldoc_documents_total[1d])) > 0.25
+        for: 1h
+        annotations:
+          summary: More than 1 in 4 documents of the last day could not be read.
+      - alert: SmpldocErrors
+        expr: increase(smpldoc_problems_total{level="error"}[1h]) > 0
+        annotations:
+          summary: "{{ $labels.code }} was logged. docs/ERRORS.md says what it means and what to do."

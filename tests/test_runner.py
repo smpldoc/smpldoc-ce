@@ -931,6 +931,18 @@ class ReadDocuments(RunnerCase):
         (event,) = [e for e in self.store.list_events(self.acme.id, job.id) if e.step == "bundle"]
         self.assertEqual(event.detail, "1 written")
 
+    def test_the_log_says_which_documents_were_read_and_why_one_was_not(self):
+        for reader, want in ((FakeReader(), {"event": "document.read", "level": "debug", "source": "ocr", "pages": 1, "kind": "pdf"}),
+                             (FakeReader(fail="timeout"), {"event": "document.unread", "level": "warn", "code": "SD-READ-103",
+                                                           "reason": "timeout", "kind": "pdf"})):
+            lines = []
+            self.deliver(scan_mail(files=((f"{want['event']}.pdf", b"%PDF-1.4 " + want["event"].encode()),)).replace(
+                b"<scan@x.test>", f"<{want['event']}@x.test>".encode()))
+            self.run_bundled(reader=reader, log=lines.append)
+            (line,) = [x for x in lines if x["event"].startswith("document.")]
+            self.assertEqual({k: line[k] for k in want}, want)
+            self.assertIn("trace", line)
+
     def test_the_kind_comes_from_the_bytes_and_each_file_is_read_once(self):
         reader = FakeReader()
         png, tif, jpg = b"\x89PNG\r\n\x1a\n..", b"II*\x00..", b"\xff\xd8\xff.."

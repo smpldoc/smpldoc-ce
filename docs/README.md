@@ -28,6 +28,7 @@ Every page, grouped by what you are trying to do.
 | Page | What it covers |
 | --- | --- |
 | [OPERATIONS.md](OPERATIONS.md) | Logs, health per part, metrics and alerts, self-healing, and how much one container takes |
+| [EVENTS.md](EVENTS.md) | Every event in the log: what it means and the fields it carries |
 | [ERRORS.md](ERRORS.md) | Every error code in the log: what happened and what to do |
 | [RECOVERY.md](RECOVERY.md) | Back up, recover from a failure, and move to another machine or cloud |
 | [UPGRADES.md](UPGRADES.md) | Move to a new release and back: check it, switch, watch it, roll back |

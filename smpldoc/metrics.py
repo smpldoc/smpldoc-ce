@@ -7,6 +7,8 @@ came from mail. Counters start again at zero when the container restarts.
 import threading
 import time
 
+from smpldoc.domain.codes import CODES
+from smpldoc.domain.reading import CODES as UNREAD
 from smpldoc.http_server import Route
 
 OUTCOMES = ("completed", "failed", "held", "skipped", "rejected", "deferred", "delivered", "delivery_failed")
@@ -22,6 +24,9 @@ class Metrics:
         self._ok = False
         self._errors = 0
         self._jobs = dict.fromkeys(OUTCOMES, 0)
+        # Every code and result from the start at 0, so the first one after a start already counts as an increase.
+        self._problems = dict.fromkeys(CODES, 0)
+        self._documents = dict.fromkeys(("read", *sorted(UNREAD)), 0)
         self._cycle = self._busy = 0.0
         self._cycles = 0
 
@@ -43,6 +48,16 @@ class Metrics:
     def _count(self, summary):
         for k in OUTCOMES:
             self._jobs[k] += int(getattr(summary, k, 0) or 0)
+
+    def observe(self, fields):
+        """Called for every log line, written or not: each code is counted, and each document that went to the reader."""
+        code, event = fields.get("code"), fields.get("event")
+        result = "read" if event == "document.read" else fields.get("reason") if event == "document.unread" else None
+        with self._lock:
+            if code in self._problems:
+                self._problems[code] += 1
+            if result in self._documents:
+                self._documents[result] += 1
 
     def failed(self):
         with self._lock:
@@ -72,6 +87,10 @@ class Metrics:
                 ("smpldoc_collect_errors_total", "counter", "Collections that failed since the start.", [("", self._errors)]),
                 ("smpldoc_jobs_total", "counter", "Jobs handled since the start, by outcome.",
                  [(f'{{outcome="{k}"}}', v) for k, v in self._jobs.items()]),
+                ("smpldoc_documents_total", "counter", "PDFs and images given to the reader since the start, by result.",
+                 [(f'{{result="{k}"}}', v) for k, v in self._documents.items()]),
+                ("smpldoc_problems_total", "counter", "Warnings and errors since the start, by code (docs/ERRORS.md).",
+                 [(f'{{code="{k}",level="{CODES[k][0]}"}}', v) for k, v in self._problems.items()]),
                 ("smpldoc_last_cycle_seconds", "gauge", "How long the last good cycle took.", [("", round(self._cycle, 3))]),
                 ("smpldoc_cycle_seconds_total", "counter",
                  "Time spent in good cycles since the start: its rate is the share of time the runner is busy.",
