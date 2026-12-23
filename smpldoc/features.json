@@ -74,7 +74,7 @@
       ]
     },
     "mail-in-s3": {
-      "version": "1.0.1",
+      "version": "1.1.0",
       "description": "Read mail SES wrote to a bucket, trusting only SES's own verdict header",
       "paths": [
         "smpldoc/adapters/s3_inbox.py"
@@ -237,7 +237,7 @@
       ]
     },
     "portal": {
-      "version": "1.6.3",
+      "version": "1.7.0",
       "description": "The web portal: jobs and job moves for members; people, forward targets, plugins and the relay for admins",
       "paths": [
         "smpldoc/portal/__init__.py",
@@ -256,7 +256,7 @@
       ]
     },
     "feature-versions": {
-      "version": "1.0.6",
+      "version": "1.0.5",
       "description": "Each feature's own version, shown by `status` and `/metrics`",
       "paths": [
         "smpldoc/features.json",
@@ -292,7 +292,7 @@
       ]
     },
     "log-lanes": {
-      "version": "1.5.1",
+      "version": "1.6.0",
       "description": "Log lines in lanes, with a named part, an error code and the job id as the trace",
       "paths": [
         "smpldoc/logs.py",
