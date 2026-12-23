@@ -299,6 +299,18 @@ class PortalTest(unittest.TestCase):
         self.assertIn('<h2>Values</h2><p class="sd-help">No values read.</p></section>', text)
         self.assertNotIn("<dl", text)  # a screen reader announces a <dl> as names with values
 
+    def test_a_job_held_for_its_sender_says_so(self):
+        b = self.member()
+        page = f"/jobs/acme/{self.job.id}"
+        self.assertNotIn("could not be verified", b.get(page).text)  # held for another reason
+        store = _open(self.config)
+        store.add_event(self.acme.id, self.job.id, "ingest", "held")
+        store.close()
+        self.assertIn("The sender could not be verified", b.get(page).text)
+        b.form(page)
+        b.post(page, {"action": "review"})
+        self.assertNotIn("could not be verified", b.get(page).text)
+
     def test_a_member_moves_a_job_with_the_allowed_actions(self):
         b = self.member()
         r = b.form(f"/jobs/acme/{self.job.id}")

@@ -14,7 +14,8 @@ from smpldoc.adapters.fs_blob import FileBlob
 from smpldoc.adapters.fs_bundle_store import FileBundleStore
 from smpldoc.adapters.fs_bundle import BundleReadError, read_bundle_dir
 from smpldoc.adapters.plain_text import PlainTextExtractor
-from smpldoc.adapters.rules_guard import GuardedEvaluator
+from smpldoc.adapters.rules_guard import GuardedEvaluator, GuardedPicker
+from smpldoc.adapters.s3_inbox import InboxError, InboxRefused
 from smpldoc.cli_admin import COMMANDS as ADMIN_COMMANDS, clean, run_admin
 from smpldoc.adapters.relay_pull import RelayAuthError, RelayBusy, RelayError
 from smpldoc.adapters.sqlite_store import SqliteStore
@@ -98,6 +99,12 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
             else:
                 log({"lane": "engine", "component": "engine.mail_in", "event": "relay_error", "level": "warn",
                      "code": "SD-MAIL-101", "error": type(exc).__name__})
+        except InboxError as exc:
+            errors += 1
+            metrics.failed()
+            refused = isinstance(exc, InboxRefused)
+            log({"lane": "engine", "component": "engine.mail_in", "event": "inbox_error", "level": "error" if refused else "warn",
+                 "code": "SD-MAIL-105" if refused else "SD-MAIL-101", "error": type(exc).__name__})
         except Exception as exc:  # the message may hold document text: log the class only
             errors += 1
             metrics.failed()
@@ -597,7 +604,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
                     mail_out=mail_out, evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
                     integration=WebhookOut(), hook_secret=config.hook_secret, log=log,
                     max_message_bytes=config.max_message_bytes, strikes=FileStrikes(config.data_dir), pulse=pulse.tick,
-                    stall_minutes=config.stall_minutes, outputs=plugins)
+                    stall_minutes=config.stall_minutes, outputs=plugins, pick=GuardedPicker())
     accounts = portal = None
     collect = Collector(stop, data_dir=config.data_dir) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":
