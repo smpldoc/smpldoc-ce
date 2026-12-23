@@ -33,7 +33,7 @@ on:
         options: [candidate, release]
         default: candidate
       minor_or_major:
-        description: "Minor or major release. Leave off for a patch, the default (docs/RELEASES.md)."
+        description: "Minor or major release. Off for bug fixes only, on for new features (docs/RELEASES.md)."
         required: false
         type: boolean
         default: false

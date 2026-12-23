@@ -13,6 +13,13 @@ All notable changes to this project are documented here. The format follows
   and the other plugins carry on.
 - **`SMPLDOC_MAX_MESSAGE_BYTES` limits files, not the folder's listing**, so a small limit works with a full folder.
 
+### Changed
+
+- The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the
+  signed 0.1.6 image by its digest.
+- **The version number says what a release holds**: the third number is bug fixes, the second is new features
+  (`docs/RELEASES.md`, "Versions").
+
 ## [0.1.6] - 2026-12-23
 
 ### Added
