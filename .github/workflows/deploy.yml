@@ -80,7 +80,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the image
-        run: docker build -t smpldoc-ce:ci .
+        run: python3 -B scripts/build_image.py smpldoc-ce:ci
       # kind and kubectl come with the runner image, like Docker itself. The cluster's node image is
       # downloaded: kind's own image for the kind on the runner, pinned by digest and pulled from Google's
       # public mirror of Docker Hub (mirror.gcr.io), which serves the same digest and needs no login.
@@ -144,7 +144,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the image
-        run: docker build -t smpldoc-ce:ci .
+        run: python3 -B scripts/build_image.py smpldoc-ce:ci
       - name: Read PDFs and images inside the image, with the hardening flags
         run: |
           docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m \

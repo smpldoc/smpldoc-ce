@@ -1,6 +1,7 @@
 # smpldoc-ce image. The base is pinned by digest; Dependabot proposes updates within Python 3.15 only.
 # It is Docker's official Python image, pulled from Amazon ECR Public (public.ecr.aws/docker/library), which
-# serves the same images by the same digests as Docker Hub and needs no login. No build tools and no Python
+# serves the same images by the same digests as Docker Hub and needs no login. CI asks Docker Hub when it does not
+# answer (scripts/build_image.py). No build tools and no Python
 # packages: the app is the standard library plus the files in smpldoc/. The build applies Debian's
 # security fixes to the packages already there, because the upstream image can lag them.
 #
