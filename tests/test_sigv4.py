@@ -35,6 +35,7 @@ class SigV4Test(unittest.TestCase):
 
     def test_the_query_is_sorted_and_encoded_the_aws_way(self):
         self.assertEqual(canonical_query("prefix=a b&list-type=2&x=%7E+"), "list-type=2&prefix=a%20b&x=~%20")
+        self.assertEqual(canonical_query("prefix=&list-type=2"), "list-type=2&prefix=")  # an empty value is signed too
         self.assertEqual(canonical_query(""), "")
 
     def test_a_session_token_is_signed(self):

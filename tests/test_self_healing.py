@@ -185,6 +185,18 @@ class Watchdog(unittest.TestCase):
         clock.now += 10_000
         self.assertEqual(p.stuck_for(), 0)
 
+    def test_an_engine_that_has_not_started_is_not_hung(self):
+        clock = Clock()
+        p = Pulse(clock)
+        clock.now += 10_000
+        self.assertEqual(p.stuck_for(), 0)
+
+    def test_the_watchdog_checks_a_tenth_of_the_limit_apart_from_a_second_to_a_minute(self):
+        for limit, every, expected in ((5, None, 1.0), (100, None, 10.0), (900, None, 60.0), (900, 7, 7)):
+            waits = []
+            watch(Pulse(), limit, lambda f: None, lambda: None, lambda s, waits=waits: waits.append(s) or True, every=every)
+            self.assertEqual(waits, [expected], (limit, every))
+
     def test_busy_with_no_progress_counts_up(self):
         clock = Clock()
         p = Pulse(clock)

@@ -314,6 +314,9 @@ class Forwarding(RunnerCase):
         self.runner(mail_out=self.out, **kw).run_once()
         return self.only_job()
 
+    def deliveries(self, job):
+        return [(e.outcome, e.detail) for e in self.store.list_events(job.company_id, job.id) if e.step == "deliver"]
+
     def test_a_forward_rule_sends_the_mail_and_finishes_the_job(self):
         self.rule("To accounts", "forward", ("subject", "invoice"), target="accounts")
         job = self.run_one(attachments=[("inv.txt", "Ref: A1\n")])
@@ -360,6 +363,7 @@ class Forwarding(RunnerCase):
         self.store.delete_target(self.acme.id, "accounts")
         job = self.run_one()
         self.assertEqual((job.status, job.error), ("ready", "ForwardError"))
+        self.assertEqual(self.deliveries(job), [("failed", "ForwardError")])
         self.store.close()
         self.setUp()
         self.rule("To accounts", "forward", ("subject", "invoice"), target="accounts")
@@ -367,6 +371,7 @@ class Forwarding(RunnerCase):
         self.runner().run_once()  # no mail_out configured
         job = self.only_job()
         self.assertEqual((job.status, job.error), ("ready", "NotConfigured"))
+        self.assertEqual(self.deliveries(job), [("failed", "NotConfigured")])
 
     def test_too_much_to_email_is_a_permanent_failure(self):
         self.rule("To accounts", "forward", ("subject", "invoice"), target="accounts")

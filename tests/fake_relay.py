@@ -109,6 +109,11 @@ class FakeRelay:
         self.queue.append({"id": f"m{self._n}", "receipt": f"r{self._n}/x y", "sender": sender,
                            "recipient": recipient, "verdict": verdict, "size": len(raw), "raw": raw})
 
+    def end_leases(self):
+        """The lease on every message handed out and not answered runs out: each one waits in the queue again."""
+        self.queue[:0] = self.inflight.values()
+        self.inflight.clear()
+
     def close(self):
         self.server.shutdown()
         self.server.server_close()

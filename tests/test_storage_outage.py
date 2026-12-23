@@ -196,6 +196,9 @@ class ReadAgain(Case):
         self.assertTrue(self.store.move_job(self.acme.id, job.id, [job.status], "extracting"))
         self.runner().run_once()
 
+    def ingested(self, job):
+        return [e.outcome for e in self.store.list_events(self.acme.id, job.id) if e.step == "ingest"]
+
     def test_reprocessing_reads_the_email_in_full_as_a_new_job(self):
         for message_id in ("<m1@x>", ""):
             with self.subTest(message_id=message_id):
@@ -204,6 +207,7 @@ class ReadAgain(Case):
                 self.reprocess(old)
                 new = next(j for j in self.jobs() if j.id != old.id)
                 self.assertEqual((new.status, new.subject, new.sender), ("ready", "Docs", "s@x.test"))
+                self.assertEqual(self.ingested(new), ["ok"])  # its history starts like any other job's
                 self.assertIn("a.txt", [d.filename for d in self.store.list_documents(self.acme.id, new.id)])
                 self.assertIn("7", [v.value for v in self.store.list_field_values(self.acme.id, new.id)])
                 self.assertEqual(self.store.get_job(self.acme.id, old.id).status, "closed")
@@ -215,6 +219,7 @@ class ReadAgain(Case):
         self.reprocess(old)
         new = next(j for j in self.jobs() if j.id != old.id)
         self.assertEqual(new.status, "held")
+        self.assertEqual(self.ingested(new), ["held"])
 
     def test_doing_it_twice_or_after_a_crash_makes_one_job(self):
         old = self.set_aside()

@@ -192,6 +192,18 @@ class JobsCliTest(unittest.TestCase):
 
 
 class EndToEndTest(unittest.TestCase):
+    def test_a_first_run_makes_its_data_folder_private(self):
+        relay = FakeRelay()
+        self.addCleanup(relay.close)
+        with tempfile.TemporaryDirectory() as d:
+            data, stop = os.path.join(d, "data"), threading.Event()
+            stop.set()  # one cycle, then the end
+            env = {"SMPLDOC_DATA_DIR": data, "SMPLDOC_RELAY_URL": relay.url, "SMPLDOC_RELAY_TOKEN": "tok",
+                   "SMPLDOC_PORT": str(free_port())}
+            err = io.StringIO()
+            self.assertEqual(main(["run"], env, out=io.StringIO(), err=err, stop=stop), 0, err.getvalue())
+            self.assertEqual(stat.S_IMODE(os.stat(data).st_mode), 0o700)
+
     def test_run_pulls_mail_processes_it_and_serves_health(self):
         relay = FakeRelay()
         self.addCleanup(relay.close)
@@ -228,6 +240,7 @@ class EndToEndTest(unittest.TestCase):
                 stop.set()
                 t.join(15)
             self.assertEqual(result, [0])
+            self.assertEqual((relay.queue, relay.inflight), ([], {}), "a collected mail was not acknowledged")
             self.assertNotIn("tok", err.getvalue())
             self.assertNotIn("Invoice", err.getvalue())  # no document text in logs
 

@@ -95,6 +95,21 @@ class HealthTest(unittest.TestCase):
         self.assertEqual(self.status("ui.portal"), "ok")
         self.assertEqual(self.health.snapshot()["ui.portal"]["last_problem"]["code"], "SD-UI-201")
 
+    def test_a_part_asked_directly_answers_for_now_and_keeps_its_last_problem(self):
+        now = []
+        self.health.watch("engine.plugins", lambda: now[-1] if now else None)
+
+        def part():
+            p = self.health.snapshot()["engine.plugins"]
+            return p["status"], p["code"], (p["last_problem"] or {}).get("code")
+        self.assertEqual(part(), ("unknown", None, None))
+        now.append(("SD-PLUG-101", 1765706400.0))  # nothing logged yet: its own answer is enough
+        self.assertEqual(part(), ("degraded", "SD-PLUG-101", "SD-PLUG-101"))
+        self.health.observe(line("engine.plugins", "plugin.broken", "error", "SD-PLUG-102"))
+        self.assertEqual(part(), ("degraded", "SD-PLUG-101", "SD-PLUG-101"))
+        now.append(None)
+        self.assertEqual(part(), ("ok", None, "SD-PLUG-102"))
+
     def test_lifecycle_lines_and_unknown_parts_change_nothing(self):
         before = self.health.snapshot()
         self.health.observe(line("lifecycle.container", "started"))

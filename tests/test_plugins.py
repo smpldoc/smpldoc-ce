@@ -10,6 +10,9 @@ import os
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
+from email import message_from_bytes
+from email.utils import parsedate_to_datetime
 
 from smpldoc.domain import levels
 from smpldoc.domain import plugins as pl
@@ -346,6 +349,7 @@ class HostTest(unittest.TestCase):
         self.assertEqual(mail.subject, "in/a.pdf")
         self.assertEqual([(p.filename, p.content_type, p.data) for p in mail.parts], [("a.pdf", "application/pdf", b"AAA")])
         self.assertTrue(mail.message_id)
+        self.assertEqual(parsedate_to_datetime(message_from_bytes(raw)["Date"]), datetime(1970, 1, 1, tzinfo=timezone.utc))
         self.assertEqual(parse_mail(self.host.fetch(m)).message_id, mail.message_id)  # the same file, the same id
         self.assertEqual(self.host.poll(10), [])  # in flight: not handed out twice
         self.host.ack(m)

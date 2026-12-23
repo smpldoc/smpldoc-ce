@@ -4,8 +4,10 @@ The parsers are tested everywhere with recorded engine output. The tests that ru
 need them installed; CI runs them inside the built image, where they always are."""
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from smpldoc.adapters import local_reader as lr
 from smpldoc.domain import reading as rd
@@ -131,6 +133,28 @@ class MissingEnginesTest(unittest.TestCase):
         with self.assertRaises(rd.ReadError) as c:
             reader.read("png", b"\x89PNG\r\n\x1a\n" + b"x" * 20)
         self.assertEqual(c.exception.code, "too-large")
+
+
+class FailingProgramTest(unittest.TestCase):
+    def test_what_a_program_wrote_before_it_failed_is_never_kept(self):
+        scratch = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, scratch)
+        output = {"pdftotext": BBOX.encode(), "pdftoppm": b"pixels", "tesseract": TSV.encode()}
+
+        def read(kind, data, failing=None):
+            """Every program writes good output; the failing one then ends with an error."""
+            def run(argv, **kw):
+                name = next(a for a in argv if a in output)
+                return subprocess.CompletedProcess(argv, int(name == failing), output[name], b"")
+            with mock.patch.object(lr.subprocess, "run", run):
+                return lr.LocalReader(scratch, which=lambda name: name).read(kind, data)
+        for kind, data, used in (("png", b"\x89PNG\r\n\x1a\n", ["tesseract"]),
+                                 ("pdf", b"%PDF-1.4", ["pdftotext", "pdftoppm", "tesseract"])):
+            self.assertEqual(len(read(kind, data).pages), 2, kind)
+            for name in used:
+                with self.subTest(kind=kind, failing=name), self.assertRaises(rd.ReadError) as c:
+                    read(kind, data, failing=name)
+                self.assertEqual(c.exception.code, "unreadable")
 
 
 @needs_engines

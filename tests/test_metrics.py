@@ -23,6 +23,11 @@ def lines(text):
     return [l for l in text.splitlines() if l and not l.startswith("#")]
 
 
+def samples(text):
+    """{name with labels: value} for every sample on the page."""
+    return {name: float(value) for name, value in (line.rsplit(" ", 1) for line in lines(text))}
+
+
 class MetricsTest(unittest.TestCase):
     def setUp(self):
         self.now = [1_800_000_000.0]
@@ -72,6 +77,52 @@ class MetricsTest(unittest.TestCase):
     def test_the_relay_queue_shows_when_the_relay_said_it(self):
         m = Metrics(clock=lambda: 0, version="1", waiting=lambda: 7, features={"webhook": "0.2.0"})
         self.assertIn("smpldoc_relay_waiting_messages 7", m.render())
+
+    def test_the_whole_page_has_the_value_of_everything_that_happened(self):
+        states = {"engine.runner": "ok", "engine.rules": "unknown", "engine.extract": "degraded", "engine.storage": "down",
+                  "engine.deliver": "off"}
+        health = SimpleNamespace(snapshot=lambda: {part: {"status": status} for part, status in states.items()})
+        m = Metrics(clock=lambda: self.now[0], version="9.9.9", waiting=lambda: 4, health=health,
+                    features={"webhook": "0.2.0", "runner": "1.0.0"})
+        m.collected(SimpleNamespace(completed=1, failed=2, held=3, skipped=4, rejected=5, deferred=6, delivered=7,
+                                    delivery_failed=8), seconds=1.23456)
+        self.now[0] += 60
+        m.collected(SimpleNamespace(completed=10, failed=None), seconds=2)  # what a summary leaves out counts as none
+        self.now[0] += 60
+        m.failed()
+        m.failed()
+        m.paced(300)
+        self.assertEqual(samples(m.render()), {
+            'smpldoc_info{version="9.9.9"}': 1,
+            'smpldoc_feature_info{feature="webhook",version="0.2.0"}': 1,
+            'smpldoc_feature_info{feature="runner",version="1.0.0"}': 1,
+            "smpldoc_last_collect_success_timestamp_seconds": 1_800_000_060,
+            "smpldoc_last_collect_attempt_timestamp_seconds": 1_800_000_120,
+            "smpldoc_last_collect_ok": 0,
+            "smpldoc_next_collect_timestamp_seconds": 1_800_000_420,
+            "smpldoc_collect_errors_total": 2,
+            'smpldoc_jobs_total{outcome="completed"}': 11,
+            'smpldoc_jobs_total{outcome="failed"}': 2,
+            'smpldoc_jobs_total{outcome="held"}': 3,
+            'smpldoc_jobs_total{outcome="skipped"}': 4,
+            'smpldoc_jobs_total{outcome="rejected"}': 5,
+            'smpldoc_jobs_total{outcome="deferred"}': 6,
+            'smpldoc_jobs_total{outcome="delivered"}': 7,
+            'smpldoc_jobs_total{outcome="delivery_failed"}': 8,
+            "smpldoc_last_cycle_seconds": 2,
+            "smpldoc_cycle_seconds_total": 3.235,
+            "smpldoc_cycles_total": 2,
+            'smpldoc_component_up{component="engine.runner"}': 1,
+            'smpldoc_component_up{component="engine.rules"}': 1,
+            'smpldoc_component_up{component="engine.extract"}': 0,
+            'smpldoc_component_up{component="engine.storage"}': 0,
+            "smpldoc_relay_waiting_messages": 4,
+        })
+
+    def test_an_empty_queue_is_a_zero_and_an_unknown_one_is_left_out(self):
+        for waiting, shown in ((0, 0), (1, 1), (None, None), (-1, None), ("7", None)):
+            page = samples(Metrics(clock=lambda: 0, version="1", waiting=lambda waiting=waiting: waiting).render())
+            self.assertEqual(page.get("smpldoc_relay_waiting_messages"), shown, repr(waiting))
 
     def test_every_line_is_a_number_with_no_text_from_mail(self):
         self.m.collected(SimpleNamespace(completed=1))

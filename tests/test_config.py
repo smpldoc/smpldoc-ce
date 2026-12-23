@@ -29,14 +29,22 @@ class ConfigTest(unittest.TestCase):
             empty = os.path.join(d, "e")
             with open(empty, "w") as f:
                 f.write("\n")
-            for path in ("/nope/missing", empty):
-                with self.assertRaises(ConfigError):
+            for path, why in (("/nope/missing", "could not be read"), (empty, "is empty")):
+                with self.assertRaises(ConfigError) as e:
                     load({"SMPLDOC_RELAY_URL": BASE["SMPLDOC_RELAY_URL"], "SMPLDOC_RELAY_TOKEN_FILE": path})
+                self.assertEqual(str(e.exception), f"SMPLDOC_RELAY_TOKEN_FILE {why}")
 
     def test_relay_is_required_for_running(self):
         with self.assertRaises(ConfigError):
             load({})
         self.assertIsNone(load({}, need_relay=False).relay_url)
+
+    def test_a_relay_needs_both_its_address_and_a_token(self):
+        with tempfile.TemporaryDirectory() as d:  # an empty data folder: no token saved by `link`
+            for name in BASE:
+                with self.assertRaises(ConfigError, msg=f"only {name}") as e:
+                    load({name: BASE[name], "SMPLDOC_DATA_DIR": d})
+                self.assertIn("a relay token are required", str(e.exception))
 
     def test_a_typo_in_a_setting_name_is_an_error(self):
         with self.assertRaises(ConfigError):
