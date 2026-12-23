@@ -336,11 +336,17 @@ class Runner:
             kind = rd.sniff(data) if self.reader is not None and doc.kind != "body" else ""
             if not kind:
                 continue
+            where, started = {"trace": job.id, "company": job.company_id, "kind": kind}, self.clock()
             try:
                 readings[doc.id] = reading = self.reader.read(kind, data)
             except rd.ReadError as e:
                 readings[doc.id] = e.code
+                self.log({"lane": "engine", "component": "engine.extract", **where, "event": "document.unread", "level": "warn",
+                          "code": "SD-READ-103", "reason": e.code, "ms": int((self.clock() - started) * 1000)})
                 continue
+            self.log({"lane": "engine", "component": "engine.extract", **where, "event": "document.read", "level": "debug",
+                      "source": "ocr" if any(p.source == "ocr" for p in reading.pages) else "pdf-text",
+                      "pages": len(reading.pages), "ms": int((self.clock() - started) * 1000)})
             values += [NewValue(doc.id, f.name, f.value) for f in rd.label_fields(reading)]
         return values
 

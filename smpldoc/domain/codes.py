@@ -46,6 +46,13 @@ CODES = {
     "SD-READ-102": ("error", "Reading a document failed on every attempt. The job is marked failed.",
                     "Open the job. A damaged or password-protected file cannot be read. Otherwise reprocess it "
                     "(job-action COMPANY JOB reprocess)."),
+    "SD-READ-103": ("warn", "One document could not be read. The job carries on with what the rest of it says.",
+                    "The reason is on the line: encrypted, too-large, too-many-pages, unreadable, timeout or no-reader. "
+                    "Open the job and read the document yourself."),
+    "SD-READ-104": ("warn", "At least 5 of the last 20 documents could not be read.",
+                    "Open a few of those jobs. The same scanner or sender behind all of them points there: scan straight, in "
+                    "black and white, at 300 dpi. With the reason timeout, give the container more CPU; with no-reader, run "
+                    "the published image."),
     "SD-STORE-101": ("warn", "Writing a document's bundle failed. It will be tried again.",
                      "Nothing to do unless SD-STORE-102 follows for the same trace."),
     "SD-STORE-102": ("error", "Writing a document's bundle failed on every attempt. The job is marked failed.",
