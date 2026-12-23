@@ -26,6 +26,7 @@ from smpldoc.domain.reading import Page, Reading, ReadError, Word
 MAX_SIDE_PX = 5000  # the long side of a drawn PDF page, in pixels
 ASSUMED_DPI = 300  # images rarely say their real size; scanners mostly use 300
 MIN_TEXT_CHARS = 20  # fewer letters and digits than this on a PDF page: read the pixels too, keep what found more
+MAX_PICTURES, PICTURE_SIDE_PX, MAX_PICTURE_BYTES = 5, 2000, 15_000_000  # what an AI reader is sent (docs/modules/openrouter.md)
 EXT = {"pdf": "pdf", "tiff": "tif", "jpeg": "jpg", "png": "png"}
 _ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "OMP_THREAD_LIMIT": "1"}
 _BAD_XML = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")
@@ -91,6 +92,36 @@ class LocalReader:
                            (("ocr", "tesseract", versions["tesseract"]),))
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+    def pictures(self, kind: str, data: bytes) -> list:
+        """The document's first pages as pictures an AI model takes: [(content type, bytes)]. Empty when there is no way to
+        make them: a file that does not open, a TIFF, or pictures too large to send."""
+        if kind in ("png", "jpeg"):
+            out = [(f"image/{kind}", data)]
+        elif kind == "pdf" and self.tools["pdftoppm"] and len(data) <= self.max_bytes:
+            out = self._draw(data)
+        else:
+            return []
+        return out if sum(len(p) for _, p in out) <= MAX_PICTURE_BYTES else []
+
+    def _draw(self, data):
+        os.makedirs(self.scratch, mode=0o700, exist_ok=True)
+        work, out = tempfile.mkdtemp(prefix="draw-", dir=self.scratch), []
+        try:
+            path = os.path.join(work, "in.pdf")
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+                f.write(data)
+            for n in range(1, MAX_PICTURES + 1):
+                done = self._run(["pdftoppm", "-f", str(n), "-l", str(n), "-scale-to", str(PICTURE_SIDE_PX), "-gray", "-png",
+                                  "-singlefile", path], cwd=work, timeout=30)
+                if done.returncode != 0 or not done.stdout:
+                    break  # past the last page, or a page that cannot be drawn
+                out.append(("image/png", done.stdout))
+        except ReadError:  # a page took too long: what was drawn before it is sent
+            pass
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        return out
 
     def _read_pdf(self, work, path, versions):
         done = self._run(["pdftotext", "-f", "1", "-l", str(self.max_pages + 1), "-bbox-layout", "-enc", "UTF-8", path, "-"],

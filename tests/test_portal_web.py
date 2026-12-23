@@ -299,6 +299,15 @@ class PortalTest(unittest.TestCase):
         self.assertIn('<h2>Values</h2><p class="sd-help">No values read.</p></section>', text)
         self.assertNotIn("<dl", text)  # a screen reader announces a <dl> as names with values
 
+    def test_a_job_read_by_an_ai_model_says_so_while_it_waits(self):
+        b, page = self.member(), f"/jobs/acme/{self.job.id}"
+        store = _open(self.config)
+        store.add_event(self.acme.id, self.job.id, "ai-read", "held", 1, "read total; unclear: customer (cut-short)")
+        store.close()
+        text = b.get(page).text
+        self.assertIn("went to your AI model", text)
+        self.assertIn("unclear: customer (cut-short)", text)
+
     def test_a_job_held_for_its_sender_says_so(self):
         b = self.member()
         page = f"/jobs/acme/{self.job.id}"

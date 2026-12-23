@@ -24,6 +24,7 @@ from email.message import EmailMessage
 from email.utils import formatdate
 from pathlib import Path
 
+from smpldoc.domain.answer_form import judge
 from smpldoc.domain.errors import MessageTooLarge
 from smpldoc.domain.models import Inbound
 from smpldoc.domain.plugins import (DOMAIN, PluginError, action_settings, actions_on, decode_bytes, encode_bytes,
@@ -39,6 +40,8 @@ CODE = ("import resource, sys; m, c = int(sys.argv[2]), int(sys.argv[3]); "
 # the trust store the operator set. Nothing else, so a plugin never sees another setting or secret.
 CHILD_ENV = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_SHARED_CREDENTIALS_FILE", "AWS_PROFILE",
              "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR")
+# A module that has no business with the platform's own credentials never sees them.
+NO_AWS = frozenset({"openrouter"})
 CALL_SECONDS = 60
 MEMORY_BYTES = 256 << 20  # half of the example container (compose.yaml, deploy/kubernetes), so a call never crowds out the engine
 MIN_REQUEST = 40_000_000
@@ -74,7 +77,8 @@ class PluginRefused(Exception):
 def run_child(request, timeout=CALL_SECONDS, env=None):
     """One call into a module's action, in its own process. Always returns {"ok": ...}; never raises."""
     env = os.environ if env is None else env
-    child_env = {"LANG": "C.UTF-8", **{k: env[k] for k in CHILD_ENV if env.get(k)}}
+    child_env = {"LANG": "C.UTF-8", **{k: env[k] for k in CHILD_ENV if env.get(k)
+                                          and not (k.startswith("AWS_") and request.get("kind") in NO_AWS)}}
     try:
         memory, size = limits(int(request.get("max_bytes") or 0))
         done = subprocess.run([sys.executable, "-I", "-B", "-c", CODE, ROOT, str(memory), str(int(timeout) + 5), str(size)],
@@ -158,6 +162,7 @@ class PluginHost:
         self._state = {}  # company/name -> {"state", "code", "since", "at", "setup", "fails": {call: in a row}, "until": {call: time}}
         self._unread = {}  # company/name/action -> {(key, etag): None}: files a read failed for, the longest ago first
         self._seen = {}
+        self.notes = {}  # company/name/action -> a line to show beside its state (smpldoc/second_reader.py)
         self._inflight = {}  # message id -> (plugin, key, etag)
 
     # ---- the plugins and their state, per action -------------------------------------------
@@ -190,14 +195,16 @@ class PluginHost:
         return out
 
     def _vet(self, plugin):
-        """The full check of one saved setup before it runs: its settings (vet_plugin), and that its key id file, which
-        is sent to the bucket's address, is not one of the container's own secrets. PluginError says why not."""
+        """The full check of one saved setup before it runs: its settings (vet_plugin), and that a file whose content is
+        sent to the service is not one of the container's own secrets. PluginError says why not."""
         settings = vet_plugin(plugin.name, plugin.kind, plugin.settings)
-        if "key-id-file" in settings:
+        for sent in ("key-id-file", "key-file"):
+            if sent not in settings:
+                continue
             secrets = [v for k, v in self.env.items() if k.startswith("SMPLDOC_") and k.endswith("_FILE") and v]
             own = {os.path.realpath(p) for p in (*secrets, os.path.join(self.data_dir, "relay_token"))}  # link.py saves it there
-            if os.path.realpath(settings["key-id-file"]) in own:
-                raise PluginError("key-id-file is one of the container's own secrets; name a file made for this plugin")
+            if os.path.realpath(settings[sent]) in own:
+                raise PluginError(f"{sent} is one of the container's own secrets; name a file made for this plugin")
         return settings
 
     def _set(self, ref, state, code, **extra):
@@ -215,7 +222,8 @@ class PluginHost:
         return ("SD-PLUG-102", max(broken)) if broken else None
 
     def states(self):
-        return {ref: {k: v for k, v in s.items() if k in ("state", "code", "since")} for ref, s in self._state.items()}
+        return {ref: {**{k: v for k, v in s.items() if k in ("state", "code", "since")},
+                      **({"note": self.notes[ref]} if self.notes.get(ref) else {})} for ref, s in self._state.items()}
 
     def _save_states(self):
         try:
@@ -235,7 +243,11 @@ class PluginHost:
         paused = self.clock() < state["until"].get(call, 0)
         if paused and call != "fetch":  # poll() picks what may be read during a pause
             return None
-        answer = self.run(self._request(plugin, action, call, args), timeout=self.timeout, env=self.env)
+        return self._settle(plugin, action, call, self.run(self._request(plugin, action, call, args), timeout=self.timeout, env=self.env), paused)
+
+    def _settle(self, plugin, action, call, answer, paused=False):
+        """Count what one call brought: its result, or None for a failure."""
+        ref = f"{plugin.company_id}/{plugin.name}/{action}"
         where = {"company": plugin.company_id, "plugin": plugin.name, "kind": plugin.kind, "action": action, "call": call}
         if answer.get("ok"):
             self._works(ref, call, where)
@@ -285,7 +297,12 @@ class PluginHost:
                 said.append(f"{action}: {answer.get('error')}: {answer.get('reason') or 'no details'}")
                 continue
             s, got = action_settings(settings, action), answer["result"]
-            if action == "put":
+            if plugin.kind == "openrouter":
+                good = not judge(got.get("text"), [tuple(f) for f in got["fields"]]).problems
+                ok = ok and good
+                said.append(f"{action}: {got.get('model') or s['model']} " + ("answers, and fills in the form" if good else
+                            "answers, but does not keep to the form; choose another model"))
+            elif action == "put":
                 said.append(f"put can reach s3://{s['bucket']}/{got['reachable']} (writing is checked by the first upload)")
             else:
                 n = got["files"]
@@ -293,6 +310,34 @@ class PluginHost:
                 said.append(f"watch sees {n} matching file{'' if n == 1 else 's'} in s3://{s['bucket']}/{s['folder']}{more}"
                             + (" and can read them" if got.get("read") else " (reading is checked by the first file)"))
         return ok, "; ".join(said)
+
+    # ---- the `reader` actions (smpldoc/second_reader.py) ---------------------------------
+    def with_action(self, company_id, action):
+        """The company's first plugin, by name, that is loaded or paused with this action on; None when there is none."""
+        return next((p for p in sorted(self._plugins(), key=lambda p: p.name)
+                     if p.company_id == company_id and action in actions_on(p)), None)
+
+    def note(self, ref, text):
+        """Show a line beside an action's state in the portal and in `plugins`."""
+        self.notes[ref] = text
+        self._save_states()
+
+    def may_call(self, plugin, action, call) -> bool:
+        """Whether this kind of call is not paused after failing."""
+        state = self._state.get(f"{plugin.company_id}/{plugin.name}/{action}")
+        return state is not None and self.clock() >= state["until"].get(call, 0)
+
+    def ask(self, plugin, action, args):
+        """One guarded question to a model: {"text", "model"}, or None."""
+        return self._call(plugin, action, "ask", args)
+
+    def ask_raw(self, plugin, action, args) -> dict:
+        """The same question from another thread. It touches no state here: the engine counts the answer later (settle)."""
+        return self.run(self._request(plugin, action, "ask", args), timeout=self.timeout, env=self.env)
+
+    def settle(self, plugin, action, call, answer):
+        if f"{plugin.company_id}/{plugin.name}/{action}" in self._state:  # not deleted meanwhile
+            self._settle(plugin, action, call, answer)
 
     # ---- the `out` actions, as a send target ---------------------------------------------
     def find(self, company_id, name):

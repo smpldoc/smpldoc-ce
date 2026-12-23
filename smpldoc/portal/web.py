@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
+from smpldoc.domain.answer_form import LEVELS
 from smpldoc.domain.levels import FeatureLevelTooLow
 from smpldoc.domain.plugins import MODULES, PluginError, action_settings, actions_on, export, parse_import, vet_plugin
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
@@ -433,6 +434,10 @@ class Portal:
         if job.status == "held" and any(ev.step == "ingest" and ev.outcome == "held" for ev in events):
             error_html += self._notice("The sender could not be verified (no passing SPF or DKIM check), so this job waits for "
                                        "a person. Check that the message is genuine before you move it on.", "warn")
+        read_by_ai = [ev for ev in events if ev.step == "ai-read"][-1:]
+        if job.status == "held" and read_by_ai and read_by_ai[0].outcome == "held":
+            error_html += self._notice("A document in this job went to your AI model because it could not be read well here. Check the "
+                                       "values against the document before you move the job on. History says what was unclear.", "warn")
         vals = "".join(f'<div><dt>{e(v.name)}</dt><dd>{e(v.value)}</dd></div>' for v in values)
         vals = f'<dl class="sd-values">{vals}</dl>' if vals else '<p class="sd-help">No values read.</p>'
         doc_list = "".join(f'<li>{e(d.filename)} <span class="sd-help">{e(d.content_type)}, {d.size:,} bytes</span></li>' for d in docs) \
@@ -711,7 +716,8 @@ class Portal:
             else:
                 word, kind = self.PLUGIN_BADGE[st["state"]]
                 code = f" ({e(st['code'])})" if st.get("code") else ""
-                badge = self._badge_word(word, kind) + f' <span class="sd-help">since {e(st.get("since") or "")}{code}</span>'
+                badge = self._badge_word(word, kind) + f' <span class="sd-help">since {e(st.get("since") or "")}{code}</span>' + (
+                    f' <span class="sd-help">{e(st["note"])}</span>' if st.get("note") else "")
             lines.append(f'<span class="sd-plugin-action"><strong>{e(action)}</strong> '
                          f'{self._plugin_where(action, action_settings(settings, action))} {badge}</span>')
         return "".join(lines)
@@ -726,6 +732,10 @@ class Portal:
                 f' <span class="sd-help">{text}</span>' for text in (
                     f'files matching <code>{e(s["files"])}</code>' if s["files"] else "",
                     "with values.json" if s["values"] == "json" else "") if text)
+        if action in ("read", "compare"):
+            when = {"failed": "when reading failed", "unsure": "when reading failed or is unsure"}[s["when"]] if action == "read" \
+                else f"{s['how-often']}, about 1 job in {LEVELS[s['how-often']]}"
+            return f'<code>{e(s["model"])}</code> <span class="sd-help">{when}, {e(s["privacy"])}</span>'
         return ""
 
     def _plugin_field(self, kind, name, prop, default, required, values):

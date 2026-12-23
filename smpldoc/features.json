@@ -139,7 +139,7 @@
       ]
     },
     "extract-pdf-image": {
-      "version": "1.1.1",
+      "version": "1.2.0",
       "description": "Read PDF, TIFF, JPEG and PNG offline with Poppler and Tesseract, with positions and confidence",
       "paths": [
         "smpldoc/domain/reading.py",
@@ -237,7 +237,7 @@
       ]
     },
     "portal": {
-      "version": "1.7.0",
+      "version": "1.8.0",
       "description": "The web portal: jobs and job moves for members; people, forward targets, plugins and the relay for admins",
       "paths": [
         "smpldoc/portal/__init__.py",
@@ -361,13 +361,25 @@
       ]
     },
     "plugins": {
-      "version": "0.5.4",
+      "version": "0.6.0",
       "description": "A plugin manager: checks, tests and runs each action of a module in its own process; a broken action pauses alone",
       "paths": [
         "smpldoc/domain/plugins.py",
         "smpldoc/plugin_host.py",
         "smpldoc/plugin_cli.py",
         "smpldoc/modules/__init__.py"
+      ]
+    },
+    "module-openrouter": {
+      "version": "0.1.0",
+      "description": "The openrouter module: your AI model, to read what could not be read here and to compare the two readers",
+      "paths": [
+        "smpldoc/adapters/openrouter.py",
+        "smpldoc/domain/answer_form.py",
+        "smpldoc/second_reader.py",
+        "smpldoc/modules/openrouter/__init__.py",
+        "smpldoc/modules/openrouter/read.py",
+        "smpldoc/modules/openrouter/compare.py"
       ]
     },
     "module-s3": {

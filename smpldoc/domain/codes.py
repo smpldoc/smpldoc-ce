@@ -99,6 +99,9 @@ CODES = {
     "SD-PLUG-103": ("error", "A plugin's saved settings are refused by this version's checks, so it does not run.",
                     "Run plugins COMPANY to see the reason, then plugin-delete and plugin-add it with settings this "
                     "version accepts (PLUGINS.md)."),
+    "SD-PLUG-104": ("warn", "An AI plugin used up its daily limit of calls, so it is not asked again today (UTC). Jobs that would "
+                    "have gone to it wait for a person.",
+                    "Look at the held jobs, or raise the plugin's daily-limit: delete it and add it again (modules/openrouter.md)."),
     "SD-UI-101": ("warn", "A portal sign-in failed.",
                   "Expected now and then. Many in a row mean someone is guessing: the account locks itself. Check who "
                   "can reach the portal."),

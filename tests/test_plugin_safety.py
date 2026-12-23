@@ -93,7 +93,7 @@ class ModuleCodeScanTest(unittest.TestCase):
     """The only code a plugin runs is in the image. This scan keeps it to a short list of imports, with nothing in it
     that can run text as code, start a program or open a connection of its own."""
     IMPORTS = {"os", "re", "importlib", "json", "sys", "smpldoc.adapters.aws_creds", "smpldoc.adapters.s3_inbox", "smpldoc.adapters.s3_objects",
-               "smpldoc.domain.plugins"}
+               "smpldoc.adapters.openrouter", "smpldoc.domain.answer_form", "smpldoc.domain.plugins"}
     NEVER = {"eval", "exec", "compile", "__import__", "globals", "system", "popen", "fork", "spawnl", "spawnv", "execv", "execve", "remove",
              "unlink", "rmtree", "setattr", "delattr"}
 

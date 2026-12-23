@@ -127,6 +127,9 @@ class MetricsTest(unittest.TestCase):
             'smpldoc_component_up{component="engine.storage"}': 0,
 "smpldoc_relay_waiting_messages": 4,
             **{f'smpldoc_documents_total{{result="{r}"}}': 0 for r in ("read", "encrypted", "no-reader", "timeout", "too-large", "too-many-pages", "unreadable")},
+            **{f'smpldoc_ai_jobs_total{{action="{a}",outcome="{o}"}}': 0 for a, o in (
+                ("read", "answered"), ("read", "unclear"), ("read", "no-answer"), ("compare", "same"), ("compare", "different"), ("compare", "no-answer"))},
+            **{f'smpldoc_ai_compared_values_total{{result="{r}"}}': 0 for r in ("same", "different", "only-ai", "only-built-in")},
             **{f'smpldoc_problems_total{{code="{c}",level="{v[0]}"}}': 0 for c, v in CODES.items()},
         })
 
@@ -140,7 +143,7 @@ class MetricsTest(unittest.TestCase):
         for line in lines(self.m.render()):
             name, value = line.rsplit(" ", 1)
             float(value)
-            self.assertRegex(name, r'^smpldoc_[a-z_]+(\{((version|outcome)="[a-z0-9._]+"|result="[a-z-]+"|code="SD-[A-Z]+-[0-9]{3}",level="(warn|error)"|feature="[a-z0-9-]+",version="[0-9.]+")\})?$')
+            self.assertRegex(name, r'^smpldoc_[a-z_]+(\{((version|outcome)="[a-z0-9._]+"|action="(read|compare)",outcome="[a-z-]+"|result="[a-z-]+"|code="SD-[A-Z]+-[0-9]{3}",level="(warn|error)"|feature="[a-z0-9-]+",version="[0-9.]+")\})?$')
 
 
 class RunLoopRecordsTest(unittest.TestCase):

@@ -80,10 +80,26 @@ class PluginsPageTest(unittest.TestCase):
         for name in ("s-bucket", "s-region", "s-endpoint", "s-watch.folder", "s-watch.match", "s-key-id-file", "s-secret-file",
                      "action-watch", "action-put"):
             self.assertIn(f'name="{name}"', r.text)
-        self.assertEqual(r.text.count('<form method="post" action="/admin/plugins">'), 1)  # one form for the module
+        self.assertEqual(r.text.count('<form method="post" action="/admin/plugins">'), 2)  # one form for each module
         self.assertIn('<select class="sd-input" name="s-credentials"', r.text)
         self.assertIn('<option value="platform" selected>', r.text)
         self.assertNotIn('type="password"', r.text)  # no secret is ever typed in: only file paths
+
+    def test_an_ai_plugin_shows_its_model_its_privacy_and_how_often_the_readers_agree(self):
+        s = _open(self.config)
+        s.raise_feature_level(2)
+        s.raise_feature_level(3)
+        s.close()
+        b = self.admin()
+        fields = {"kind": "openrouter", "name": "ai", "action-watch": "", "action-read": "on", "action-compare": "on", "s-model": "maker/model",
+                  "s-key-file": "/run/secrets/k"}
+        r = self.add(b, **fields)
+        self.assertEqual((r.status, "fields is required" in r.text), (400, True))
+        self.assertEqual(self.add(b, **fields, **{"s-fields": "total:amount"}).status, 303)
+        self.states = {f"{self.acme.id}/ai/compare": {"state": "loaded", "code": None, "since": "2026-01-01", "note": "9 of 10 values the same in 3 documents"}}
+        text = b.get("/admin/plugins").text
+        for want in ("maker/model", "when reading failed, zero-retention", "about 1 job in 100", "9 of 10 values the same in 3 documents"):
+            self.assertIn(want, text)
 
     def test_the_put_action_has_its_switch_and_shows_where_it_writes(self):
         self.raise_level()

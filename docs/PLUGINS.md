@@ -10,6 +10,7 @@ Plugins work from the command line and from the portal's **Admin → Plugins** p
 | Module | Actions | Page |
 |---|---|---|
 | `s3`: an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, Backblaze B2, Wasabi) | **Watch**: make a job of each new file in a folder. **Put**: write a job's files to the bucket | [modules/s3.md](modules/s3.md) |
+| `openrouter`: an AI model with your own key, as a second reader. Sends pages out | **Read**: fields from a document the built-in reader could not read. **Compare**: now and then, check the two against each other | [modules/openrouter.md](modules/openrouter.md) |
 
 ## What a plugin is, and is not
 
@@ -34,7 +35,7 @@ before it runs. One that does not pass is refused with the reason, and nothing o
 | Its text | Hidden characters: line breaks, control characters, and characters that reorder text on a screen |
 | Its patterns | Regular expressions with the shapes that can make matching explode, as for rules |
 | Its address | An `endpoint` that is not `https` (plain `http` only to this machine), holds a user name or a path, or is an address that is never a bucket service, such as a cloud's metadata address |
-| Its key files | A path under `/proc`, `/sys` or `/dev`, one with `..`, one of the container's own secrets, or a file that does not hold an access key id |
+| Its key files | A path under `/proc`, `/sys` or `/dev`, one with `..`, one of the container's own secrets, or a file that does not hold a key |
 
 `tests/test_plugin_safety.py` runs malformed and hostile setups through this check. It also scans the module
 code on every change: a short list of imports, and no call that runs text as code, starts a program or
@@ -50,8 +51,8 @@ deletes a file.
 | The relay or the inbox bucket cannot be reached | Watched folders are still read and their files become jobs. Mail is tried again as always (`SD-MAIL-101`) |
 | Any of the first three | Mail, jobs and every other plugin carry on. `/health` shows the part `engine.plugins` as `degraded`, never the container as down ([OPERATIONS.md](OPERATIONS.md#health-per-part)) |
 
-A call's process sees only the settings of its own action and its module and, for the platform role, the `AWS_*` credential
-settings, the proxy and the trust store. No other setting or secret of the container.
+A call's process sees only the settings of its own action and its module, for `s3` the `AWS_*` credential settings of the
+platform role, the proxy and the trust store. No other setting or secret of the container.
 
 To file a bug about a plugin: `plugins COMPANY` (its state and code), `plugin-test COMPANY NAME` (the
 reason), and `report` for the support file ([UPGRADES.md](UPGRADES.md), Report a problem).

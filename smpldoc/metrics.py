@@ -12,6 +12,9 @@ from smpldoc.domain.reading import CODES as UNREAD
 from smpldoc.http_server import Route
 
 OUTCOMES = ("completed", "failed", "held", "skipped", "rejected", "deferred", "delivered", "delivery_failed")
+# An AI plugin's work (docs/modules/openrouter.md), by event: outcome, and what a comparison found per value.
+AI = {"ai.read": ("read", ("answered", "unclear", "no-answer")), "ai.compared": ("compare", ("same", "different", "no-answer"))}
+COMPARED = ("same", "different", "only-ai", "only-built-in")
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
 
@@ -27,6 +30,8 @@ class Metrics:
         # Every code and result from the start at 0, so the first one after a start already counts as an increase.
         self._problems = dict.fromkeys(CODES, 0)
         self._documents = dict.fromkeys(("read", *sorted(UNREAD)), 0)
+        self._ai = {(action, o): 0 for action, outcomes in AI.values() for o in outcomes}
+        self._compared = dict.fromkeys(COMPARED, 0)
         self._cycle = self._busy = 0.0
         self._cycles = 0
 
@@ -58,6 +63,11 @@ class Metrics:
                 self._problems[code] += 1
             if result in self._documents:
                 self._documents[result] += 1
+            asked = (AI[event][0], fields.get("outcome")) if event in AI else None
+            if asked in self._ai:
+                self._ai[asked] += 1
+            for k in COMPARED if event == "ai.compared" else ():
+                self._compared[k] += int(fields.get(k.replace("-", "_")) or 0)
 
     def failed(self):
         with self._lock:
@@ -89,6 +99,11 @@ class Metrics:
                  [(f'{{outcome="{k}"}}', v) for k, v in self._jobs.items()]),
                 ("smpldoc_documents_total", "counter", "PDFs and images given to the reader since the start, by result.",
                  [(f'{{result="{k}"}}', v) for k, v in self._documents.items()]),
+                ("smpldoc_ai_jobs_total", "counter", "Jobs that went to your AI model since the start, by action and outcome.",
+                 [(f'{{action="{a}",outcome="{o}"}}', v) for (a, o), v in self._ai.items()]),
+                ("smpldoc_ai_compared_values_total", "counter",
+                 "Values read by both the built-in reader and your AI model since the start, by result.",
+                 [(f'{{result="{k}"}}', v) for k, v in self._compared.items()]),
                 ("smpldoc_problems_total", "counter", "Warnings and errors since the start, by code (docs/ERRORS.md).",
                  [(f'{{code="{k}",level="{CODES[k][0]}"}}', v) for k, v in self._problems.items()]),
                 ("smpldoc_last_cycle_seconds", "gauge", "How long the last good cycle took.", [("", round(self._cycle, 3))]),
