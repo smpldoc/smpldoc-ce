@@ -359,7 +359,7 @@
       ]
     },
     "plugins": {
-      "version": "0.5.2",
+      "version": "0.5.3",
       "description": "A plugin manager: checks, tests and runs each action of a module in its own process; a broken action pauses alone",
       "paths": [
         "smpldoc/domain/plugins.py",
@@ -369,7 +369,7 @@
       ]
     },
     "module-s3": {
-      "version": "0.3.0",
+      "version": "0.3.1",
       "description": "The s3 module: a bucket on any S3 provider, with watch (new files become jobs) and put (write a job's files)",
       "paths": [
         "smpldoc/modules/s3/__init__.py",

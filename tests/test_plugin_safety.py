@@ -7,12 +7,13 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from smpldoc.adapters.sqlite_store import SqliteStore
 from smpldoc.domain import plugins as pl
 from smpldoc.domain.journaled_store import JournaledStore
 from smpldoc.health import Health
-from smpldoc.plugin_host import PluginHost
+from smpldoc.plugin_host import PluginHost, PluginMailIn
 from tests.contracts import journaled
 from tests.fake_s3 import REGION, FakeS3, write_key_files
 
@@ -136,6 +137,11 @@ class Bucket:
         return {"ok": True, "result": {"files": [{"key": k, "size": 1, "etag": "e"} for k in self.keys], "complete": True}}
 
 
+class Mail:
+    def poll(self, limit):
+        return ["an email"]
+
+
 class HostTest(unittest.TestCase):
     def setUp(self):
         self.store = journaled()
@@ -224,6 +230,36 @@ class HostTest(unittest.TestCase):
         self.bucket.keys = []
         self.cycle()
         self.assertEqual((self.state(), self.part()), ("loaded", ("ok", None)))
+
+    # ---- trouble outside the call itself ----
+    def test_a_watch_whose_own_work_fails_pauses_alone_and_mail_and_the_others_go_on(self):
+        self.store.add_plugin(self.acme, "a", "s3", {**WATCH, "bucket": "one"})
+        self.store.add_plugin(self.acme, "b", "s3", {**WATCH, "bucket": "two"})
+        source, real, asked = PluginMailIn(Mail(), self.host), self.host._seen_for, []
+
+        def seen(p):
+            if p.name == "a":
+                asked.append(p.name)
+                raise RuntimeError("no list of taken files")
+            return real(p)
+        with mock.patch.object(self.host, "_seen_for", seen):
+            for _ in range(5):
+                got = source.poll(10)
+                self.assertEqual([getattr(m, "receipt", m) for m in got], ["an email", "a.txt"])
+                self.host.nack(got[1])
+        self.assertEqual((len(asked), self.state("a"), self.state("b"), self.part()),
+                         (3, "broken", "loaded", ("degraded", "SD-PLUG-102")))
+        self.now[0] += 901
+        self.assertEqual(len(source.poll(10)), 3)
+        self.assertEqual((self.state("a"), self.part()), ("loaded", ("ok", None)))
+
+    def test_a_listing_over_the_size_limit_is_a_failed_call_not_a_stopped_cycle(self):
+        self.store.add_plugin(self.acme, "scans", "s3", WATCH)
+        too_large = {"ok": False, "error": "TooLarge", "reason": ""}
+        with mock.patch.object(self.host, "run", lambda *a, **k: too_large):
+            for _ in range(3):
+                self.assertEqual(PluginMailIn(Mail(), self.host).poll(10), ["an email"])
+        self.assertEqual(self.state(), "broken")
 
     # ---- what /health says ----
     def test_a_refused_setup_stays_on_health_until_it_is_gone(self):

@@ -5,13 +5,14 @@ from smpldoc.adapters.s3_objects import check_key
 from smpldoc.domain.plugins import encode_bytes, wanted
 from smpldoc.modules.s3 import KNOWN, client, explain
 
+MAX_LISTING = 25_000_000  # bytes of one page of the listing; max_bytes is the limit for a file, not for this
 MAX_LISTED = 10_000  # keys read from the folder per poll; past this the listing is reported as not complete
 __all__ = ("KNOWN", "explain", "list", "fetch", "test")
 
 
 def list(s, args, max_bytes):  # noqa: A001 - the call's name
     files, complete = [], True
-    for n, (key, size, etag) in enumerate(client(s, max_bytes).entries(s["folder"])):
+    for n, (key, size, etag) in enumerate(client(s, max(max_bytes, MAX_LISTING)).entries(s["folder"])):
         if n >= MAX_LISTED:
             complete = False
             break
