@@ -45,6 +45,7 @@ class PluginCommandsTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("plugin scans added", out)
         code, out, _ = self.cli("plugins", "acme")
+        self.assertEqual(code, 0)
         self.assertIn("scans  s3\n  watch  not run yet  s3://scans/in/ match \\.pdf$", out)
         code, _, err = self.cli("plugin-add", "acme", "bad", "s3-watch", "bucket=scans")
         self.assertEqual(code, 1)

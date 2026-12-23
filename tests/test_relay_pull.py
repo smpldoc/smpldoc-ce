@@ -23,6 +23,14 @@ class RelayPullContractTest(MailInContract, unittest.TestCase):
         self.assertTrue(self.relay.seen)
         self.assertEqual({h for _, _, h in self.relay.seen}, {"Bearer tok"})
 
+    def test_an_acknowledged_mail_is_gone_and_any_other_comes_back_when_its_lease_ends(self):
+        self.deliver()
+        self.deliver()
+        acked, left = self.mail.poll(2)
+        self.mail.ack(acked)
+        self.relay.end_leases()
+        self.assertEqual([m.id for m in self.mail.poll(10)], [left.id])
+
     def test_it_keeps_how_many_emails_still_wait_at_the_relay(self):
         self.assertIsNone(self.mail.waiting)
         for _ in range(3):

@@ -156,6 +156,19 @@ class PortalTest(unittest.TestCase):
         strip = lambda t: re.sub(r'value="[^"]*"', "", t)
         self.assertEqual(strip(r1.text), strip(r2.text))
 
+    def test_the_log_says_whether_a_sign_in_worked_and_never_who_tried(self):
+        self.admin()
+        lines = []
+        self.portal.log = lines.append
+        for password, ok in (("wrong password here", False), (PASSWORD, True)):
+            b = Browser(self.portal)
+            b.form("/sign-in")
+            b.post("/sign-in", {"email": "ada@example.com", "password": password})
+            self.assertEqual([line["ok"] for line in lines if line["event"] == "portal.sign_in"], [ok])
+            self.assertNotIn("ada@example.com", str(lines))
+            self.assertNotIn(password, str(lines))
+            lines.clear()
+
     def test_sign_out_ends_the_session(self):
         b = self.admin()
         b.form("/")

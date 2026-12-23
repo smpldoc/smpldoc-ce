@@ -1,9 +1,11 @@
 """People, passwords, sessions and one-time codes for the portal (docs/decisions/0003-portal-access.md)."""
+import contextlib
 import os
 import sqlite3
 import stat
 import tempfile
 import unittest
+from unittest import mock
 
 from smpldoc.portal.accounts import AccountError, Accounts
 
@@ -42,6 +44,31 @@ class AccountsTest(unittest.TestCase):
         self.assertFalse(self.acc.setup_pending())
         with self.assertRaises(AccountError):
             self.acc.finish_setup(code, "eve@example.com", "Eve", PASSWORD)
+
+    def test_a_waiting_setup_code_makes_no_second_admin(self):
+        code = self.acc.new_setup_code()
+        self.acc.invite("ada@example.com", "Ada", "admin")  # an admin arrives another way while the code still waits
+        self.assertTrue(self.acc.setup_pending())
+        with self.assertRaises(AccountError) as e:
+            self.acc.finish_setup(code, "eve@example.com", "Eve", PASSWORD)
+        self.assertIn("already done", str(e.exception))
+        self.assertEqual([u.email for u in self.acc.list_users()], ["ada@example.com"])
+
+    def test_the_accounts_file_is_private_before_anything_is_written_to_it(self):
+        path, modes, connect = os.path.join(self.dir, "new.db"), [], sqlite3.connect
+
+        def opened(*args, **kw):
+            modes.append(stat.S_IMODE(os.stat(path).st_mode) if os.path.exists(path) else None)
+            return connect(*args, **kw)
+        with mock.patch("sqlite3.connect", opened):
+            Accounts(path, cost=2**10).close()
+        self.assertEqual(modes, [0o600])
+
+    def test_accounts_in_memory_leave_no_file(self):
+        with contextlib.chdir(self.dir):
+            before = sorted(os.listdir())
+            Accounts(":memory:", cost=2**10).close()
+            self.assertEqual(sorted(os.listdir()), before)
 
     def test_setup_code_is_stored_only_as_a_hash(self):
         code = self.acc.new_setup_code()

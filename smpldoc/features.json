@@ -95,7 +95,7 @@
       ]
     },
     "store-sqlite": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "description": "Jobs, documents, values and events in SQLite, scoped by company",
       "paths": [
         "smpldoc/adapters/sqlite_store.py"
@@ -359,7 +359,7 @@
       ]
     },
     "plugins": {
-      "version": "0.5.0",
+      "version": "0.5.1",
       "description": "A plugin manager: checks, tests and runs each action of a module in its own process; a broken action pauses alone",
       "paths": [
         "smpldoc/domain/plugins.py",

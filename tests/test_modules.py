@@ -59,6 +59,8 @@ class SettingsTest(unittest.TestCase):
                                               "watch.folder": "in/", "watch.match": r"\.pdf$"}))
         self.assertEqual(pl.to_legacy(kind, new), ("s3-watch", old))  # and back, for a data folder below level 3
         self.assertIsNone(pl.to_legacy("s3", BOTH))  # two actions never had one kind
+        for kind, settings in (("s3", None), ("s3", "actions=watch"), ("ftp", {"actions": "watch"}), (None, None)):
+            self.assertIsNone(pl.to_legacy(kind, settings), (kind, settings))  # not a setup: no older form, no error
         self.assertEqual(pl.from_legacy("s3", BOTH), ("s3", BOTH))
         self.assertEqual(pl.module_name("s3-put"), "s3")
 

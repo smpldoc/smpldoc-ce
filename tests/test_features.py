@@ -21,6 +21,8 @@ class FeatureVersionsTest(unittest.TestCase):
         self.assertEqual(list(v), sorted(v))
         self.assertRegex(v["runner"], r"^\d+\.\d+\.\d+$")
         self.assertIn("webhook", v)
+        registry = json.loads((ROOT / "smpldoc" / "features.json").read_text())["features"]
+        self.assertEqual(v, {name: f["version"] for name, f in registry.items()})
 
     def test_every_feature_has_a_version_and_a_one_line_description(self):
         data = json.loads((ROOT / "smpldoc" / "features.json").read_text())

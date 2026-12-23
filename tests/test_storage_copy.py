@@ -102,6 +102,17 @@ class StorageCopy(unittest.TestCase):
         self.assertIn("already has a journal", err)
         self.assertEqual(self.s3.objects, before, "something was written to a target that was refused")
 
+    def test_refuses_a_folder_that_already_has_a_journal(self):
+        self.fill_bucket()
+        other = JournaledStore(SqliteStore(":memory:"), FileJournal(self.data))
+        self.addCleanup(other.close)
+        other.add_company("other", "Other")
+        before = {p: p.read_bytes() for p in Path(self.data).rglob("*") if p.is_file()}
+        code, _, err = self.run_cli(["storage-copy", "--to", "folder"], "s3")
+        self.assertEqual(code, 1)
+        self.assertIn("already has a journal", err)
+        self.assertEqual({p: p.read_bytes() for p in Path(self.data).rglob("*") if p.is_file()}, before)
+
     def test_refuses_while_the_container_runs(self):
         self.fill_folder()
         with open(os.path.join(self.data, "run.lock"), "a") as f:
@@ -143,7 +154,10 @@ class StorageCopy(unittest.TestCase):
         (blobs / "Bad Name").mkdir()
         (blobs / "acme" / "00").mkdir(exist_ok=True)
         (blobs / "acme" / "00" / "readme").write_text("not a document")
-        (Path(self.data) / "bundles" / "linked").symlink_to(outside, target_is_directory=True)
+        FileBundleStore(outside).put("elsewhere", BUNDLE, {"manifest.json": b"secret from elsewhere"})
+        (Path(self.data) / "bundles" / "linked").symlink_to(outside / "elsewhere", target_is_directory=True)
+        (Path(self.data) / "bundles" / "Bad Name").mkdir()
+        (Path(self.data) / "bundles" / "notes.txt").write_text("not a company")
         code, out, err = self.run_cli(["storage-copy", "--to", "s3"], "folder")
         self.assertEqual(code, 0, err)
         self.assertIn("3 documents and 1 bundle", out)

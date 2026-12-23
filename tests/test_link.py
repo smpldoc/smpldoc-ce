@@ -41,6 +41,13 @@ class Linking(unittest.TestCase):
         self.assertNotIn(self.relay.token, out + err)  # never printed
         self.assertIsNotNone(SqliteStore(os.path.join(self.data, "smpldoc.db")).find_company_by_slug("3f9a1c7e5b2d8a40"))
 
+    def test_link_makes_the_data_folder_private_when_there_is_none(self):
+        self.env["SMPLDOC_DATA_DIR"] = data = os.path.join(self.data, "new", "data")
+        code, _, err = self.run_cmd("link")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(stat.S_IMODE(os.stat(data).st_mode), 0o700)
+        self.assertEqual(load(self.env).relay_token, self.relay.token)
+
     def test_link_names_itself_on_every_call(self):
         from smpldoc import __version__
         self.assertEqual(self.run_cmd("link")[0], 0)

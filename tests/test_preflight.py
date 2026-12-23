@@ -17,6 +17,7 @@ from smpldoc.adapters.fs_journal import FileJournal
 from smpldoc.adapters.sqlite_store import SqliteStore
 from smpldoc.domain.errors import RuleError
 from smpldoc.domain.journaled_store import JournaledStore
+from smpldoc.domain.levels import MAX_LEVEL
 from smpldoc.domain.models import Condition
 from smpldoc.main import main
 from tests.contracts import journaled
@@ -140,6 +141,29 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("SD-STORE-105", self.check(report, "feature_level")["detail"])
         self.assertEqual(self.check(report, "rebuild")["result"], "skip")
+
+    def test_a_database_at_a_level_above_this_version_fails_the_feature_level(self):
+        self.fill()
+        db = sqlite3.connect(os.path.join(self.data, "smpldoc.db"))
+        db.execute("INSERT OR REPLACE INTO feature_state (id, level) VALUES (1, 99)")
+        db.commit()
+        db.close()
+        code, report, _ = self.run_preflight()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.check(report, "feature_level")["result"], "fail")
+        self.assertIn("feature level 99", self.check(report, "feature_level")["detail"])
+        self.assertEqual(self.check(report, "rebuild")["result"], "skip")
+
+    def test_the_report_names_the_level_the_data_folder_is_at(self):
+        store = journaled(os.path.join(self.data, "smpldoc.db"), data_dir=self.data)
+        store.add_company("acme", "Acme")
+        for level in range(1, MAX_LEVEL + 1):
+            if level > 1:
+                store.raise_feature_level(level)
+            code, report, _ = self.run_preflight()
+            self.assertEqual(code, 0, report)
+            self.assertIn(f"data folder at level {level};", self.check(report, "feature_level")["detail"])
+        store.close()
 
     def test_a_database_that_differs_from_a_rebuild_fails_and_says_restore(self):
         _, job = self.fill()

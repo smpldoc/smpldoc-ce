@@ -94,7 +94,8 @@ def read_snapshot(path):
         db.execute("BEGIN")
         applied = db.execute("SELECT applied FROM journal_state WHERE id = 1").fetchone()[0]
         tables = _snapshot(db)
-        level = tables["feature_state"][1][0][0] if tables.get("feature_state", (0, []))[1] else 1
+        cols, rows = tables.get("feature_state", ((), []))
+        level = rows[0][cols.index("level")] if rows else 1
         return applied, level, tables
     finally:
         db.close()

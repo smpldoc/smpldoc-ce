@@ -138,6 +138,11 @@ class IntegrityTest(unittest.TestCase):
             e.manifest(lambda m, bad=bad: m["files"].__setitem__(bad, sha(b"x")))
             self.assertTrue(any(bad in err and "unsafe path" in err for err in e.errors()), (bad, e.errors()))
 
+    def test_a_path_is_1_to_255_characters(self):
+        name = "a" * 127
+        for path, safe in (("", False), ("a", True), (f"{name}/{name}", True), (f"{name}/{name}a", False)):
+            self.assertEqual(bundle.safe_path(path), safe, len(path))
+
     def test_the_original_must_live_under_original(self):
         e = Edit()
         data = e.files.pop("original/invoice-4471.pdf")

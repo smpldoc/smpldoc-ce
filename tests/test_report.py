@@ -109,6 +109,12 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.data), [])
         self.assertEqual(json.loads(raw)["setup"]["jobs"], {})
 
+    def test_with_no_data_folder_nothing_is_running(self):
+        self.env["SMPLDOC_DATA_DIR"] = os.path.join(self.data, "not-made-yet")
+        code, raw, err = self.report()
+        self.assertEqual(code, 0, err)
+        self.assertIs(json.loads(raw)["setup"]["running"], False)
+
     def test_bad_usage(self):
         self.assertEqual(self.report("--logs")[0], 2)
         self.assertEqual(self.report("extra")[0], 2)
