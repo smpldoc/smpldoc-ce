@@ -265,10 +265,7 @@ class Runner:
             raise
         except Exception as exc:  # transient: let the adapter hand it out again
             self._message_waits("fetch", exc)
-            try:
-                self.mail.nack(message)
-            except Exception:
-                pass  # the same outage: its lease ends instead
+            self._tell_source("nack", message)
             raise _MailWaits() from None
 
     def _ingest(self, message: Inbound, summary: RunSummary) -> None:

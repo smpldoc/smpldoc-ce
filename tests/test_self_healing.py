@@ -208,8 +208,9 @@ class SourceDrops(Case):
         self.mail.deliver(mail(), "s@x.test", "acme@in.test", "pass")
         self.down = {"fetch", "nack"}
         self.runner().run_once()
-        (line,) = [x for x in self.logs if x["event"] == "message.waits"]
-        self.assertEqual((line.get("level", "info"), line["call"], line["error"]), ("info", "fetch", "ConnectionError"))
+        lines = [x for x in self.logs if x["event"] == "message.waits"]
+        self.assertEqual([(x.get("level", "info"), x["call"], x["error"]) for x in lines],
+                         [("info", "fetch", "ConnectionError"), ("info", "nack", "ConnectionError")])
 
     def test_strikes_from_real_trouble_stay(self):
         """An outage takes back its own strike only: an email that breaks the engine is still set aside."""
@@ -220,7 +221,7 @@ class SourceDrops(Case):
                 def _save_parts(self, *a):
                     raise Crash()
 
-            for n in range(LIMIT):
+            for _ in range(LIMIT):
                 with self.assertRaises(Crash):
                     self.runner(Dies, strikes=FileStrikes(d)).run_once()
                 self.lease_ends()
