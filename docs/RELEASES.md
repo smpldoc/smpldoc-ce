@@ -2,7 +2,7 @@
 
 How a smpldoc release is made, what it contains, and how to check one before you run it.
 
-The latest release is [`v0.1.5`](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.5), image digest `sha256:931a77c422246b6eeeed71198d471f5b0235227aaa59915830a9fde3d2b20a59`.
+The latest release is [`v0.1.6`](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.6), image digest `sha256:09c6d5fcd9444759a098bd332cb9370537a350cd6536936c89356e8b3c468228`.
 
 ## What a release is
 
@@ -82,8 +82,8 @@ the full command.
 Each feature inside the image also has its own version, in `smpldoc/features.json`. `python -m smpldoc
 status` and `/metrics` show them for a running container, so two images can be compared part by part.
 
-- Every release is a patch by default: `0.1.1`, `0.1.2` and so on. A minor or major version is a
-  deliberate choice and the release notes say why.
+- The third number is bug fixes only, such as `0.2.1`. The second is new features, with any fixes made since,
+  such as `0.3.0`. The first is a major version.
 - Merged changes wait under `[Unreleased]` in `CHANGELOG.md`. Merging a pull request never starts a
   release.
 - Security fixes are released the same day they are merged.
