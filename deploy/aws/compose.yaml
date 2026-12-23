@@ -30,7 +30,7 @@ services:
     volumes:
       - smpldoc-data:/data
     # Docker keeps container logs forever by default. Keep at most 3 files of 10 MB, so a busy or failing
-    # container cannot fill the host's disk (docs/LOGGING.md).
+    # container cannot fill the host's disk (docs/OPERATIONS.md, "Logs").
     logging:
       driver: json-file
       options:
