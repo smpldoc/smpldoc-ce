@@ -34,13 +34,22 @@ ROOT = str(Path(__file__).resolve().parents[1])  # the folder that holds the `sm
 # Done in the child, not with preexec_fn, which is unsafe in a process that runs threads (the portal does).
 CODE = ("import resource, sys; m, c = int(sys.argv[2]), int(sys.argv[3]); "
         "resource.setrlimit(resource.RLIMIT_AS, (m, m)); resource.setrlimit(resource.RLIMIT_CPU, (c, c)); "
-        "sys.path.insert(0, sys.argv[1]); from smpldoc.modules import serve; serve()")
+        "sys.path.insert(0, sys.argv[1]); from smpldoc.modules import serve; serve(int(sys.argv[4]))")
 # What a child process may see of the container's environment: credentials for the platform role, the proxy and
 # the trust store the operator set. Nothing else, so a plugin never sees another setting or secret.
 CHILD_ENV = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_SHARED_CREDENTIALS_FILE", "AWS_PROFILE",
              "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR")
 CALL_SECONDS = 60
-MEMORY_BYTES = 1 << 30
+MEMORY_BYTES = 256 << 20  # half of the example container (compose.yaml, deploy/kubernetes), so a call never crowds out the engine
+MIN_REQUEST = 40_000_000
+
+
+def limits(max_bytes):
+    """(memory, request) in bytes for one call: the usual ones, or more where the operator allows larger files. A file is
+    held in the process about four times over, once as base64 text."""
+    return max(MEMORY_BYTES, (96 << 20) + 5 * max_bytes), max(MIN_REQUEST, max_bytes // 2 * 3)
+
+
 FAILS_TO_BREAK = 3
 PAUSE_SECONDS = 900
 SHOWN_SECONDS = 3600  # /health names a broken action for an hour after its last failed call (docs/OPERATIONS.md)
@@ -67,7 +76,8 @@ def run_child(request, timeout=CALL_SECONDS, env=None):
     env = os.environ if env is None else env
     child_env = {"LANG": "C.UTF-8", **{k: env[k] for k in CHILD_ENV if env.get(k)}}
     try:
-        done = subprocess.run([sys.executable, "-I", "-B", "-c", CODE, ROOT, str(MEMORY_BYTES), str(int(timeout) + 5)],
+        memory, size = limits(int(request.get("max_bytes") or 0))
+        done = subprocess.run([sys.executable, "-I", "-B", "-c", CODE, ROOT, str(memory), str(int(timeout) + 5), str(size)],
                               input=json.dumps(request).encode(), capture_output=True, timeout=timeout, env=child_env)
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "TimedOut", "reason": f"no answer within {int(timeout)} seconds"}
@@ -415,14 +425,23 @@ class PluginMailIn:
     """The mail source and the plugins that bring work in, as one source for the runner."""
 
     def __init__(self, mail, host):
-        self.mail, self.host = mail, host
+        self.mail, self.host, self.trouble = mail, host, None
 
     def __getattr__(self, name):  # the relay's queue and pace, for metrics and Collect now
         return getattr(self.mail, name)
 
     def poll(self, limit, collect_now=False):
-        got = self.mail.poll(limit, collect_now=True) if collect_now else self.mail.poll(limit)
-        return got + (self.host.poll(limit) if self.host is not None else [])
+        """Mail, then the plugins' files. A mail source that cannot be reached does not keep the files waiting: they are
+        returned, and the trouble is kept for the runner to raise once they are handled."""
+        self.trouble, got = None, []
+        try:
+            got = self.mail.poll(limit, collect_now=True) if collect_now else self.mail.poll(limit)
+        except Exception as exc:
+            self.trouble = exc
+        files = self.host.poll(limit) if self.host is not None else []
+        if self.trouble is not None and not files:
+            raise self.trouble
+        return got + files
 
     def _for(self, message):
         return self.host if self.host is not None and self.host.owns(message) else self.mail

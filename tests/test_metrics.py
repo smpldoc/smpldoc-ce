@@ -52,6 +52,14 @@ class MetricsTest(unittest.TestCase):
         self.assertIn('smpldoc_jobs_total{outcome="failed"} 1', text)
         self.assertIn('smpldoc_jobs_total{outcome="held"} 1', text)
 
+    def test_jobs_of_a_cycle_whose_mail_source_was_down_are_counted_and_the_collection_is_not(self):
+        self.m.handled(SimpleNamespace(completed=2))
+        self.m.failed()
+        text = self.m.render()
+        self.assertIn('smpldoc_jobs_total{outcome="completed"} 2', text)
+        self.assertIn("smpldoc_last_collect_ok 0", text)
+        self.assertIn("smpldoc_collect_errors_total 1", text)
+
     def test_busy_time_is_counted_so_its_rate_is_how_busy_the_container_is(self):
         self.m.collected(SimpleNamespace(), seconds=2.5)
         self.m.collected(SimpleNamespace(), seconds=0.5)

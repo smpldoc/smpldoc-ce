@@ -44,10 +44,11 @@ deletes a file.
 
 | What can go wrong | What happens |
 |---|---|
-| A call crashes, hangs, uses too much memory or cannot be started | Each call runs in its own short-lived process, with a 60-second limit and a 1 GB memory limit. Only that call fails (`SD-PLUG-101`) |
+| A call crashes, hangs, uses too much memory or cannot be started | Each call runs in its own short-lived process, with a 60-second limit and a 256 MB memory limit (more only when you raise `SMPLDOC_MAX_MESSAGE_BYTES`). Only that call fails (`SD-PLUG-101`) |
 | The same action fails 3 times in a row | That action is **broken**: paused for 15 minutes, then tried once more (`SD-PLUG-102`). It resumes by itself when the call that failed works. The plugin's other actions carry on. **Watch** counts listing the folder and reading its files apart: while files cannot be read it is broken, and new files are still tried one at a time |
 | A saved setup that this version refuses (after an upgrade) | It is **refused** and never run (`SD-PLUG-103`). `/health` says so until it is deleted or corrected. A setup added again under the same name runs at once |
-| Any of the above | Mail, jobs and every other plugin carry on. `/health` shows the part `engine.plugins` as `degraded`, never the container as down ([OPERATIONS.md](OPERATIONS.md#health-per-part)) |
+| The relay or the inbox bucket cannot be reached | Watched folders are still read and their files become jobs. Mail is tried again as always (`SD-MAIL-101`) |
+| Any of the first three | Mail, jobs and every other plugin carry on. `/health` shows the part `engine.plugins` as `degraded`, never the container as down ([OPERATIONS.md](OPERATIONS.md#health-per-part)) |
 
 A call's process sees only the settings of its own action and its module and, for the platform role, the `AWS_*` credential
 settings, the proxy and the trust store. No other setting or secret of the container.

@@ -13,8 +13,6 @@ import sys
 
 from smpldoc.domain.plugins import MODULES
 
-MAX_REQUEST = 40_000_000  # an upload of up to 25 MB, base64 encoded, and its keys
-
 
 def _action(module, action):
     if module not in MODULES or action not in MODULES[module].actions:
@@ -36,7 +34,8 @@ def answer(request) -> dict:
     return {"ok": True, "result": result}
 
 
-def serve():
-    request = json.loads(sys.stdin.buffer.read(MAX_REQUEST))
+def serve(max_request):
+    """max_request: the most bytes read, set by the manager from SMPLDOC_MAX_MESSAGE_BYTES (plugin_host.limits)."""
+    request = json.loads(sys.stdin.buffer.read(max_request))
     sys.stdout.write(json.dumps(answer(request)))
     sys.stdout.flush()

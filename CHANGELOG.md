@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Watched folders are read while the relay or the inbox bucket cannot be reached.** Their files become jobs as usual,
+  and mail is tried again as always (`docs/PLUGINS.md`).
+- **A plugin call uses at most 256 MB of memory**, half of the example container. The limit, and the size of an upload,
+  grow with `SMPLDOC_MAX_MESSAGE_BYTES`.
 - **A watch in trouble pauses alone, whatever the trouble is.** A plugin process the machine has no room to start, or
   any other error around a call, counts as a failed call of that action (`SD-PLUG-101`, then `SD-PLUG-102`), while mail
   and the other plugins carry on.

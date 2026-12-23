@@ -19,6 +19,7 @@ from smpldoc.domain import levels
 from smpldoc.domain import plugins as pl
 from smpldoc.domain.levels import FeatureLevelTooLow
 from smpldoc.domain.models import Inbound
+from smpldoc.adapters.relay_pull import RelayError
 from smpldoc.plugin_host import PluginHost, PluginMailIn, SeenFiles, run_child
 from smpldoc.domain.plugins import action_settings
 from tests.contracts import journaled
@@ -305,7 +306,7 @@ class KindInProcessTest(unittest.TestCase):
         request = json.dumps({"kind": "nope", "action": "list", "settings": {}, "args": {}, "max_bytes": 1}).encode()
         out = io.StringIO()
         with mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(request))), mock.patch.object(sys, "stdout", out):
-            serve()
+            serve(1000)
         self.assertEqual(json.loads(out.getvalue())["error"], "Refused")
 
 
@@ -470,6 +471,37 @@ class MailInTest(unittest.TestCase):
         base.waiting = 7
         self.assertEqual(mail.waiting, 7)  # metrics read the relay's queue through it
 
+    def test_while_the_mail_source_is_down_the_plugins_files_are_still_taken_and_the_trouble_is_still_said(self):
+        class Down:
+            up = False
+
+            def poll(self, limit):
+                if not self.up:
+                    raise RelayError("relay unreachable")
+                return ["an email"]
+
+        class Host:
+            def poll(self, limit):
+                return ["a file"]
+        base = Down()
+        mail = PluginMailIn(base, Host())
+        self.assertEqual(mail.poll(5), ["a file"])
+        self.assertIsInstance(mail.trouble, RelayError)
+        base.up = True
+        self.assertEqual(mail.poll(5), ["an email", "a file"])
+        self.assertIsNone(mail.trouble)
+
+    def test_with_nothing_from_a_plugin_the_mail_sources_trouble_is_raised_at_once(self):
+        class Down:
+            def poll(self, limit):
+                raise RelayError("relay unreachable")
+
+        class Host:
+            def poll(self, limit):
+                return []
+        with self.assertRaises(RelayError):
+            PluginMailIn(Down(), Host()).poll(5)
+
 
 class EndToEndTest(unittest.TestCase):
     """A file dropped in a watched folder becomes a job, read and routed like mail."""
@@ -500,6 +532,15 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual([(v.name, v.value) for v in store.list_field_values(acme.id, job.id)], [("invoice", "4471")])
         runner.run_once()
         self.assertEqual(len(store.list_jobs(acme.id)), 1)  # taken once
+
+        class Down(MemoryMailIn):
+            def poll(self, limit):
+                raise RelayError("relay unreachable")
+        s3.put("in/late.txt", b"Invoice: 4472\n")
+        runner.mail = PluginMailIn(Down(), host)
+        with self.assertRaises(RelayError) as caught:
+            runner.run_once()  # the job is made first, then the relay's trouble is said as always
+        self.assertEqual((len(store.list_jobs(acme.id)), caught.exception.summary.completed), (2, 1))
 
 
 if __name__ == "__main__":

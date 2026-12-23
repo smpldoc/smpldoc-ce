@@ -41,6 +41,7 @@ COUNTS = ("completed", "failed", "held", "skipped", "rejected", "deferred", "del
 class _NoMetrics:
     def collected(self, summary, seconds=0.0): pass
     def failed(self): pass
+    def handled(self, summary): pass
     def paced(self, seconds): pass
 
 
@@ -57,6 +58,15 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
         def wait(seconds):
             pulse.rest()
             return inner(seconds)
+    def cycle(**how):
+        try:
+            return runner.run_once(**how)
+        except Exception as exc:  # the mail source may be down while a plugin's files were handled: count those jobs
+            done = getattr(exc, "summary", None)
+            if done is not None:
+                metrics.handled(done)
+            raise
+
     errors = 0
     while True:
         if pulse is not None:
@@ -64,7 +74,7 @@ def run_loop(runner, beat, poll_seconds, wait, log, collect=None, metrics=None, 
         now = collect.take() if collect else False
         started = timer()
         try:
-            summary = runner.run_once(collect_now=True) if now else runner.run_once()
+            summary = cycle(collect_now=True) if now else cycle()
             if now:
                 collect.record(ok=True, remaining=getattr(getattr(runner, "mail", None), "collect_now_remaining", None))
         except RelayBusy as busy:
