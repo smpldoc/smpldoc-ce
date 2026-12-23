@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 from smpldoc.domain import plugins as pl
+from smpldoc.domain.errors import RuleTimeout
 from smpldoc.domain.models import Condition
 from smpldoc.plugin_host import PluginBroken, PluginFailed, PluginHost, PluginRefused, run_child
 from tests.contracts import journaled
@@ -273,6 +274,22 @@ class RunnerTest(unittest.TestCase):
         [job] = self.store.list_jobs(self.acme.id)
         self.assertEqual((job.status, job.error), ("held", "PathError"))
         self.assertEqual(self.s3.objects, {})
+
+    def test_the_file_pattern_runs_in_the_guard_and_one_that_takes_too_long_holds_the_job(self):
+        asked = []
+
+        def slow(pattern, names):
+            asked.append((pattern, names))
+            raise RuleTimeout("too long")
+        [plugin] = self.store.list_plugins(self.acme.id)
+        self.runner.pick = slow
+        self.store.delete_plugin(self.acme.id, plugin.name)
+        self.store.add_plugin(self.acme.id, "archive", "s3", {**plugin.settings, "put.files": "^inv"})
+        self.deliver("Invoice: 4472\n")
+        self.runner.run_once()
+        self.assertEqual(asked, [("^inv", ["inv.txt"])])
+        self.assertEqual([(j.status, j.error) for j in self.store.list_jobs(self.acme.id) if j.error], [("held", "PatternTimedOut")])
+        self.assertNotIn("in/4472/inv.txt", self.s3.objects)
 
     def test_too_much_to_upload_holds_the_job_before_anything_is_read(self):
         [rule] = self.store.list_rules(self.acme.id)

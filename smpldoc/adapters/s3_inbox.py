@@ -15,6 +15,7 @@ from email.parser import BytesParser
 from email.utils import parseaddr
 from urllib.parse import quote, urlparse
 
+from smpldoc.adapters.aws_creds import CredentialError
 from smpldoc.adapters.sigv4 import EMPTY_SHA256, sign
 from smpldoc.domain.models import Inbound
 
@@ -25,6 +26,14 @@ PREFIX = re.compile(r"^(?:[A-Za-z0-9._-]+/)+$")
 
 class S3Error(Exception):
     pass
+
+
+class InboxError(S3Error):
+    """The inbox bucket could not be used: mail waits there."""
+
+
+class InboxRefused(InboxError):
+    """The bucket refused this container's credentials, or it has none: waiting does not fix it."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -77,7 +86,10 @@ class S3Inbox:
         return f"{self.base}/{quote(key, safe='/-_.~')}" + (f"?{query}" if query else "")
 
     def _request(self, method, url, headers=None, limit=None):
-        c = self.credentials.get()
+        try:
+            c = self.credentials.get()
+        except CredentialError as e:
+            raise InboxRefused(str(e)) from None
         signed = sign(method, url, headers or {}, EMPTY_SHA256, access_key=c.access_key, secret_key=c.secret_key, region=self.region, token=c.token)
         req = urllib.request.Request(url, method=method, headers=signed, data=b"" if method == "PUT" else None)
         cap = limit if limit is not None else self.max_bytes
@@ -87,23 +99,23 @@ class S3Inbox:
         except urllib.error.HTTPError as e:
             e.close()
             if e.code == 403:
-                raise S3Error("S3 refused the credentials (403)") from None
-            raise S3Error(f"S3 answered {e.code}") from None
+                raise InboxRefused("S3 refused the credentials (403)") from None
+            raise InboxError(f"S3 answered {e.code}") from None
         except (urllib.error.URLError, OSError, TimeoutError) as e:
-            raise S3Error(f"S3 unreachable: {type(e).__name__}") from None
+            raise InboxError(f"S3 unreachable: {type(e).__name__}") from None
         if len(body) > cap:
-            raise S3Error("S3 answer is larger than the allowed size")
+            raise InboxError("S3 answer is larger than the allowed size")
         return body
 
     # -- listing and headers -------------------------------------------------------------
     def _list(self):
         body = self._request("GET", self._url("", f"list-type=2&max-keys=1000&prefix={quote(self.prefix, safe='')}"), limit=5_000_000)
         if re.search(rb"<!DOCTYPE|<!ENTITY", body, re.IGNORECASE):
-            raise S3Error("S3 sent a listing with entity declarations; refusing it")
+            raise InboxError("S3 sent a listing with entity declarations; refusing it")
         try:
             root = ET.fromstring(body)
         except ET.ParseError:
-            raise S3Error("S3 sent an unreadable listing") from None
+            raise InboxError("S3 sent an unreadable listing") from None
         out = []
         for el in root.iter():
             if el.tag.endswith("Contents"):

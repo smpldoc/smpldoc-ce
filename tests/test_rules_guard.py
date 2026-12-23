@@ -1,9 +1,10 @@
 import time
 import unittest
 
-from smpldoc.adapters.rules_guard import GuardedEvaluator
+from smpldoc.adapters.rules_guard import GuardedEvaluator, GuardedPicker
 from smpldoc.domain.errors import RuleTimeout
 from smpldoc.domain.models import Condition, Rule
+from smpldoc.domain.plugins import pick
 from smpldoc.domain.rules import Facts, evaluate
 
 FACTS = Facts("a@b.test", "c@d.test", "March Invoice", "pay", (("x.pdf", "application/pdf"),))
@@ -32,6 +33,15 @@ class GuardTest(unittest.TestCase):
         with self.assertRaises(RuleTimeout):
             g([rule("evil", "hold", ("subject", "(a*)*b"))], Facts("", "", "a" * 40, "", ()))
         self.assertEqual(g([rule("a", "hold", ("subject", "invoice"))], FACTS).kind, "move")
+
+    def test_file_names_are_picked_the_same_way_and_cut_off_the_same_way(self):
+        names = ["PO-1.pdf", "notes.txt", "é PO-2.pdf"]
+        self.assertEqual(GuardedPicker(timeout=10)(r"PO-\d", names), pick(r"PO-\d", names))
+        self.assertEqual(pick(r"PO-\d", names), [True, False, True])
+        t = time.monotonic()
+        with self.assertRaises(RuleTimeout):
+            GuardedPicker(timeout=1)("a*" * 12 + "b", ["a" * 255])
+        self.assertLess(time.monotonic() - t, 5)
 
 
 if __name__ == "__main__":

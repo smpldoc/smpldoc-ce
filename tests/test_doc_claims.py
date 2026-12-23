@@ -18,6 +18,11 @@ class DocClaimsTest(unittest.TestCase):
                 if tool in text:
                     self.fail(f"{name} names {tool}, which no workflow runs")
 
+    def test_a_doc_named_in_a_deploy_file_exists(self):
+        for path in [ROOT / "compose.yaml", *(p for p in (ROOT / "deploy").rglob("*") if p.is_file())]:
+            for name in re.findall(r"\bdocs/[A-Za-z0-9_./-]+\.md", path.read_text()):
+                self.assertTrue((ROOT / name).is_file(), f"{path.relative_to(ROOT)} names {name}")
+
     def test_versioning_advice_says_cloudflare_r2_has_none(self):
         # R2 keeps no old versions of an object, so "turn on versioning" alone is advice an R2 user
         # cannot follow, and would leave them thinking a deleted file can be brought back.

@@ -118,7 +118,7 @@ spec:
             limits:
               memory: 512Mi
           # /healthz says {"status":"ok"} and nothing else. Both probes use it: /readyz turns 503 while the relay is
-          # unreachable, and a relay outage must not take the portal away. Alert on that instead (docs/MONITORING.md).
+          # unreachable, and a relay outage must not take the portal away. Alert on that instead (docs/OPERATIONS.md, "Alerts").
           livenessProbe:
             httpGet:
               path: /healthz
