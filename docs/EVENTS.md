@@ -17,6 +17,7 @@ with `"level": "error"`, then `"warn"`, and look up each `code`.
 | `inbox_error` | warn, error | The same for the inbox bucket | `error` |
 | `collect_now_used_up` | info | Collect now was pressed more often than the relay allows | `seconds` |
 | `message.too_large` | warn | An email over the size limit was not fetched | `trace`, `bytes`, `limit` |
+| `message.waits` | info | The mail source did not answer in the middle of an email. The email is not lost and gets no strike: it is handed out again | `call`: `fetch`, `ack` or `nack`, `error` |
 | `health_report_failed` | warn | The relay did not take the opt-in health report | `error` |
 | `engine.hung` | error | Work stopped moving, so the container ends itself and is started again | `seconds`, `limit` |
 

@@ -155,6 +155,93 @@ class PoisonJobs(Case):
         self.assertIn("SD-RUN-103", self.codes())
 
 
+class SourceDrops(Case):
+    """The relay goes away in the middle of a batch. That is never held against the emails in it."""
+
+    def setUp(self):
+        super().setUp()
+        self.down, self.calls = set(), []
+        for name in ("fetch", "ack", "nack"):
+            setattr(self.mail, name, self.flaky(name, getattr(self.mail, name)))
+
+    def flaky(self, name, real):
+        def call(message):
+            self.calls.append(name)
+            if name in self.down:
+                raise ConnectionError("relay unreachable")
+            return real(message)
+        return call
+
+    def lease_ends(self):
+        self.mail._queue.extend(self.mail.inflight.values())
+        self.mail.inflight.clear()
+
+    def test_an_email_that_could_not_be_fetched_however_often_becomes_a_normal_job(self):
+        self.mail.deliver(mail(subject="fine"), "s@x.test", "acme@in.test", "pass")
+        r = self.runner()
+        self.down = {"fetch", "ack", "nack"}
+        for _ in range(LIMIT + 2):
+            self.assertEqual(r.run_once().deferred, 1)
+            self.lease_ends()
+        self.assertEqual((self.jobs(), self.codes()), ([], []))
+        self.down = set()
+        r.run_once()
+        (job,) = self.jobs()
+        self.assertEqual((job.subject, job.status), ("fine", "ready"))
+        self.assertEqual(self.mail.inflight, {})
+
+    def test_an_email_that_could_not_be_acknowledged_is_one_finished_job(self):
+        self.mail.deliver(mail(subject="fine"), "s@x.test", "acme@in.test", "pass")
+        r = self.runner()
+        self.down = {"ack", "nack"}
+        for _ in range(LIMIT + 2):
+            r.run_once()
+            (job,) = self.jobs()
+            self.assertEqual((job.subject, job.status), ("fine", "ready"))  # it does not wait for the relay either
+            self.lease_ends()
+        self.assertEqual(self.codes(), [])
+        self.down = set()
+        r.run_once()
+        self.assertEqual((len(self.jobs()), self.mail.inflight), (1, {}))
+
+    def test_the_log_says_what_the_source_did_not_answer(self):
+        self.mail.deliver(mail(), "s@x.test", "acme@in.test", "pass")
+        self.down = {"fetch", "nack"}
+        self.runner().run_once()
+        (line,) = [x for x in self.logs if x["event"] == "message.waits"]
+        self.assertEqual((line.get("level", "info"), line["call"], line["error"]), ("info", "fetch", "ConnectionError"))
+
+    def test_strikes_from_real_trouble_stay(self):
+        """An outage takes back its own strike only: an email that breaks the engine is still set aside."""
+        with tempfile.TemporaryDirectory() as d:
+            self.mail.deliver(mail(), "s@x.test", "acme@in.test", "pass")
+
+            class Dies(Runner):
+                def _save_parts(self, *a):
+                    raise Crash()
+
+            for n in range(LIMIT):
+                with self.assertRaises(Crash):
+                    self.runner(Dies, strikes=FileStrikes(d)).run_once()
+                self.lease_ends()
+                self.down = {"fetch", "nack"}
+                self.runner(Dies, strikes=FileStrikes(d)).run_once()  # the last time, while it is being set aside
+                self.lease_ends()
+                self.down = set()
+            self.runner(Dies, strikes=FileStrikes(d)).run_once()
+            (job,) = self.jobs()
+            self.assertEqual((job.status, job.error), ("failed", "Quarantined"))
+
+    def test_the_other_mail_of_the_batch_carries_on(self):
+        for n in range(3):
+            self.mail.deliver(mail(subject=f"m{n}", message_id=f"<{n}@x>"), "s@x.test", "acme@in.test", "pass")
+        real = self.mail.fetch
+        self.mail.fetch = lambda m: real(m) if m.id != "mem2" else (_ for _ in ()).throw(ConnectionError())
+        self.down = {"nack"}
+        self.runner().run_once()
+        self.assertEqual({j.subject for j in self.jobs()}, {"m0", "m2"})
+
+
 class FileStrikesTest(unittest.TestCase):
     def test_counts_survive_a_new_instance_and_the_file_is_private(self):
         with tempfile.TemporaryDirectory() as d:

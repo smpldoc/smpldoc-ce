@@ -39,6 +39,10 @@ def _storage_is_down(exc) -> bool:
     return isinstance(exc, StorageDown) or (isinstance(exc, OSError) and exc.errno in DISK_DOWN)
 
 
+class _MailWaits(Exception):
+    """The mail source did not hand over an email. It was given back, or its lease ends, and it comes again."""
+
+
 @dataclass
 class RunSummary:
     completed: int = 0
@@ -104,7 +108,7 @@ class Runner:
             down = down or not self._guarded(f"mail:{message.id}", None, lambda m=message: self._ingest(m, summary),
                                              lambda _job, m=message: self._set_aside_mail(m), summary)
             if down:  # nothing can be saved: this one and the rest wait at their source
-                self.mail.nack(message)
+                self._tell_source("nack", message)
                 summary.deferred += 1
         self._write_compared()
         self._check_flow()
@@ -119,10 +123,14 @@ class Runner:
         """Run one piece of work under a strike. An unexpected error is logged and leaves the strike, and
         the cycle goes on to the next piece. Work that broke LIMIT times (errors, crashes or hangs, counted
         across restarts) is set aside for a person instead of being run again. A storage that is down is not
-        the work's fault: a message or a job gets its strike back and waits. Returns False then."""
+        the work's fault: a message or a job gets its strike back and waits. Returns False then. Nor is a mail
+        source that goes away in the middle of an email: the email gets its strike back and comes again."""
         where = {"trace": job.id, "company": job.company_id} if job is not None else {}
         try:
             self._run_guarded(key, job, work, set_aside, summary, where)
+        except _MailWaits:
+            self.strikes.give_back(key)
+            summary.deferred += 1
         except Exception as exc:
             if not _storage_is_down(exc):
                 raise
@@ -152,7 +160,7 @@ class Runner:
         try:
             work()
         except Exception as exc:  # the message may hold document text: log the class only. A crash is not caught.
-            if _storage_is_down(exc):
+            if isinstance(exc, _MailWaits) or _storage_is_down(exc):
                 raise
             self.log({"lane": "engine", "component": "engine.runner", **where, "event": "work.error", "level": "warn",
                       "code": "SD-RUN-102", "work": key.split(":", 1)[0], "try": tries, "error": type(exc).__name__})
@@ -185,16 +193,16 @@ class Runner:
         slug = slug_from_recipient(message.recipient)
         company = self.store.find_company_by_slug(slug) if slug else None
         if company is None:
-            self.mail.ack(message)
+            self._tell_source("ack", message)
             return
-        raw_key = self.blob.put(company.id, self.mail.fetch(message))
+        raw_key = self.blob.put(company.id, self._fetch(message))
         job, created = self.store.create_job(company.id, f"in:{message.id}", message.sender, "", raw_key, "failed", [],
                                              recipient=message.recipient)
         if created:
             self.store.add_event(company.id, job.id, "ingest", "ok" if message.verdict == "pass" else "held")
             self.store.add_event(company.id, job.id, "guard", "failed", LIMIT, "Quarantined")
             self.store.set_status(company.id, job.id, "failed", "Quarantined")
-        self.mail.ack(message)
+        self._tell_source("ack", message)
 
     def _too_large(self, company, message: Inbound, summary: RunSummary) -> None:
         """Refuse a message over the size limit once, and show it: a failed job with no files. It is
@@ -204,7 +212,7 @@ class Runner:
         if created:
             self.store.add_event(company.id, job.id, "ingest", "failed", 1, "TooLarge")
             self.store.set_status(company.id, job.id, "failed", "TooLarge")
-        self.mail.ack(message)
+        self._tell_source("ack", message)
         summary.rejected += 1
         self.log({"lane": "engine", "component": "engine.mail_in", "trace": job.id, "company": company.id,
                   "event": "message.too_large", "level": "warn", "code": "SD-MAIL-103", "bytes": message.size,
@@ -238,23 +246,44 @@ class Runner:
             self._stalled = None
 
     # ---- ingest -------------------------------------------------------------------------
+    def _tell_source(self, call, message: Inbound) -> None:
+        """Acknowledge an email or give it back. A source that does not answer hands it out again by itself, and an
+        email that is already a job is known then, so this never stops the work."""
+        try:
+            getattr(self.mail, call)(message)
+        except Exception as exc:
+            self._message_waits(call, exc)
+
+    def _message_waits(self, call, exc):
+        self.log({"lane": "engine", "component": "engine.mail_in", "event": "message.waits", "call": call,
+                  "error": type(exc).__name__})
+
+    def _fetch(self, message: Inbound) -> bytes:
+        try:
+            return self.mail.fetch(message)
+        except MessageTooLarge:
+            raise
+        except Exception as exc:  # transient: let the adapter hand it out again
+            self._message_waits("fetch", exc)
+            try:
+                self.mail.nack(message)
+            except Exception:
+                pass  # the same outage: its lease ends instead
+            raise _MailWaits() from None
+
     def _ingest(self, message: Inbound, summary: RunSummary) -> None:
         slug = slug_from_recipient(message.recipient)
         company = self.store.find_company_by_slug(slug) if slug else None
         if company is None:
-            self.mail.ack(message)  # nothing to attach a job to; do not loop on it
+            self._tell_source("ack", message)  # nothing to attach a job to; do not loop on it
             summary.rejected += 1
             return
         if message.size > self.max_message_bytes:
             return self._too_large(company, message, summary)
         try:
-            raw = self.mail.fetch(message)
+            raw = self._fetch(message)
         except MessageTooLarge:
             return self._too_large(company, message, summary)
-        except Exception:
-            self.mail.nack(message)  # transient: let the adapter hand it out again
-            summary.deferred += 1
-            return
         parsed = parse_mail(raw)
         raw_key = self.blob.put(company.id, raw)
         docs = self._save_parts(company.id, parsed)
@@ -265,7 +294,7 @@ class Runner:
         outcome = "skipped" if not created else "held" if held else "ok"
         self.store.add_event(company.id, job.id, "ingest", outcome)
         self._saved()
-        self.mail.ack(message)
+        self._tell_source("ack", message)
         self.strikes.end(f"mail:{message.id}")  # from here the job carries the work, under its own strike
         if not created:
             summary.skipped += 1
