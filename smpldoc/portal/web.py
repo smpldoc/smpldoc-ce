@@ -603,7 +603,7 @@ class Portal:
                 f'<h3>Mailboxes</h3><ul class="sd-list">{boxes_html}</ul></section>'
                 f'<section class="sd-panel"><h2>Link or re-link</h2><p>Linking is done on the machine, so a browser can '
                 f'never take over where your mail goes. Run this, then type the code it shows on the relay\'s page:</p>'
-                f'<pre class="sd-code">docker compose run --rm smpldoc link</pre>'
+                f'<pre class="sd-code" tabindex="0">docker compose run --rm smpldoc link</pre>'
                 f'<p class="sd-help">Linking again cuts off the old link. Restart the container afterwards.</p></section>')
         return self._page(200, "Mail and relay", body, session, section="admin")
 
@@ -792,7 +792,7 @@ class Portal:
         elif not on:
             add = ('<section class="sd-panel"><h2>Turn plugins on</h2><p>Plugins need the data folder at feature level 2. '
                    'This is done on the machine, after a backup, because versions before plugins no longer start on it '
-                   'afterwards:</p><pre class="sd-code">docker compose run --rm smpldoc feature-level raise</pre></section>')
+                   'afterwards:</p><pre class="sd-code" tabindex="0">docker compose run --rm smpldoc feature-level raise</pre></section>')
         else:
             options = "".join(f'<option value="{e(c.slug)}"{" selected" if (values or {}).get("company") == c.slug else ""}>'
                               f'{e(c.slug)}</option>' for c in companies)

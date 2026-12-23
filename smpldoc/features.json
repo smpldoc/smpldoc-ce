@@ -237,7 +237,7 @@
       ]
     },
     "portal": {
-      "version": "1.6.1",
+      "version": "1.6.2",
       "description": "The web portal: jobs and job moves for members; people, forward targets, plugins and the relay for admins",
       "paths": [
         "smpldoc/portal/__init__.py",
