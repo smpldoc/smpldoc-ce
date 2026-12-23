@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-23
+
 ### Added
 
 - **A job held for its sender says so on its page**: the sender could not be verified, so a person checks it.
@@ -19,7 +21,6 @@ All notable changes to this project are documented here. The format follows
   (`docs/OPERATIONS.md`, "Storage that stops taking writes").
 - **Reprocessing a set-aside email reads the original in full**, as a new job, held unless its sender was
   trusted (`docs/OPERATIONS.md`, "A job that keeps breaking").
-
 - **Every plugin setup passes one full check before it is saved and again each time before it runs**: its shape,
   hidden characters, patterns, address and key files. One that does not pass is refused with the reason
   (`docs/PLUGINS.md`, "Checked before it runs"). A scan in the tests keeps the module code to a short list of
