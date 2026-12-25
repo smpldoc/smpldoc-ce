@@ -237,14 +237,17 @@
       ]
     },
     "portal": {
-      "version": "1.8.0",
+      "version": "1.9.0",
       "description": "The web portal: jobs and job moves for members; people, forward targets, plugins and the relay for admins",
       "paths": [
         "smpldoc/portal/__init__.py",
         "smpldoc/portal/web.py",
         "smpldoc/portal/portal.css",
         "smpldoc/portal/icon.svg",
-        "smpldoc/portal/wordmark.svg"
+        "smpldoc/portal/wordmark.svg",
+        "smpldoc/portal/fonts/newsreader-latin-400-normal.woff2",
+        "smpldoc/portal/fonts/newsreader-latin-400-italic.woff2",
+        "smpldoc/portal/fonts/Newsreader-LICENSE.txt"
       ]
     },
     "portal-accounts": {

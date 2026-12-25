@@ -36,6 +36,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The portal has the look of smpldoc.com**: the same type, green keys for buttons, chips for tabs, and a job's history
+  drawn as one line of steps. Every page, button and command works as before. The title font comes with the container
+  and is served by the portal, so nothing is loaded from anywhere else.
+- **Keyboard users can skip the portal's header**: the first Tab on every page is a link to its content.
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the
   signed 0.1.6 image by its digest.
 - **The version number says what a release holds**: the third number is bug fixes, the second is new features
