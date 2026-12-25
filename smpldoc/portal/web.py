@@ -1,6 +1,6 @@
 """The portal's pages (docs/decisions/0003-portal-access.md).
 
-Plain server-rendered HTML, one stylesheet, no JavaScript, nothing loaded from anywhere else. One
+Plain server-rendered HTML, one stylesheet, no JavaScript, nothing loaded from anywhere else (the title face is served here too). One
 sign-in for everyone; members work with jobs, admins also manage people, forward targets, plugins and the relay.
 
 Safety rules, each with a test in tests/test_portal_web.py:
@@ -32,12 +32,19 @@ CSS_PATH = os.path.join(os.path.dirname(__file__), "portal.css")
 # The brand: the icon and the wordmark outlined into a path, so the portal loads no font.
 ICON_PATH = os.path.join(os.path.dirname(__file__), "icon.svg")
 WORDMARK_PATH = os.path.join(os.path.dirname(__file__), "wordmark.svg")
+# The display face for the portal's own page titles (SIL Open Font License, fonts/Newsreader-LICENSE.txt).
+FONTS = {f"/static/newsreader-{s}.woff2": os.path.join(os.path.dirname(__file__), "fonts", f"newsreader-latin-400-{s}.woff2")
+         for s in ("normal", "italic")}
+# The portal's own titles, with the word that carries the page in green italic. A title that came from mail is never here.
+TITLES = {"Jobs": "<em>Jobs</em>", "Admin": "<em>Admin</em>", "Sign in": "Sign <em>in</em>", "First-time setup": "First-time <em>setup</em>",
+          "Set your password": "Set your <em>password</em>", "Forward targets": "Forward <em>targets</em>",
+          "Mail and relay": "Mail and <em>relay</em>", "Plugins": "<em>Plugins</em>"}
 STATUSES = ("received", "extracting", "ready", "held", "failed", "done", "closed")
 BADGE = {"received": "neutral", "closed": "neutral", "extracting": "info", "ready": "accent", "done": "accent",
          "held": "warn", "failed": "danger"}
 ACTION_LABEL = {"review": "Mark ready", "hold": "Hold", "close": "Close", "reopen": "Reopen",
                 "reprocess": "Read again", "forward": "Forward"}
-CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; "
+CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; "
        "base-uri 'none'")
 
 
@@ -95,6 +102,10 @@ class Portal:
             self.icon = f.read()
         with open(WORDMARK_PATH, encoding="utf-8") as f:
             self.wordmark = f.read().strip()
+        self.fonts = {}
+        for url, path in FONTS.items():
+            with open(path, "rb") as f:
+                self.fonts[url] = f.read()
 
     # ---- plumbing
     def handle(self, req: Request) -> Response:
@@ -149,6 +160,8 @@ class Portal:
             return Response(200, self.css, [("Content-Type", "text/css; charset=utf-8")])
         if path == "/static/icon.svg" and req.method in ("GET", "HEAD"):
             return Response(200, self.icon, [("Content-Type", "image/svg+xml")])
+        if path in self.fonts and req.method in ("GET", "HEAD"):
+            return Response(200, self.fonts[path], [("Content-Type", "font/woff2")])
         if not self._host_ok(req.headers.get("host", "")):
             return self._page(403, "Not available here", self._wrong_host(), shell=False)
         if req.method not in ("GET", "HEAD", "POST"):
@@ -201,7 +214,8 @@ class Portal:
         return self._page(404, "Not found", "<p>There is no page here.</p>", session)
 
     # ---- layout
-    def _page(self, status, title, body, session=None, shell=True, headers=(), section="jobs"):
+    def _page(self, status, title, body, session=None, shell=True, headers=(), section="jobs", from_mail=False):
+        """`from_mail` marks a title that came from an email: it is always shown as plain text."""
         nav = ""
         if shell and session is not None:
             here = lambda name: ' aria-current="page"' if name == section else ""
@@ -210,14 +224,18 @@ class Portal:
                    f'<div class="sd-who"><span>{e(session.user.name)}</span>'
                    f'<form method="post" action="/sign-out">{self._csrf(session.csrf)}'
                    f'<button class="sd-button sd-button--quiet" type="submit">Sign out</button></form></div>')
+        own = None if from_mail else TITLES.get(title)
+        heading = f'<h1 class="sd-title">{own}</h1>' if own else f"<h1>{e(title)}</h1>"
         doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
                f'<meta name="viewport" content="width=device-width, initial-scale=1">'
                f'<title>{e(title)} · smpldoc</title><link rel="stylesheet" href="/static/portal.css">'
                f'<link rel="icon" href="/static/icon.svg" type="image/svg+xml"></head>'
-               f'<body><header class="sd-top"><a class="sd-brand" href="/" aria-label="smpldoc home">'
+               f'<body><a class="sd-skip" href="#main">Skip to content</a><header class="sd-top"><div class="sd-bar"><a class="sd-brand" href="/" aria-label="smpldoc home">'
                f'<img class="sd-mark" src="/static/icon.svg" alt="" width="24" height="24">{self.wordmark}</a>'
-               f'{nav}</header>'
-               f'<main class="sd-page"><h1>{e(title)}</h1>{self._health_notice(session if shell else None)}{body}</main></body></html>')
+               f'{nav}</div></header>'
+               f'<main class="sd-page" id="main" tabindex="-1">{heading}{self._health_notice(session if shell else None)}{body}</main>'
+               f'<footer class="sd-foot"><div class="sd-bar"><span>smpldoc-ce</span><span>Runs in your own cloud</span>'
+               f'<span>No telemetry</span></div></footer></body></html>')
         return Response(status, doc.encode(), [("Content-Type", "text/html; charset=utf-8"), *headers])
 
     def _health_notice(self, session):
@@ -454,7 +472,7 @@ class Portal:
                 + forward + ("" if actions else '<p class="sd-help">Nothing to do: this job is finished.</p>')
                 + f'</section><section class="sd-panel"><h2>Documents</h2><ul class="sd-list">{doc_list}</ul></section>'
                 f'<section class="sd-panel"><h2>History</h2><ol class="sd-timeline">{timeline}</ol></section></div>')
-        return self._page(400 if error else 200, job.subject or "(no subject)", body, session)
+        return self._page(400 if error else 200, job.subject or "(no subject)", body, session, from_mail=True)
 
     @staticmethod
     def _move(store, company, job, action, target):

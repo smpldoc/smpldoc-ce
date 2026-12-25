@@ -94,8 +94,10 @@ the portal's colours are the tokens at the top of `smpldoc/portal/portal.css`.
 - Don't recolour, stretch, outline or add effects to the icon or the wordmark.
 - Don't set the name in another typeface. Write it as `smpldoc` in text, also at the start of a
   sentence.
-- The portal uses the reader's system font, no web fonts and nothing loaded from elsewhere, so it
-  keeps the no-outbound-call promise and a strict CSP.
+- The portal uses the reader's system font. Its own page titles are set in Newsreader, with the key word in
+  green italic. The two font files are in `smpldoc/portal/fonts/` with their licence (SIL Open Font License),
+  and the portal serves them itself, so nothing is loaded from elsewhere and the CSP stays strict.
+- A title that came from an email, such as a job's subject, is always plain text in the system font.
 
 ## Code of conduct
 

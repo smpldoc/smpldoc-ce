@@ -37,7 +37,7 @@ class Browser:
                         self.cookies.pop(k, None)
                     else:
                         self.cookies[k] = m.value
-        resp.text = resp.body.decode()
+        resp.text = resp.body.decode("utf-8", "replace")
         return resp
 
     def get(self, path):
@@ -395,6 +395,53 @@ class PortalTest(unittest.TestCase):
             self.assertIn('<img class="sd-mark" src="/static/icon.svg" alt="" width="24" height="24">', brand.group(1))
             self.assertRegex(brand.group(1), r'<svg class="sd-wordmark" viewBox="[^"]+" aria-hidden="true"[^>]*>'
                                              r'<path [^>]*fill="currentColor"')
+
+    def test_the_title_face_comes_from_the_portal_and_nowhere_else(self):
+        b = Browser(self.portal)
+        css = b.get("/static/portal.css").text
+        for style in ("normal", "italic"):
+            path = f"/static/newsreader-{style}.woff2"
+            self.assertIn(f'url("{path}")', css)
+            r = b.get(path)
+            self.assertEqual((r.status, header(r, "content-type")), (200, ["font/woff2"]))
+            self.assertEqual(r.body[:4], b"wOF2")
+            self.assertLess(len(r.body), 40_000)
+        self.assertEqual(sorted(re.findall(r"url\(([^)]*)\)", css)), ['"/static/newsreader-italic.woff2"', '"/static/newsreader-normal.woff2"'])
+        self.assertIn("font-src 'self'", header(b.get("/sign-in"), "content-security-policy")[0])
+        self.assertEqual(b.get("/static/other.woff2").status, 404)
+
+    def test_the_portals_own_pages_have_the_title_face_and_a_job_keeps_its_plain_subject(self):
+        b = self.admin()
+        for path, title in (("/", "<em>Jobs</em>"), ("/admin", "<em>Admin</em>"), ("/admin/targets", "Forward <em>targets</em>"),
+                            ("/admin/plugins", "<em>Plugins</em>"), ("/admin/relay", "Mail and <em>relay</em>")):
+            self.assertIn(f'<h1 class="sd-title">{title}</h1>', b.get(path).text)
+        self.assertIn('<h1 class="sd-title">Sign <em>in</em></h1>', Browser(self.portal).get("/sign-in").text)
+        # What came from mail is shown as text, never styled as the portal's own words.
+        self.assertRegex(b.get(f"/jobs/acme/{self.job.id}").text, r"<h1>[^<]+</h1>")
+
+    def test_keyboard_users_can_skip_the_header(self):
+        text = self.admin().get("/").text
+        self.assertLess(text.index('<a class="sd-skip" href="#main">'), text.index("<header"))
+        self.assertIn('<main class="sd-page" id="main" tabindex="-1">', text)
+
+    def test_every_colour_pair_is_easy_to_read(self):
+        css = Browser(self.portal).get("/static/portal.css").text
+        token = dict(re.findall(r"--([a-z-]+): (#[0-9a-f]{6});", css))
+
+        def light(name):
+            parts = [int(token[name][i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        def contrast(a, b):
+            hi, lo = sorted((light(a), light(b)), reverse=True)
+            return (hi + 0.05) / (lo + 0.05)
+        pairs = [(ink, bg) for ink in ("ink", "ink-muted", "accent") for bg in ("surface", "surface-raised", "surface-sunken")]
+        pairs += [(f"{k}-ink", f"{k}-bg") for k in ("neutral", "info", "accent", "warn", "danger")] + [("on-accent", "accent")]
+        for a, b in pairs:
+            self.assertGreaterEqual(contrast(a, b), 4.5, f"{a} on {b}")
+        for bg in ("surface", "surface-raised"):
+            self.assertGreaterEqual(contrast("line-control", bg), 3, f"control border on {bg}")
 
     def test_the_portal_is_always_light(self):
         # Owner, 2026-12-15: the white (light) theme is the default, also on devices set to dark.
