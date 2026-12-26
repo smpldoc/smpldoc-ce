@@ -62,7 +62,8 @@ version so two images can be compared part by part: `status` and `/metrics` show
 When you change a feature's files, raise its version: a fix raises the patch, new behaviour the
 minor, and a change an older version cannot handle (stored data it cannot read, a setting removed, a
 changed shape of what is sent out) the major. `python scripts/check_features.py --base origin/main`
-says which features need it. Keep a pull request to one feature where you can.
+says which features need it. Then bring the feature's entry in [docs/as-built/](docs/as-built/README.md) to
+the new version, with the tests that are expected to prove it. Every feature has unit tests. Keep a pull request to one feature where you can.
 
 ## Pull requests
 
