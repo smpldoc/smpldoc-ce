@@ -4,7 +4,7 @@ Send a job to a tool you already use, wait for its answer, and carry on with it.
 workflow tool, with nothing new to learn or run: you name a webhook once, then a rule or a person sends
 jobs to it. Every setting is a choice from a short list. There are no templates and no code.
 
-Webhooks are set up with commands. A `send` can also name a plugin with an upload action, which writes
+Webhooks are set up in the portal, under Admin, Webhooks, or with commands. A `send` can also name a plugin with an upload action, which writes
 the job's files to a bucket ([modules/s3.md](modules/s3.md#put)).
 
 ## Webhooks
@@ -46,7 +46,9 @@ One `POST` with a JSON body:
 ```
 
 - `values` holds the first value of each name, or only the names in `fields=`.
-- `files` lists the attachments' names, types and sizes. The file contents are never sent.
+- `files` lists the attachments' names, types and sizes. The files themselves go only to a webhook that asks for them: add
+  `smpldoc.files` to `fields=`, or tick "Send the files too" in the portal. Each file then has a `content_base64`. More than
+  `SMPLDOC_MAX_FORWARD_BYTES` in one job is not sent (`TooLarge`).
 - Everything in `job` and `values` came from an email: treat it as untrusted data.
 
 Headers:

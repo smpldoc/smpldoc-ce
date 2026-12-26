@@ -163,7 +163,7 @@ rules step. A `bundle` step event records `N written` and, if any were skipped, 
 - **Layout and fields from a reading:** blocks and lines are the reader's own. A field is a line that starts
   with up to four words, the last ending in a colon (`Amount due: 1234.56`); its value is the rest of the line,
   its evidence those words, and its confidence the lowest of theirs. A colon inside a word (`10:30`) is not a
-  label.
+  label. Known labels with their value beside or under them follow, with the engine `known-labels` ([TYPES.md](TYPES.md)).
 - **Text positions:** plain text has no page, so words sit on a fixed grid of 60 lines by 100 columns per
   page (longer lines are squeezed to fit), with `source: "text"` and confidence 1. The boxes give reading
   order and place on the grid, not ink on paper.

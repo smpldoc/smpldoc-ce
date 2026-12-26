@@ -296,7 +296,7 @@ class PortalTest(unittest.TestCase):
 
     def test_a_job_with_no_values_says_so_in_a_sentence_not_an_empty_list(self):
         text = self.member().get(f"/jobs/acme/{self.job.id}").text
-        self.assertIn('<h2>Values</h2><p class="sd-help">No values read.</p></section>', text)
+        self.assertIn('<p class="sd-help">No values read.</p>', text)
         self.assertNotIn("<dl", text)  # a screen reader announces a <dl> as names with values
 
     def test_a_job_read_by_an_ai_model_says_so_while_it_waits(self):

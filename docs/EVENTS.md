@@ -30,6 +30,7 @@ with `"level": "error"`, then `"warn"`, and look up each `code`.
 | `step.failed` | error | A step failed on every attempt | `trace`, `step`, `attempt`, `ms`, `error` |
 | `document.read` | debug | A PDF or an image was read | `trace`, `kind`, `source` (`pdf-text` or `ocr`), `pages`, `ms` |
 | `document.unread` | warn | A PDF or an image could not be read. The job carries on | `trace`, `kind`, `reason`, `ms` |
+| `index.failed` | warn | A document could not be added to the search index. The job carries on | `trace`, `error` |
 | `work.error` | warn | A piece of work stopped on an unexpected error. The others carried on | `trace`, `work`, `try`, `error` |
 | `work.set_aside` | error | A piece of work broke three times and waits for a person | `trace`, `work`, `tries` |
 
@@ -67,6 +68,8 @@ Only with an [`openrouter`](modules/openrouter.md) plugin.
 | `portal.setup` | info | The first admin was made | `user` |
 | `portal.collect_now` | info | Collect now was pressed | `user` |
 | `portal.job_action` | info | A person moved a job | `trace`, `action`, `user` |
+| `portal.upload` | info | Someone uploaded documents | `user`, `count` |
+| `portal.desk` | info | An admin changed a folder, a tag, an automation or a webhook | `by`, `page`, `change` |
 | `portal.invite`, `portal.people` | info | An admin invited or changed a person | `by`, `change` |
 | `portal.plugin_added`, `portal.plugin_deleted`, `portal.plugins_imported` | info | An admin changed the plugins | `by`, `plugin`, `kind`, `count` |
 | `portal.error` | error | A page failed. The person saw a short error page | `error` |

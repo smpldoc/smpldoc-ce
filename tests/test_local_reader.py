@@ -178,6 +178,16 @@ class RealEnginesTest(unittest.TestCase):
         self.assertRegex(v["poppler"], r"^\d+\.\d+")
         self.assertRegex(v["tesseract"], r"^\d+\.\d+")
 
+    def test_a_tiff_becomes_a_searchable_pdf_and_is_shown_only_to_a_person(self):
+        gray = make_docs.pgm_pixels(make_docs.render(self.pdf, "pgm"))
+        tiff = make_docs.tiff([gray])
+        made = self.reader.searchable_pdf("tiff", tiff)
+        self.assertIn("INV-1042", rd.plain_text(self.read("pdf", made)))
+        self.assertEqual([t for t, _ in self.reader.pages("tiff", tiff)], ["image/png"])
+        self.assertEqual(self.reader.pictures("tiff", tiff), [])  # what an AI model may be sent: never a TIFF
+        self.assertEqual((self.reader.searchable_pdf("pdf", self.pdf), self.reader.searchable_pdf("tiff", b"II*\x00")), (b"", b""))
+        self.assertEqual(os.listdir(self.scratch), [])
+
     def test_a_pdf_with_its_own_text_is_not_ocrd(self):
         r = self.read("pdf", self.pdf)
         self.assertEqual([p.source for p in r.pages], ["pdf-text", "pdf-text"])

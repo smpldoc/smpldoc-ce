@@ -138,6 +138,15 @@ class HookAnswer:
 
 
 @dataclass(frozen=True)
+class Entry:
+    """A tag, a folder or a notice an operator named (domain/entries.py)."""
+    company_id: str
+    kind: str
+    name: str
+    settings: dict
+
+
+@dataclass(frozen=True)
 class Attachment:
     filename: str
     content_type: str

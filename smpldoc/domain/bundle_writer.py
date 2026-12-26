@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from typing import Optional, Sequence
 
 from .bundle import FORMAT, VERSION
+from . import known_fields as kf
 from . import reading as rd
 from .card import make_card
 
@@ -49,7 +50,8 @@ def skip_reason(content_type: str, data: bytes) -> str:
 
 def build(*, company: str, bundle_id: str, job_id: str, created_at: str, sender: str, subject: str,
           filename: str, content_type: str, data: bytes, pairs: Sequence[tuple[str, str]],
-          source_kind: str = "mail", reading: Optional[rd.Reading] = None) -> Optional[dict[str, bytes]]:
+          source_kind: str = "mail", reading: Optional[rd.Reading] = None,
+          doc_type: str = "", tags: Sequence[str] = ()) -> Optional[dict[str, bytes]]:
     """The files of one bundle, or None if the document cannot be read yet. With a `reading`, the
     document is a PDF or an image and its type comes from its bytes; `pairs` are not used, because the
     fields are found in the reading itself, with the words they came from."""
@@ -59,9 +61,9 @@ def build(*, company: str, bundle_id: str, job_id: str, created_at: str, sender:
             raise ValueError("a reading needs a PDF or an image")
         original_type, engines = rd.CONTENT_TYPE[kind], _read_engines(reading)
         text, layout, ids = _read_text_and_layout(reading)
-        fields = {"kind": "document", "fields": _read_fields(reading, ids)}
+        fields = {"kind": "document", "fields": _read_fields(reading, ids, doc_type)}
         plain = "\n".join(" ".join(w.text for _, w in line) for page in reading.pages for line in rd.lines(page))
-        found = [(f.name, f.value) for f in rd.label_fields(reading)]
+        found = [(f.name, f.value) for f in kf.read(reading, doc_type)]
         scanned = any(page.source == "ocr" for page in reading.pages)
     elif skip_reason(content_type, data):
         return None
@@ -74,7 +76,7 @@ def build(*, company: str, bundle_id: str, job_id: str, created_at: str, sender:
     when = _utc(created_at)
     pages = len(text["pages"])
     card = make_card(text=plain, fields=found, subject=subject, fallback_title=_title(subject, filename), pages=pages,
-                     scanned=scanned)
+                     scanned=scanned, hint=doc_type, tags=[doc_type, *tags] if doc_type else tags)
     fields["kind"] = card["kind"]  # the format requires the two to agree
     derived = {"text.json": _json(text), "layout.json": _json(layout), "fields.json": _json(fields), "card.json": _json(card)}
     original = "original/" + _safe_name(filename)
@@ -149,6 +151,7 @@ def _read_engines(reading):
     used = [{"step": step, "name": name, "version": version[:64]} for step, name, version in reading.engines]
     return used + [{"step": "layout", "name": "reader-blocks", "version": "1"},
                    {"step": "fields", "name": "label-lines", "version": "1"},
+                   {"step": "fields", "name": "known-labels", "version": "1"},
                    {"step": "card", "name": "rules", "version": "1"}]
 
 
@@ -182,10 +185,11 @@ def _read_text_and_layout(reading):
     return {"pages": pages}, {"pages": layout_pages}, ids
 
 
-def _read_fields(reading, ids):
+def _read_fields(reading, ids, doc_type):
+    plain = len(rd.label_fields(reading))
     return [{"name": _field_name(f.name), "value": f.value, "confidence": f.confidence,
-             "evidence": [wid for ref in f.evidence for wid in ids[ref]], "engine": "label-lines"}
-            for f in rd.label_fields(reading)]
+             "evidence": [wid for ref in f.evidence for wid in ids[ref]], "engine": "label-lines" if n < plain else "known-labels"}
+            for n, f in enumerate(kf.read(reading, doc_type))]
 
 
 # ---- fields ----------------------------------------------------------------------------------

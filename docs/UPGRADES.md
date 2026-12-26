@@ -196,13 +196,19 @@ want, after the new version has run well for a while, and after a fresh backup. 
 Level 2 adds plugins ([PLUGINS.md](PLUGINS.md)): `plugin-add` and `plugin-import` refuse until the data
 folder is at level 2. Raise it only if you want plugins, and after a backup: from then on, versions
 before plugins stop at start on that data folder (`SD-STORE-105`), and going back to one needs that
-backup. A data folder you never raise stays at level 1.
+backup. A data folder from before stays at its level until you raise it.
 
 Level 3 adds one plugin with more than one action, such as an `s3` plugin with `actions=watch,put`
 ([modules/s3.md](modules/s3.md)). Below level 3, a plugin with one action is saved the way 0.1.4 and 0.1.5
 read it, so rolling back to them stays safe; a plugin with two actions is refused until you raise the level
 (or add one plugin per action). A plugin with a `provider` other than `aws` needs level 3 too, and so does an `openrouter` plugin. From level 3 on, 0.1.5 and older stop at start on that data folder.
-`feature-level raise` goes straight to the highest level this version reads, so a folder at level 1 goes to 3.
+`feature-level raise` goes straight to the highest level this version reads, so a folder at level 1 goes to 4.
+
+Level 4 adds your own tags ([TYPES.md](TYPES.md)), folders and the notice when something is held ([FOLDERS.md](FOLDERS.md)). They
+are refused until you raise the level; everything else works without them. From level 4 on, versions before them stop at start on
+that data folder.
+
+A **new** data folder starts at the highest level its version reads, because there is no earlier version to go back to.
 
 Versions 0.1.1 and older do not know feature levels or webhooks. Do not roll back to them once the
 level is raised, and going back to one after adding a webhook ([INTEGRATIONS.md](INTEGRATIONS.md))

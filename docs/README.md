@@ -19,6 +19,9 @@ Every page, grouped by what you are trying to do.
 | Page | What it covers |
 | --- | --- |
 | [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and person moves |
+| [TYPES.md](TYPES.md) | The type each document gets, your own tags, and the values read from it |
+| [FOLDERS.md](FOLDERS.md) | Folders for clients, teams and job openings, who may open them, uploads and the Forward button |
+| [ASK_AI.md](ASK_AI.md) | Search the full text, and let an AI app on the same machine read |
 | [INTEGRATIONS.md](INTEGRATIONS.md) | Send a job to a webhook (n8n, Zapier, Make, your own API), wait for the answer and keep it |
 | [PLUGINS.md](PLUGINS.md) | Typed setups the container checks, tests and runs apart: a module with the actions you switch on |
 | [modules/s3.md](modules/s3.md) | The `s3` module: watch a bucket folder for new files, write a job's files to a bucket |

@@ -1,7 +1,7 @@
 # Rules and forwarding
 
 Each email becomes a job. After the documents are read, the job's **rules** decide what happens next, and a
-job can be **forwarded** to a named address. Rules are managed with commands. Forward targets and job
+job can be **forwarded** to a named address. Rules are managed in the portal, where they are called automations, or with commands. Forward targets and job
 moves are in the portal too: admins manage targets, and members move jobs from each job's page.
 
 ## The life of a job
@@ -42,6 +42,7 @@ A rule is a **name**, **1 to 10 conditions** and **one move**. A condition is a 
 | `filename` | any attachment's file name |
 | `format` | any attachment's mime type **or** file extension (`pdf`, `xlsx`, `application/pdf`) |
 | `value.NAME` | any value with that name: read from a document (`value.invoice`) or kept from a webhook answer (`value.approvals.status`) |
+| `value.smpldoc.type`, `.tag`, `.folder` | what the document is, your tags on it, and its folder ([TYPES.md](TYPES.md), [FOLDERS.md](FOLDERS.md)) |
 
 Moves: `review` (leave it ready for a person), `hold`, `close`, `forward:TARGET`, or `send:WEBHOOK` (call a
 webhook and keep its answer: [INTEGRATIONS.md](INTEGRATIONS.md)).
@@ -69,7 +70,7 @@ slow anyway can only fail that one job's rules, never freeze the service.
 ## Forwarding
 
 Forwarding sends an email: a short summary (who, subject, file names, the extracted values and the original
-text) with the original attachments. **A job can only be forwarded to a target you created**, so a rule or a
+text) with the original attachments; a TIFF goes as a searchable PDF. **A job can only be forwarded to a target you created**, so a rule or a
 mistaken command can never send mail to an arbitrary address.
 
 ```bash

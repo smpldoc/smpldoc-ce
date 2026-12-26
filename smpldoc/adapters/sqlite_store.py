@@ -9,12 +9,13 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
+from smpldoc.domain import entries
 from smpldoc.domain.deliver import valid_address, valid_name
 from smpldoc.domain.errors import HookError
 from smpldoc.domain.hooks import validate_hook
 from smpldoc.domain.plugins import MAX_PLUGINS, Plugin, from_legacy, out_action, to_legacy, validate_plugin
 from smpldoc.domain.ids import new_id
-from smpldoc.domain.models import Company, Condition, Document, Event, FieldValue, Hook, Job, PENDING, Rule, Target
+from smpldoc.domain.models import Company, Condition, Document, Entry, Event, FieldValue, Hook, Job, PENDING, Rule, Target
 
 MAX_RULES = 50
 SCHEMA = """
@@ -46,6 +47,8 @@ CREATE TABLE IF NOT EXISTS webhook (
   company_id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, settings TEXT NOT NULL, PRIMARY KEY (company_id, name));
 CREATE TABLE IF NOT EXISTS plugin (
   company_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, settings TEXT NOT NULL, PRIMARY KEY (company_id, name));
+CREATE TABLE IF NOT EXISTS entry (
+  company_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, settings TEXT NOT NULL, PRIMARY KEY (company_id, kind, name));
 CREATE TABLE IF NOT EXISTS journal_state (id INTEGER PRIMARY KEY CHECK (id = 1), applied INTEGER NOT NULL);
 INSERT OR IGNORE INTO journal_state VALUES (1, 0);
 -- Its own table, not a column of journal_state: 0.1.1 inserts exactly two values there (docs/UPGRADES.md).
@@ -72,7 +75,7 @@ def _now():
 
 
 # What the journal builds: compared by `preflight` with a fresh rebuild (docs/UPGRADES.md).
-VIEW_TABLES = ("company", "job", "document", "field_value", "event", "rule", "forward_target", "feature_state")
+VIEW_TABLES = ("company", "job", "document", "field_value", "event", "rule", "forward_target", "entry", "feature_state")
 
 
 def _snapshot(db):
@@ -213,7 +216,7 @@ class SqliteStore:
                                (level, level)).rowcount > 0
 
     def has_data(self):
-        return any(self.db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("company", "job", "rule", "forward_target", "webhook", "plugin"))
+        return any(self.db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("company", "job", "rule", "forward_target", "webhook", "plugin", "entry"))
 
     def _new_id(self):
         return self._apply.new_id()
@@ -512,3 +515,32 @@ class SqliteStore:
     @_journaled
     def delete_plugin(self, company_id, name):
         return self.db.execute("DELETE FROM plugin WHERE company_id = ? AND name = ?", (company_id, name)).rowcount > 0
+
+    # ---- tags, folders and notices (domain/entries.py) --------------------------------------------
+    @_journaled
+    def put_entry(self, company_id, kind, name, settings):
+        settings = entries.validate(kind, name, settings)
+        others = self.db.execute("SELECT COUNT(*) FROM entry WHERE company_id = ? AND kind = ? AND name != ?",
+                                 (company_id, kind, name)).fetchone()[0]
+        if others >= entries.MAX_ENTRIES[kind]:
+            raise ValueError(f"a mailbox can have at most {entries.MAX_ENTRIES[kind]} of these")
+        self.db.execute("INSERT INTO entry VALUES (?,?,?,?) ON CONFLICT (company_id, kind, name) DO UPDATE SET settings = excluded.settings",
+                        (company_id, kind, name, json.dumps(settings, sort_keys=True)))
+        return Entry(company_id, kind, name, settings)
+
+    @_journaled
+    def delete_entry(self, company_id, kind, name):
+        return self.db.execute("DELETE FROM entry WHERE company_id = ? AND kind = ? AND name = ?", (company_id, kind, name)).rowcount > 0
+
+    def list_entries(self, company_id, kind):
+        return [Entry(r[0], r[1], r[2], json.loads(r[3])) for r in self.db.execute(
+            "SELECT company_id, kind, name, settings FROM entry WHERE company_id = ? AND kind = ? ORDER BY name", (company_id, kind))]
+
+    def list_named_values(self, company_id, names):
+        """{job id: {name: [values]}} for a few names over all of a company's jobs, in one query: what a list page shows."""
+        out = {}
+        for job_id, name, value in self.db.execute(
+                f"SELECT job_id, name, value FROM field_value WHERE company_id = ? AND name IN ({','.join('?' * len(names))}) ORDER BY seq",  # noqa: S608
+                (company_id, *names)):
+            out.setdefault(job_id, {}).setdefault(name, []).append(value)
+        return out

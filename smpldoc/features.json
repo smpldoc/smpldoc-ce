@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.9.0",
+      "version": "1.10.0",
       "description": "`python -m smpldoc` and its commands",
       "paths": [
         "smpldoc/__init__.py",
@@ -20,7 +20,7 @@
       ]
     },
     "health": {
-      "version": "1.1.0",
+      "version": "1.1.1",
       "description": "`/healthz`, `/readyz` and `/health` on a closed HTTP surface",
       "paths": [
         "smpldoc/http_server.py"
@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.7.1",
+      "version": "1.8.0",
       "description": "Ingest, extract, bundle, rules and finish, with retries, step events and resume after a crash",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -67,7 +67,7 @@
       ]
     },
     "collect-now": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "A Collect now button that asks the relay to collect sooner than its pace",
       "paths": [
         "smpldoc/collect.py"
@@ -95,7 +95,7 @@
       ]
     },
     "store-sqlite": {
-      "version": "1.4.1",
+      "version": "1.5.0",
       "description": "Jobs, documents, values and events in SQLite, scoped by company",
       "paths": [
         "smpldoc/adapters/sqlite_store.py"
@@ -110,7 +110,7 @@
       ]
     },
     "journaled-store": {
-      "version": "1.4.0",
+      "version": "1.5.0",
       "description": "Every state change is a journal event first; the database is a rebuildable view",
       "paths": [
         "smpldoc/domain/journaled_store.py"
@@ -139,7 +139,7 @@
       ]
     },
     "extract-pdf-image": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Read PDF, TIFF, JPEG and PNG offline with Poppler and Tesseract, with positions and confidence",
       "paths": [
         "smpldoc/domain/reading.py",
@@ -164,14 +164,14 @@
       ]
     },
     "bundle-write": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Write a bundle for each document the runner can read",
       "paths": [
         "smpldoc/domain/bundle_writer.py"
       ]
     },
     "card": {
-      "version": "1.0.1",
+      "version": "1.1.0",
       "description": "Classify each document and write its quick-read card, offline, by rules",
       "paths": [
         "smpldoc/domain/card.py"
@@ -214,7 +214,7 @@
       ]
     },
     "webhook": {
-      "version": "0.2.1",
+      "version": "0.3.0",
       "description": "Send a job to a named webhook, wait for the answer and keep chosen keys as values",
       "paths": [
         "smpldoc/domain/hooks.py",
@@ -237,8 +237,8 @@
       ]
     },
     "portal": {
-      "version": "1.9.0",
-      "description": "The web portal: jobs and job moves for members; people, forward targets, plugins and the relay for admins",
+      "version": "1.10.0",
+      "description": "The web portal: folders, documents beside their values, uploads and job moves; the setup pages for admins",
       "paths": [
         "smpldoc/portal/__init__.py",
         "smpldoc/portal/web.py",
@@ -247,7 +247,9 @@
         "smpldoc/portal/wordmark.svg",
         "smpldoc/portal/fonts/newsreader-latin-400-normal.woff2",
         "smpldoc/portal/fonts/newsreader-latin-400-italic.woff2",
-        "smpldoc/portal/fonts/Newsreader-LICENSE.txt"
+        "smpldoc/portal/fonts/Newsreader-LICENSE.txt",
+        "smpldoc/portal/desk.py",
+        "smpldoc/portal/html.py"
       ]
     },
     "portal-accounts": {
@@ -295,7 +297,7 @@
       ]
     },
     "log-lanes": {
-      "version": "1.8.0",
+      "version": "1.9.0",
       "description": "Log lines in lanes, with a named part, an error code and the job id as the trace",
       "paths": [
         "smpldoc/logs.py",
@@ -319,7 +321,7 @@
       ]
     },
     "feature-level": {
-      "version": "1.2.1",
+      "version": "1.3.0",
       "description": "Versioned journal events and an operator-raised feature level, so rollback stays safe",
       "paths": [
         "smpldoc/domain/levels.py"
@@ -374,7 +376,7 @@
       ]
     },
     "module-openrouter": {
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "The openrouter module: your AI model, to read what could not be read here and to compare the two readers",
       "paths": [
         "smpldoc/adapters/openrouter.py",
@@ -392,6 +394,31 @@
         "smpldoc/modules/s3/__init__.py",
         "smpldoc/modules/s3/watch.py",
         "smpldoc/modules/s3/put.py"
+      ]
+    },
+    "document-types": {
+      "version": "1.0.0",
+      "description": "A type for every document as it is read, the operator's own tags, values from known labels, and the text of Word files",
+      "paths": [
+        "smpldoc/domain/doctype.py",
+        "smpldoc/domain/known_fields.py",
+        "smpldoc/domain/word_file.py"
+      ]
+    },
+    "folders": {
+      "version": "1.0.0",
+      "description": "Folders filled by address, sender or type, who may open them, and the notice when something is held",
+      "paths": [
+        "smpldoc/domain/entries.py",
+        "smpldoc/desk_cli.py"
+      ]
+    },
+    "ask-ai": {
+      "version": "0.1.0",
+      "description": "Full-text search over every document, and a read-only MCP server for an AI app on the same machine",
+      "paths": [
+        "smpldoc/adapters/text_index.py",
+        "smpldoc/mcp_server.py"
       ]
     }
   }

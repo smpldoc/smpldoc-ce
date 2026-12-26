@@ -14,6 +14,7 @@ from smpldoc.metrics import Metrics
 from smpldoc.modules import answer as module_answer
 from smpldoc.plugin_host import PluginHost, read_states, run_child
 from smpldoc.second_reader import SecondReader
+from tests.contracts import read_values
 from tests.fake_hook import FakeHook
 from tests.fake_openrouter import FakeOpenRouter, form, says
 from tests.test_runner import FakeReader, RunnerCase, scan_mail
@@ -67,7 +68,7 @@ class Case(RunnerCase):
         return self.store.list_jobs(self.acme.id)[0] if not n else max(self.store.list_jobs(self.acme.id), key=lambda j: j.created_at)
 
     def values(self, job):
-        return {v.name: v.value for v in self.store.list_field_values(self.acme.id, job.id)}
+        return {v.name: v.value for v in read_values(self.store, self.acme.id, job.id)}
 
     def events(self, job, step):
         return [(ev.outcome, ev.detail) for ev in self.store.list_events(self.acme.id, job.id) if ev.step == step]

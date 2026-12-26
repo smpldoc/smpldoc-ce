@@ -26,6 +26,10 @@ class Collector:
             self._asked = True
         self._wake.set()
 
+    def nudge(self) -> None:
+        """Work is waiting here (an upload): run a cycle now, without asking the relay to hurry."""
+        self._wake.set()
+
     def pending(self) -> bool:
         with self._lock:
             return self._asked

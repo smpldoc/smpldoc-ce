@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from smpldoc.adapters.openrouter import picture
 from smpldoc.domain import answer_form as af
+from smpldoc.domain import known_fields as kf
 from smpldoc.domain import reading as rd
 from smpldoc.domain.errors import StorageDown
 from smpldoc.domain.plugins import action_settings, actions_on
@@ -141,7 +142,7 @@ class SecondReader:
                 outcomes.append("no-answer")
                 notes.append("no answer")
                 continue
-            against = [(f.name, f.value) for f in rd.label_fields(doc.got)] if unsure else []
+            against = [(f.name, f.value) for f in kf.read(doc.got)] if unsure else []
             differs = [n for n, result, _b, _a in af.compare(against, answer, wanted) if n in unsure and result == "different"]
             new = [(n, v) for n, v in answer.values if n not in names]
             values += [(doc.id, n, v) for n, v in new]
@@ -172,7 +173,7 @@ class SecondReader:
             return tuple(f for f in fields if f[0] not in names), frozenset()
         if s["when"] != "unsure":
             return (), frozenset()
-        doubted = frozenset(f.name for f in rd.label_fields(doc.got) if f.confidence < DOUBTFUL)
+        doubted = frozenset(f.name for f in kf.read(doc.got) if f.confidence < DOUBTFUL)
         return tuple(f for f in fields if f[0] not in names or f[0] in doubted), doubted
 
     def _ask(self, plugin, s, kind, data, fields, words):
@@ -210,7 +211,7 @@ class SecondReader:
             data = doc.load()
             if len(data) > MAX_COMPARED:
                 continue
-            built_in = [(f.name, f.value) for f in rd.label_fields(doc.got)]
+            built_in = [(f.name, f.value) for f in kf.read(doc.got)]
             fields = list(af.parse_fields(s["fields"])) if s.get("fields") else []
             for name, _ in built_in:
                 if name not in dict(fields) and af.NAME.fullmatch(name) and len(fields) < af.MAX_FIELDS:

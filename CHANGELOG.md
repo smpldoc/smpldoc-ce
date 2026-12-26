@@ -8,6 +8,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Every document gets a type as it is read** (`docs/TYPES.md`): `bill`, `receipt`, `statement`, `order`, `delivery`, `contract`,
+  `resume`, `identity`, or `document` for the rest. Add **your own tags**, found by the words always printed on a document. Rules
+  can use both.
+- **Values from invoices laid out in columns**, with the value beside or under its label, and the shop, date and total of a
+  receipt. A bill or a receipt with no total says so. Word files and emails that have only an HTML version are read too.
+- **Folders** (`docs/FOLDERS.md`) for clients, teams or job openings, filled by a +tag on your address, by sender or by type, with
+  a count of what waits. A folder can be private to the people you list.
+- **The document stands beside its values** in the portal, page by page, and a person can put a value right. Download it as it
+  came, or a scan as a searchable PDF.
+- **Upload** documents in the portal, from a computer or a phone, and **Forward** or **Close** them from the list in one press.
+- **Search the full text** of every document, and let **an AI app on the same machine** search and read them, read only
+  (`docs/ASK_AI.md`). Run `reindex` once after upgrading to add older documents.
+- **Automations and webhooks are set up in the portal.** A webhook can receive the files themselves, and an email can say when a
+  document is held.
 - **An AI model of your choice as a second reader** (`docs/modules/openrouter.md`), with your own OpenRouter key. Off until
   you add the `openrouter` plugin. **Read** asks it for your fields when a document could not be read, and the job waits for a
   person unless you say otherwise. It fills in a fixed form, and every value is checked against the line it says it copied, so
@@ -36,6 +50,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A TIFF is forwarded as a searchable PDF. The original is kept as it came.
+- A new data folder starts at the highest feature level (`docs/UPGRADES.md`). Tags, folders and the held notice need level 4.
 - **The portal has the look of smpldoc.com**: the same type, green keys for buttons, chips for tabs, and a job's history
   drawn as one line of steps. Every page, button and command works as before. The title font comes with the container
   and is served by the portal, so nothing is loaded from anywhere else.

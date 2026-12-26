@@ -122,13 +122,15 @@ _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 
 
 def make_card(*, text: str, fields: Sequence[tuple[str, str]], subject: str, fallback_title: str, pages: int,
-              scanned: bool = False) -> dict:
+              scanned: bool = False, hint: str = "", tags: Sequence[str] = ()) -> dict:
     """A card that passes the v1.0 schema and fits in CARD_MAX_BYTES."""
     text = (text or "")[:MAX_TEXT]
     fields = [(str(n), _clean(v)) for n, v in list(fields)[:MAX_FIELDS]]
     kind = classify(text, [n for n, _ in fields], _clean(subject))
+    if kind == "document":  # the type found when the document was read (domain/doctype.py), where the format has a word for it
+        kind = {"bill": "invoice", "receipt": "receipt", "statement": "statement", "delivery": "delivery-note", "contract": "contract"}.get(hint, kind)
     category = CATEGORY[kind]
-    if category == "other" and sum(bool(p.search(text)) for p in _IDENTITY) >= 2:
+    if category == "other" and looks_like_identity(text):
         category = "identity"
     issuer, others = _parties(kind, text, fields)
     parties = _unique(([issuer] if issuer else []) + others)[:MAX_PARTIES]
@@ -144,7 +146,12 @@ def make_card(*, text: str, fields: Sequence[tuple[str, str]], subject: str, fal
             "language": language(text), "summary": "", "tags": []}
     card["summary"] = _summary(kind, number, issuer, recipient, dates, totals, card["pages"])
     card["tags"] = ([kind, category] if kind != "document" else []) + (["scanned"] if scanned else [])
+    card["tags"] += [t for t in dict.fromkeys(tags) if t not in card["tags"]][:15]
     return _fit(card)
+
+
+def looks_like_identity(text: str) -> bool:
+    return sum(bool(p.search(text)) for p in _IDENTITY) >= 2
 
 
 # ---- kind ----------------------------------------------------------------------------------------

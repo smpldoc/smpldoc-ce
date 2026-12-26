@@ -251,7 +251,7 @@ class ReadDocumentBundleTest(unittest.TestCase):
         engines = doc(build_read(), "manifest.json")["engines"]
         self.assertEqual([(e["step"], e["name"]) for e in engines],
                          [("split", "poppler"), ("pdf-text", "poppler"), ("ocr", "tesseract"), ("layout", "reader-blocks"),
-                          ("fields", "label-lines"), ("card", "rules")])
+                          ("fields", "label-lines"), ("fields", "known-labels"), ("card", "rules")])
 
     def test_the_card_counts_pages_and_reads_the_pages_text(self):
         card = doc(build_read(), "card.json")

@@ -529,7 +529,7 @@ class EndToEndTest(unittest.TestCase):
         runner.run_once()
         [job] = store.list_jobs(acme.id)
         self.assertEqual((job.status, job.subject, job.sender), ("held", "in/note.txt", "scans@plugins.smpldoc.invalid"))
-        self.assertEqual([(v.name, v.value) for v in store.list_field_values(acme.id, job.id)], [("invoice", "4471")])
+        self.assertEqual([(v.name, v.value) for v in store.list_field_values(acme.id, job.id)][:2], [("invoice", "4471"), ("smpldoc.type", "bill")])
         runner.run_once()
         self.assertEqual(len(store.list_jobs(acme.id)), 1)  # taken once
 
