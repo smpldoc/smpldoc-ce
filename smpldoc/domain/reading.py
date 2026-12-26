@@ -87,6 +87,10 @@ def lines(page: Page) -> list[list[tuple[int, Word]]]:
     return out
 
 
+def plain_text(reading: Reading) -> str:
+    return "\n".join(" ".join(w.text for _, w in line) for page in reading.pages for line in lines(page))
+
+
 def label_fields(reading: Reading) -> list[LabelField]:
     """`Name: value` on one line: up to MAX_LABEL_WORDS words, the last ending in a colon, then the value.
     A colon inside a word (10:30, https://) is not a label."""

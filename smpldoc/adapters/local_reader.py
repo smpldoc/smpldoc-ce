@@ -104,6 +104,37 @@ class LocalReader:
             return []
         return out if sum(len(p) for _, p in out) <= MAX_PICTURE_BYTES else []
 
+    def pages(self, kind: str, data: bytes) -> list:
+        """The same for a person looking at the document in the portal, where a TIFF is shown too. Nothing here leaves the machine."""
+        made = self.searchable_pdf(kind, data) if kind == "tiff" else b""
+        return self._draw(made) if made else self.pictures(kind, data)
+
+    def searchable_pdf(self, kind: str, data: bytes) -> bytes:
+        """A scan as a PDF whose text can be selected and searched: the same picture with the words under it. b"" when it
+        cannot be made. A PDF is already one, so only images are taken."""
+        if kind not in ("tiff", "png", "jpeg") or not self.tools["tesseract"] or len(data) > self.max_bytes:
+            return b""
+        pages = 1
+        if kind == "tiff":
+            try:
+                pages = tiff_pages(data)
+            except ReadError:
+                return b""
+        if pages > self.max_pages:
+            return b""
+        os.makedirs(self.scratch, mode=0o700, exist_ok=True)
+        work = tempfile.mkdtemp(prefix="pdf-", dir=self.scratch)
+        try:
+            path = os.path.join(work, "in." + EXT[kind])
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+                f.write(data)
+            done = self._run(["tesseract", path, "stdout", "-l", self.languages, "pdf"], cwd=work, timeout=self.timeout * pages)
+            return done.stdout if done.returncode == 0 and done.stdout.startswith(b"%PDF-") else b""
+        except ReadError:
+            return b""
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
     def _draw(self, data):
         os.makedirs(self.scratch, mode=0o700, exist_ok=True)
         work, out = tempfile.mkdtemp(prefix="draw-", dir=self.scratch), []

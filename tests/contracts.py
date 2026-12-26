@@ -557,3 +557,8 @@ class JournalContract:
         for i in range(3):
             self.journal.append("job.event", "c1", "runner", {"i": i})
         self.assertEqual(verify(self.journal.read()), (True, 3, None, ""))
+
+
+def read_values(store, company_id, job_id):
+    """The values read from a job's documents or kept from an answer, without the ones smpldoc adds itself (its type, folder...)."""
+    return [v for v in store.list_field_values(company_id, job_id) if not v.name.startswith("smpldoc.")]

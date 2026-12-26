@@ -27,11 +27,12 @@ How a job leaves the container. It goes only to a place an operator named.
 
 - `tests/test_deliver.py` (`BuildOutgoingTest`): the message names the job, its files and values; nothing from mail becomes a header; the limits are errors that are not tried again
 
-### `webhook` 0.2.1
+### `webhook` 0.3.0
 
 *Since 0.1.2.* Sends a job to a named web address, waits for the answer and keeps chosen parts of it ([INTEGRATIONS.md](../INTEGRATIONS.md)).
 
-- The body holds the job, its values and file names, never the files. An operator can choose which values are sent.
+- The body holds the job, its values and file names. The files go too, in base64, only when the operator chooses `smpldoc.files`. An
+  operator can choose which values are sent.
 - `https` only, except on this machine. Redirects are never followed.
 - Signed with HMAC-SHA256 when a secret is set. Each call has a key that stays the same when it is tried again.
 - Waits not at all, 10 seconds, 1 or 5 minutes, or 24 hours. For a long wait the service answers `202` with a status address on
@@ -41,6 +42,7 @@ How a job leaves the container. It goes only to a place an operator named.
 **Expected tests**
 
 - `tests/test_hooks.py` (`ValidateTest`, `WaitTest`, `StatusAddressTest`, `BodyTest`, `SignTest`, `AnswerTest`): settings are choices from short lists; the signature is right; an answer cannot send the container to another host
+- `tests/test_reading_types.py` (`HandOnTest`): the files go only to a webhook that asks for them
 - `tests/test_webhook_out.py` (`WebhookOutTest`): each kind of answer is a success, a refusal or worth another try, and an error says nothing from the answer
 
 ### `plugins` 0.6.0

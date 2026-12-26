@@ -14,26 +14,28 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 
 - `tests/test_journal.py` (`HashChain`, `FileJournalContract`, `FileJournalGuarantees`, `VerifyCommand`): the shared contract holds; each kind of damage is caught and named; a half-written file from a crash is ignored
 
-### `journaled-store` 1.4.0
+### `journaled-store` 1.5.0
 
 *Since 0.1.0.* Every change is an event first. The database is a view that can be rebuilt.
 
 - A change is tried, written to the journal, and only then kept in the database.
-- A refused or repeated change writes no event.
+- A refused or repeated change writes no event. A person's correction is an event that names the values, never what they were.
 - `restore` rebuilds the database, `replay` shows an earlier moment in a separate file, and `job-rewind` puts one job back
   with a new event.
 
 **Expected tests**
 
+- `tests/test_entries.py` (`StoreTest`): a correction changes one document's values only, and none while something is on its way
 - `tests/test_journaled_store.py` (`EveryWriteIsAnEvent`, `TheDatabaseIsAView`, `NoOtherWayIn`): a replay gives exactly the same database; a crash between the two writes is repaired; no other code can write
 - `tests/test_restore.py` (`LookBack`, `PutAJobBack`, `Commands`): a lost database comes back; a broken journal or a running container stops it before anything is touched
 
-### `store-sqlite` 1.4.1
+### `store-sqlite` 1.5.0
 
 *Since 0.1.0.* Jobs, documents, values, rules and history in one SQLite file.
 
 - Every query names the company, so none reads across companies.
 - A write outside the journal is refused.
+- Holds tags, folders and the held notice as entries of one kind.
 - Search looks at a job's subject, sender, file names and values.
 
 **Expected tests**
@@ -76,12 +78,13 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 
 - `tests/test_storage_copy.py` (`StorageCopy`, `R2Region`): both directions carry everything and can be restored; each refusal writes no journal
 
-### `feature-level` 1.2.1
+### `feature-level` 1.3.0
 
 *Since 0.1.2.* Lets an operator go back to the release before ([UPGRADES.md](../UPGRADES.md#feature-level)).
 
 - A new kind of event is written only after the operator raises the level with `feature-level raise`.
-- The highest level is 3. Level 2 allows plugins, level 3 allows plugins with more than one action.
+- The highest level is 4. Level 2 allows plugins, level 3 plugins with more than one action, level 4 tags, folders and the held
+  notice. A new data folder starts at 4.
 - A level is never lowered. An older release stops at an event it cannot read (`SD-STORE-105`) instead of guessing.
 
 **Expected tests**

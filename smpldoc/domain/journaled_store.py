@@ -13,8 +13,8 @@ gives exactly the same database, because every id and time comes from the event.
 import threading
 from dataclasses import asdict
 
-from . import levels
-from .models import Condition, NewDocument, NewValue
+from . import entries, levels
+from .models import PENDING, Condition, NewDocument, NewValue
 from .plugins import from_legacy, vet_plugin
 
 # Store method -> event type. Anything not listed here is a read and goes straight to the view.
@@ -39,6 +39,8 @@ WRITES = {
     "set_feature_level": "system.feature_level_set",
     "add_plugin": "plugin.added",
     "delete_plugin": "plugin.deleted",
+    "put_entry": "entry.put",
+    "delete_entry": "entry.deleted",
 }
 
 
@@ -77,6 +79,12 @@ def replay_into(view, events, to=None):
         with view.applying(d["ids"], d["at"]):
             getattr(view, d["method"])(**_decode(d["method"], args))
             view.commit(e["seq"])
+
+
+def _not_ours(name):
+    """A webhook's answers are values named after it: one called `smpldoc` could write over the type and the folder."""
+    if name == entries.PREFIX.rstrip("."):
+        raise ValueError(f"{name!r} is a name smpldoc uses itself: pick another")
 
 
 def _changed(result):
@@ -212,7 +220,41 @@ class JournaledStore:
                 args[key] = value
         return self._write("settle_send", company_id, args)
 
+    def correct_values(self, company_id, job_id, changes, document_id=None):
+        """A person puts values right: {name: new value, or "" to remove it}, in one document, or without one in the first that
+        has the name. The other documents of the job keep theirs. Written as the job put back with its values
+        changed, a kind of event every version reads, then a step that names what was changed and never the values. False
+        while the job is being read, or has a forward or a send waiting: those use the values as they were."""
+        with self._lock, self.journal.writing():
+            self._catch_up()
+            job = self.view.get_job(company_id, job_id)
+            if job is None or job.status in PENDING or job.forward_target or job.send_hook:
+                return False
+            old = self.view.list_field_values(company_id, job_id)
+            values, left, where = [], dict(changes), {}
+            for v in old:
+                if v.name not in changes or v.document_id != where.setdefault(v.name, v.document_id if document_id is None else document_id):
+                    values.append(NewValue(v.document_id, v.name, v.value))
+                elif v.name in left and (new := left.pop(v.name)):  # the first of a name takes the new value, the rest go
+                    values.append(NewValue(v.document_id, v.name, new))
+            values += [NewValue(document_id or "", name, new) for name, new in left.items() if new]
+            if [(v.name, v.value) for v in values] == [(v.name, v.value) for v in old]:
+                return True
+            self.restore_job(company_id, job_id, job.status, job.error, job.rule_conflict, "", values)
+            self.add_event(company_id, job_id, "correct", "ok", 1, ", ".join(sorted(changes))[:200])
+            return True
+
+    # Tags, folders and notices (domain/entries.py): new kinds of event, so they need feature level 4.
+    def put_entry(self, company_id, kind, name, settings):
+        """Add one, or replace the one with this name."""
+        settings = entries.validate(kind, name, settings)
+        return self._write("put_entry", company_id, {"company_id": company_id, "kind": kind, "name": name, "settings": settings})
+
+    def delete_entry(self, company_id, kind, name):
+        return self._write("delete_entry", company_id, {"company_id": company_id, "kind": kind, "name": name})
+
     def add_hook(self, company_id, name, url, fields=(), keep=(), wait="10s", on_fail="hold"):
+        _not_ours(name)
         return self._write("add_hook", company_id, {"company_id": company_id, "name": name, "url": url, "fields": list(fields),
                                                      "keep": list(keep), "wait": wait, "on_fail": on_fail})
 
@@ -246,6 +288,7 @@ class JournaledStore:
     # Plugins (docs/PLUGINS.md): new kinds of event, written only once the data folder is at feature level 2. A
     # module with more than one action on needs level 3 (domain/levels.py).
     def add_plugin(self, company_id, name, kind, settings):
+        _not_ours(name)
         vet_plugin(name, kind, settings)  # the reason for a mistake comes before any question of level
         kind, settings = from_legacy(kind, dict(settings))
         return self._write("add_plugin", company_id, {"company_id": company_id, "name": name, "kind": kind,

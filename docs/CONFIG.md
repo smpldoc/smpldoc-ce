@@ -61,6 +61,11 @@ python -m smpldoc link                     # pair with the relay by a short code
 python -m smpldoc jobs acme                # list a company's jobs
 python -m smpldoc job acme JOB_ID          # one job: documents, values, step history
 python -m smpldoc rules acme               # rules, forward targets and job moves: see ROUTING.md
+python -m smpldoc types acme               # types and your own tags: see TYPES.md
+python -m smpldoc folders acme             # folders, and the notice when something is held: see FOLDERS.md
+python -m smpldoc correct acme JOB total=9 # put a value right
+python -m smpldoc mcp [--folder NAME]      # let an AI app on this machine search and read (ASK_AI.md)
+python -m smpldoc reindex                  # make the search index again from what is stored
 python -m smpldoc add-company acme "Acme"  # a company's mail address is acme@<your domain>
 python -m smpldoc journal-verify           # check the journal's hash chain; safe beside a running container
 python -m smpldoc preflight                # every upgrade check with this image, as JSON; reads only (UPGRADES.md)

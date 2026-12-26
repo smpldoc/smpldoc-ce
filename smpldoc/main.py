@@ -17,8 +17,10 @@ from smpldoc.adapters.plain_text import PlainTextExtractor
 from smpldoc.adapters.rules_guard import GuardedEvaluator, GuardedPicker
 from smpldoc.adapters.s3_inbox import InboxError, InboxRefused
 from smpldoc.cli_admin import COMMANDS as ADMIN_COMMANDS, clean, run_admin
+from smpldoc.desk_cli import COMMANDS as DESK_COMMANDS, reindex, run_desk
 from smpldoc.adapters.relay_pull import RelayAuthError, RelayBusy, RelayError
 from smpldoc.adapters.sqlite_store import SqliteStore
+from smpldoc.adapters.text_index import TextIndex
 from smpldoc.config import ConfigError, load
 from smpldoc.domain import bundle, levels
 from smpldoc.domain.levels import JournalTooNew
@@ -390,6 +392,40 @@ def _status(config, env, out) -> int:
     return 0
 
 
+def _desk_files(config, blob, reader, index, collect):
+    """What the portal's desk uses (smpldoc/portal/desk.py): the documents, their pages, and search."""
+    from smpldoc.portal.desk import Files
+    return Files(get=blob.get, put=blob.put, pictures=reader.pages if reader else None, to_pdf=reader.searchable_pdf if reader else None,
+                 index=index, wake=collect.nudge if collect else lambda: None, max_bytes=config.max_message_bytes)
+
+
+def _open_new(config, env):
+    """The store for `link` and `add-company`. A data folder nothing was ever written to starts with every feature on: there
+    is no earlier version it could go back to (docs/UPGRADES.md)."""
+    store = _open(config, env=env)
+    if store.journal.last() is None:
+        store.raise_feature_level(levels.MAX_LEVEL)
+    return store
+
+
+def _mcp(args, config, out, err, stdin) -> int:
+    """docs/ASK_AI.md: answer an AI app over standard input and output. Reads only."""
+    from smpldoc.mcp_server import Desk, serve
+    only = args[1] if len(args) == 2 and args[0] == "--folder" else ""
+    if args and not only:
+        print("usage: mcp [--folder NAME]", file=err)
+        return 2
+    db = os.path.join(config.data_dir, "smpldoc.db")
+    if not os.path.exists(db):
+        print("there is no data here yet: start the container first", file=err)
+        return 1
+    store = SqliteStore(db)  # the view, which refuses every write outside the journal
+    try:
+        return serve(Desk(store, TextIndex(config.data_dir), only), stdin or sys.stdin, out)
+    finally:
+        store.close()
+
+
 def _bundle_validate(args, out, err) -> int:
     if len(args) != 1:
         print("usage: bundle-validate FOLDER", file=err)
@@ -441,7 +477,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
             if not config.relay_url:
                 print("set SMPLDOC_RELAY_URL to the relay first, for example https://relay.smpldoc.com", file=err)
                 return 2
-            return link(config.relay_url, label, config.data_dir, lambda: _open(config, env=env), out, err)
+            return link(config.relay_url, label, config.data_dir, lambda: _open_new(config, env), out, err)
         if command == "restore":
             return _restore(load(env, need_relay=False), env, out, err)
         if command == "storage-copy":
@@ -469,7 +505,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
             if len(args) != 2 or not SLUG.match(args[0]):
                 print("usage: add-company SLUG NAME   (slug: lowercase letters, digits, dashes)", file=err)
                 return 1
-            store = _open(load(env, need_relay=False), env=env)
+            store = _open_new(load(env, need_relay=False), env)
             try:
                 store.add_company(args[0], args[1])
             except ValueError as e:
@@ -495,6 +531,21 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         if command in PLUGIN_COMMANDS:  # docs/PLUGINS.md
             config = load(env, need_relay=False)
             return run_plugins(command, args, lambda: _open(config, env=env), config.data_dir, env, out, err, stdin)
+        if command in DESK_COMMANDS:  # docs/TYPES.md, docs/FOLDERS.md
+            store = _open(load(env, need_relay=False), env=env)
+            try:
+                return run_desk(command, args, store, out, err)
+            finally:
+                store.close()
+        if command == "reindex":  # docs/ASK_AI.md
+            config = load(env, need_relay=False)
+            store = _open(config, env=env)
+            try:
+                return reindex(store, *_files(config, env), TextIndex(config.data_dir), out)
+            finally:
+                store.close()
+        if command == "mcp":
+            return _mcp(args, load(env, need_relay=False), out, err, stdin)
         if command in ADMIN_COMMANDS:
             store = _open(load(env, need_relay=False), env=env)
             try:
@@ -539,7 +590,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ... | plugin-kinds | plugins | plugin-add | plugin-test | plugin-delete | plugin-import | plugin-export]  (see docs/ROUTING.md, docs/INTEGRATIONS.md, docs/PLUGINS.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ... | plugin-kinds | plugins | plugin-add | plugin-test | plugin-delete | plugin-import | plugin-export | types | tag-add | tag-delete | folders | folder-add | folder-delete | notify-held | correct | reindex | mcp [--folder NAME]]  (see docs/ROUTING.md, docs/INTEGRATIONS.md, docs/PLUGINS.md, docs/TYPES.md, docs/FOLDERS.md, docs/ASK_AI.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
@@ -617,13 +668,15 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     if reader is not None:  # an AI model as a second reader, only through a plugin the operator set up (docs/modules/openrouter.md)
         from smpldoc.second_reader import SecondReader
         second = SecondReader(plugins, reader.pictures, config.data_dir, log=log, progress=pulse.tick)
+    index = TextIndex(config.data_dir)
     runner = Runner(mail_in, store, blob,
                     PlainTextExtractor(), batch=config.batch,
                     bundles=bundles, reader=reader,
                     mail_out=mail_out, evaluate=GuardedEvaluator(), max_forward_bytes=config.max_forward_bytes,
                     integration=WebhookOut(), hook_secret=config.hook_secret, log=log,
                     max_message_bytes=config.max_message_bytes, strikes=FileStrikes(config.data_dir), pulse=pulse.tick,
-                    stall_minutes=config.stall_minutes, outputs=plugins, pick=GuardedPicker(), second=second)
+                    stall_minutes=config.stall_minutes, outputs=plugins, pick=GuardedPicker(), second=second,
+                    index=index, to_pdf=reader.searchable_pdf if reader is not None else None)
     accounts = portal = None
     collect = Collector(stop, data_dir=config.data_dir) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":
@@ -631,7 +684,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         accounts = open_accounts(config.data_dir)
         portal = Portal(accounts, lambda actor="portal": _open(config, actor=actor, env=env), mode=config.portal,
                         public_url=config.public_url, relay=lambda: _relay_info(config), log=log, collect=collect,
-                        health=health, **dict(zip(("plugin_states", "plugin_test"), portal_plugins(config.data_dir, env), strict=True)))
+                        health=health, files=_desk_files(config, blob, reader, index, collect), **dict(zip(("plugin_states", "plugin_test"), portal_plugins(config.data_dir, env), strict=True)))
     server = build_server(config.bind, config.port, routes, portal=portal)
     # The portal's server in its own thread, started again if it stops on an error (SD-UI-202).
     threading.Thread(target=lambda: supervise(server.serve_forever, log, stop.wait), daemon=True).start()

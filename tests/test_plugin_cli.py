@@ -6,7 +6,8 @@ import os
 import tempfile
 import unittest
 
-from smpldoc.main import main
+from smpldoc.config import load
+from smpldoc.main import _open, main
 from smpldoc.plugin_host import _write_json
 from tests.fake_s3 import REGION, FakeS3, write_key_files
 
@@ -15,7 +16,9 @@ class PluginCommandsTest(unittest.TestCase):
     def setUp(self):
         self.data = tempfile.mkdtemp()
         self.env = {"SMPLDOC_DATA_DIR": self.data}
-        self.assertEqual(self.cli("add-company", "acme", "Acme")[0], 0)
+        store = _open(load(self.env, need_relay=False))  # a folder from before: `add-company` starts a new one at the highest level
+        store.add_company("acme", "Acme")
+        store.close()
 
     def cli(self, *argv, stdin=None):
         out, err = io.StringIO(), io.StringIO()

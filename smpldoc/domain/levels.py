@@ -16,7 +16,7 @@ than guess. Pure functions: nothing here touches a file.
 """
 
 # The highest feature level this version reads and can raise a data folder to.
-MAX_LEVEL = 3
+MAX_LEVEL = 4
 
 # Store method -> {event version: the feature level needed to write it}.
 VERSIONS = {method: {1: 1} for method in (
@@ -28,6 +28,8 @@ VERSIONS = {method: {1: 1} for method in (
 # `actions=watch,put`. Below level 3 a setup with one action is written as the kind it had before modules
 # (`s3-watch`, `s3-put`), which the versions before read; a setup with more than one action needs level 3.
 VERSIONS.update({"add_plugin": {1: 2, 2: 3}, "delete_plugin": {1: 2}})
+# Level 4: entries (domain/entries.py): an operator's own tags, folders, and who hears that something is held.
+VERSIONS.update({"put_entry": {1: 4}, "delete_entry": {1: 4}})
 
 
 def _plugin_up(args):

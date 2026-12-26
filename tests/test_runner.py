@@ -5,7 +5,7 @@ from email.message import EmailMessage
 
 from smpldoc.adapters.memory import MemoryBlob, MemoryBundleStore, MemoryMailIn, MemoryMailOut, MemoryWebhook
 from smpldoc.adapters.plain_text import PlainTextExtractor
-from tests.contracts import journaled
+from tests.contracts import journaled, read_values
 from smpldoc.domain import bundle
 from smpldoc.domain.errors import ExtractError, HookRefused, HookUnreachable
 from smpldoc.domain.models import HookAnswer
@@ -74,7 +74,7 @@ class HappyPath(RunnerCase):
         self.assertEqual(job.status, "ready")
         self.assertEqual((summary.completed, summary.failed), (1, 0))
         self.assertEqual(self.steps(job), [("ingest", "ok"), ("extract", "ok"), ("rules", "ok"), ("finish", "ok")])
-        values = {(v.name, v.value) for v in self.store.list_field_values(self.acme.id, job.id)}
+        values = {(v.name, v.value) for v in read_values(self.store, self.acme.id, job.id)}
         self.assertEqual(values, {("invoice", "42"), ("total", "9.50"), ("ref", "A1")})
         self.assertEqual(self.mail.poll(10), [])
 
@@ -224,7 +224,7 @@ class CrashRecovery(RunnerCase):
         job = self.only_job()
         self.assertEqual(job.status, "ready")
         self.assertEqual(self.steps(job), [("ingest", "ok"), ("extract", "ok"), ("rules", "ok"), ("finish", "ok")])
-        self.assertEqual(len(self.store.list_field_values(self.acme.id, job.id)), 2)
+        self.assertEqual(len(read_values(self.store, self.acme.id, job.id)), 2)
 
     def test_a_crash_between_saving_the_job_and_acking_does_not_duplicate(self):
         self.deliver()
@@ -243,7 +243,7 @@ class CrashRecovery(RunnerCase):
         self.runner().run_once()
         job = self.only_job()
         self.assertEqual(job.status, "ready")
-        self.assertEqual(len(self.store.list_field_values(self.acme.id, job.id)), 2)
+        self.assertEqual(len(read_values(self.store, self.acme.id, job.id)), 2)
         self.assertEqual(self.mail.poll(10), [])
 
 
@@ -300,7 +300,7 @@ class Rules(RunnerCase):
         self.runner().run_once()
         got = self.store.get_job(self.acme.id, job.id)
         self.assertEqual(got.status, "held")
-        self.assertEqual(len(self.store.list_field_values(self.acme.id, job.id)), 2)
+        self.assertEqual(len(read_values(self.store, self.acme.id, job.id)), 2)
 
 
 class Forwarding(RunnerCase):
@@ -462,7 +462,7 @@ class Sending(RunnerCase):
         return self.only_job()
 
     def values(self, job):
-        return {v.name: v.value for v in self.store.list_field_values(self.acme.id, job.id)}
+        return {v.name: v.value for v in read_values(self.store, self.acme.id, job.id)}
 
     def test_a_send_rule_calls_the_webhook_and_keeps_the_answer(self):
         self.rule("Approve invoices", "send", ("subject", "invoice"), target="approvals")
@@ -473,7 +473,7 @@ class Sending(RunnerCase):
         (call,) = self.hook.calls
         self.assertEqual((call["url"], call["timeout"]), ("https://hooks.example.test/in", 10))
         body = json.loads(call["body"])
-        self.assertEqual((body["job"]["id"], body["values"]), (job.id, {"invoice": "42", "total": "9.50"}))
+        self.assertEqual((body["job"]["id"], body["values"]), (job.id, {"invoice": "42", "total": "9.50", "smpldoc.type": "bill"}))
         self.assertTrue(call["headers"]["Smpldoc-Signature"].startswith("t=1700000000,v1="))
 
     def test_the_step_event_counts_what_was_kept_and_holds_no_answer_text(self):
@@ -789,7 +789,7 @@ class Bundles(RunnerCase):
         notes = next(d for d in self.store.list_documents(self.acme.id, job.id) if d.filename == "notes.txt")
         fields = json.loads(self.bundles.get("acme", notes.id)["fields.json"])["fields"]
         self.assertEqual([(f["name"], f["value"]) for f in fields], [("ref", "A1"), ("total", "9.50")])
-        stored = {(v.name, v.value) for v in self.store.list_field_values(self.acme.id, job.id) if v.document_id == notes.id}
+        stored = {(v.name, v.value) for v in read_values(self.store, self.acme.id, job.id) if v.document_id == notes.id}
         self.assertEqual({(f["name"], f["value"]) for f in fields}, stored)
 
     def test_when_nothing_is_attached_the_message_text_is_the_document(self):
@@ -923,7 +923,7 @@ class ReadDocuments(RunnerCase):
         job = self.only_job()
         self.assertEqual((job.status, reader.calls), ("ready", ["pdf"]))
         (pdf,) = [d for d in self.store.list_documents(self.acme.id, job.id) if d.filename == "scan.pdf"]
-        self.assertEqual([(v.document_id, v.name, v.value) for v in self.store.list_field_values(self.acme.id, job.id)],
+        self.assertEqual([(v.document_id, v.name, v.value) for v in read_values(self.store, self.acme.id, job.id)],
                          [(pdf.id, "ref", "R-7")])
         files = self.bundles.get("acme", pdf.id)
         self.assertEqual(bundle.validate(files), [])
@@ -985,7 +985,7 @@ class ReadDocuments(RunnerCase):
         self.store.move_job(self.acme.id, job.id, ("ready",), "extracting")
         self.run_bundled(reader=reader)
         self.assertEqual(reader.calls, ["pdf", "pdf"])
-        self.assertEqual(len(self.store.list_field_values(self.acme.id, job.id)), 1)
+        self.assertEqual(len(read_values(self.store, self.acme.id, job.id)), 1)
 
     def test_without_a_reader_a_pdf_is_skipped_as_before(self):
         self.deliver(scan_mail())

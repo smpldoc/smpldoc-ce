@@ -10,20 +10,22 @@ Safety rules, each with a test in tests/test_portal_web.py:
   browser sends one, an Origin that matches this portal.
 - Everything that came from mail is escaped. Every response carries a strict CSP and no-store."""
 import hmac
-import html
 import os
 import re
 import secrets
 import time
 from dataclasses import dataclass, field
 from http.cookies import CookieError, SimpleCookie
-from urllib.parse import parse_qs, quote, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
+from smpldoc.domain import entries
 from smpldoc.domain.answer_form import LEVELS
 from smpldoc.domain.levels import FeatureLevelTooLow
 from smpldoc.domain.plugins import MODULES, PluginError, action_settings, actions_on, export, parse_import, vet_plugin
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
 from smpldoc.portal.accounts import ROLES, SESSION_SECONDS, AccountError
+from smpldoc.portal.desk import Desk, Files, Pictures, read_form
+from smpldoc.portal.html import e
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -38,7 +40,9 @@ FONTS = {f"/static/newsreader-{s}.woff2": os.path.join(os.path.dirname(__file__)
 # The portal's own titles, with the word that carries the page in green italic. A title that came from mail is never here.
 TITLES = {"Jobs": "<em>Jobs</em>", "Admin": "<em>Admin</em>", "Sign in": "Sign <em>in</em>", "First-time setup": "First-time <em>setup</em>",
           "Set your password": "Set your <em>password</em>", "Forward targets": "Forward <em>targets</em>",
-          "Mail and relay": "Mail and <em>relay</em>", "Plugins": "<em>Plugins</em>"}
+          "Mail and relay": "Mail and <em>relay</em>", "Plugins": "<em>Plugins</em>",
+          "Upload": "<em>Upload</em>", "Folders": "<em>Folders</em>", "Types": "<em>Types</em>", "Automations": "<em>Automations</em>",
+          "Webhooks": "<em>Webhooks</em>"}
 STATUSES = ("received", "extracting", "ready", "held", "failed", "done", "closed")
 BADGE = {"received": "neutral", "closed": "neutral", "extracting": "info", "ready": "accent", "done": "accent",
          "held": "warn", "failed": "danger"}
@@ -71,13 +75,9 @@ def _every(seconds) -> str:
     return f"{seconds} seconds"
 
 
-def e(value) -> str:
-    return html.escape(str(value), quote=True)
-
-
-class Portal:
+class Portal(Desk):
     def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None, health=None,
-                 plugin_states=None, plugin_test=None):
+                 plugin_states=None, plugin_test=None, files=None):
         if mode not in ("local", "public"):
             raise ValueError("portal mode is local or public")
         self.accounts, self.open_store, self.mode = accounts, open_store, mode
@@ -88,6 +88,8 @@ class Portal:
         # Plugins (docs/PLUGINS.md): the running container's states, and a live test that runs in its own process.
         self.plugin_states = plugin_states or (lambda: {})
         self.plugin_test = plugin_test
+        self.files = files or Files()  # documents to look at, uploads and search (smpldoc/portal/desk.py)
+        self.pictures = Pictures(self.files.pictures) if self.files.pictures else None
         if mode == "public":
             parts = urlsplit(public_url or "")
             if parts.scheme != "https" or not parts.hostname or parts.path not in ("", "/") or parts.query:
@@ -140,9 +142,13 @@ class Portal:
         return hmac.compare_digest(origin.lower(), expected.lower())
 
     def _cookies(self, req) -> dict:
+        return self._cookies_of(req.headers)
+
+    @staticmethod
+    def _cookies_of(headers) -> dict:
         try:
             c = SimpleCookie()
-            c.load(req.headers.get("cookie", ""))
+            c.load(headers.get("cookie", ""))
             return {k: m.value for k, m in c.items()}
         except CookieError:
             return {}
@@ -168,14 +174,19 @@ class Portal:
             return Response(405, b"", [("Allow", "GET, HEAD, POST")])
         cookies = self._cookies(req)
         session = self.accounts.session(cookies.get(self.session_cookie))
-        form = {}
+        form, sent = {}, []
         if req.method == "POST":
             if not self._origin_ok(req):
                 return self._page(403, "Refused", "<p>This form came from another site, so it was not sent.</p>", session)
-            if req.headers.get("content-type", "").split(";")[0].strip() != "application/x-www-form-urlencoded":
+            wanted = "multipart/form-data" if path == "/upload" else "application/x-www-form-urlencoded"
+            if req.headers.get("content-type", "").split(";")[0].strip() != wanted:
                 return self._page(415, "Refused", "<p>Send the form from the portal page.</p>", session)
-            parsed = parse_qs(req.body.decode("utf-8", "replace"), keep_blank_values=True, max_num_fields=20)
-            form = {k: v[0] for k, v in parsed.items()}
+            if path == "/upload":
+                form, sent = read_form(req.headers["content-type"], req.body) if session else ({}, [])
+            else:
+                most = 500 if session and path.startswith("/jobs/") else 20  # a job's page has a box for each value
+                parsed = parse_qs(req.body.decode("utf-8", "replace"), keep_blank_values=True, max_num_fields=most)
+                form = {k: v[0] for k, v in parsed.items()}
             anon = path in ("/sign-in", "/setup", "/set-password")
             expected = cookies.get(self.form_cookie, "") if anon else (session.csrf if session else "")
             if not expected or not hmac.compare_digest(form.get("csrf", ""), expected):
@@ -195,11 +206,13 @@ class Portal:
 
         # ---- signed in
         if session is None:
-            if path in ("/", "/collect", "/admin", "/admin/targets", "/admin/relay") or path.startswith(("/jobs/", "/admin/")):
+            if path in ("/", "/collect", "/upload", "/admin", "/admin/targets", "/admin/relay") or path.startswith(("/jobs/", "/admin/")):
                 return self._sign_in_page(401, cookies)
             return self._page(404, "Not found", "<p>There is no page here.</p>")
         if path == "/":
-            return self._jobs(req, session)
+            return self._jobs(req, session, STATUSES)
+        if path == "/upload":
+            return self._upload(req, session, form, sent)
         if path == "/collect" and req.method == "POST" and self.collect is not None:
             self.collect.ask()
             self.log({"lane": "ui", "component": "ui.jobs", "event": "portal.collect_now", "user": session.user.id})
@@ -207,6 +220,9 @@ class Portal:
         m = re.fullmatch(r"/jobs/([^/]+)/([^/]+)", path)
         if m:
             return self._job(req, session, m.group(1), m.group(2), form)
+        m = re.fullmatch(r"/jobs/([^/]+)/([^/]+)/((?:files|pages)/[^?]+)", path)
+        if m and req.method in ("GET", "HEAD"):
+            return self._job(req, session, m.group(1), m.group(2), form, m.group(3))
         if path.startswith("/admin"):
             if session.user.role != "admin":
                 return self._page(403, "For admins", "<p>Only an admin can open this page.</p>", session)
@@ -350,50 +366,6 @@ class Portal:
     def _badge(status):
         return f'<span class="sd-badge sd-badge--{BADGE.get(status, "neutral")}">{e(status)}</span>'
 
-    def _jobs(self, req, session):
-        query = parse_qs(req.query)
-        want = query.get("status", [""])[0]
-        want = want if want in STATUSES else ""
-        words = " ".join(query.get("q", [""])[0].split())[:200]
-        store = self.open_store(actor=f"portal:{session.user.id}")
-        try:
-            rows = []
-            for c in store.list_companies():
-                for j in store.list_jobs(c.id, status=want or None, text=words or None):
-                    rows.append((j.created_at, c, j))
-        finally:
-            store.close()
-        rows.sort(key=lambda r: r[0], reverse=True)
-        def href(status):
-            params = {k: v for k, v in (("status", status), ("q", words)) if v}
-            return e("/" + ("?" + urlencode(params, quote_via=quote) if params else ""))
-        tabs = "".join(f'<a href="{href(s)}"{" aria-current=\"page\"" if s == want else ""}>{e(s.capitalize() if s else "All")}</a>'
-                       for s in ("", "held", "ready", "failed", "done", "closed"))
-        search = (f'<form method="get" action="/" class="sd-search" role="search">'
-                  f'{f"<input type=\"hidden\" name=\"status\" value=\"{e(want)}\">" if want else ""}'
-                  f'<label class="sr-only" for="q">Search jobs</label>'
-                  f'<input id="q" class="sd-input" name="q" type="search" value="{e(words)}" maxlength="200" '
-                  f'placeholder="Search sender, subject, file name or a value read from it">'
-                  f'<button class="sd-button sd-button--quiet" type="submit">Search</button></form>')
-        n = len(rows)
-        found = (f'<p class="sd-help" role="status">{n} {"job matches" if n == 1 else "jobs match"} “{e(words)}”.</p>'
-                 if words and rows else "")
-        if not rows and words:
-            table = (f'<div class="sd-empty"><p>No jobs match “{e(words)}”.</p><p class="sd-help">Search looks at the sender, '
-                     'subject, file names and the values read from each document. Try fewer words.</p></div>')
-        elif not rows:
-            table = ('<div class="sd-empty"><p>No jobs yet.</p><p class="sd-help">Email a document to your '
-                     'address. It shows here once the container has collected it.</p></div>')
-        else:
-            body = "".join(
-                f'<tr><td class="sd-mono" data-label="Received">{e(j.created_at[:16].replace("T", " "))}</td><td data-label="Mailbox">{e(c.slug)}</td>'
-                f'<td data-label="From">{e(j.sender)}</td><td data-label="Subject"><a href="/jobs/{e(c.slug)}/{e(j.id)}">{e(j.subject or "(no subject)")}</a>'
-                f'{" <span class=\"sd-help\">needs a person</span>" if j.rule_conflict else ""}</td>'
-                f'<td data-label="Status">{self._badge(j.status)}</td></tr>' for _, c, j in rows[:500])
-            table = ('<div class="sd-panel sd-flush"><table class="sd-table sd-stack"><thead><tr><th>Received</th><th>Mailbox</th>'
-                     f'<th>From</th><th>Subject</th><th>Status</th></tr></thead><tbody>{body}</tbody></table></div>')
-        return self._page(200, "Jobs", f'{self._collect_bar(session)}{search}<nav class="sd-tabs" aria-label="Filter">{tabs}</nav>{found}{table}', session)
-
     def _collect_bar(self, session):
         if self.collect is None:
             return ""
@@ -415,7 +387,11 @@ class Portal:
         return (f'<form method="post" action="/collect" class="sd-collect"><input type="hidden" name="csrf" value="{e(session.csrf)}">'
                 f'<button class="sd-button" type="submit">Collect now</button><span class="sd-help" role="status">{e(said)}</span></form>')
 
-    def _job(self, req, session, slug, job_id, form):
+    @staticmethod
+    def _bytes(content_type, data, *headers):
+        return Response(200, data, [("Content-Type", content_type), *headers])
+
+    def _job(self, req, session, slug, job_id, form, rest=""):
         if not SLUG.match(slug) or not JOB_ID.match(job_id):
             return self._page(404, "Not found", "<p>There is no such job.</p>", session)
         store = self.open_store(actor=f"portal:{session.user.id}")
@@ -424,9 +400,23 @@ class Portal:
             job = store.get_job(company.id, job_id) if company else None
             if job is None:
                 return self._page(404, "Not found", "<p>There is no such job.</p>", session)
+            folders = self._folders(store, company)
+            named = store.list_named_values(company.id, (entries.FOLDER,)).get(job.id, {})
+            if not self._open_to(session, folders, self._where(folders, job, named)):  # private: as if it were not there
+                return self._page(404, "Not found", "<p>There is no such job.</p>", session)
+            if rest:
+                return self._doc_file(session, company, store.list_documents(company.id, job.id), rest, req.query)
             error = ""
             if req.method == "POST":
-                error = self._move(store, company, job, form.get("action", ""), form.get("target", ""))
+                if form.get("action") == "correct":
+                    error = self._correct(session, store, company, job, form, folders)
+                else:
+                    error = self._move(store, company, job, form.get("action", ""), form.get("target", ""))
+                back = form.get("back", "")
+                if not error and re.fullmatch(r"/(?:\?[A-Za-z0-9=&%+._~-]*)?", back):
+                    self.log({"lane": "ui", "component": "ui.jobs", "event": "portal.job_action", "user": session.user.id,
+                              "action": form.get("action"), "trace": job.id, "company": company.id})
+                    return self._redirect(back)
                 if not error:
                     self.log({"lane": "ui", "component": "ui.jobs", "event": "portal.job_action", "user": session.user.id,
                               "action": form.get("action"), "trace": job.id, "company": company.id})
@@ -456,22 +446,22 @@ class Portal:
         if job.status == "held" and read_by_ai and read_by_ai[0].outcome == "held":
             error_html += self._notice("A document in this job went to your AI model because it could not be read well here. Check the "
                                        "values against the document before you move the job on. History says what was unclear.", "warn")
-        vals = "".join(f'<div><dt>{e(v.name)}</dt><dd>{e(v.value)}</dd></div>' for v in values)
-        vals = f'<dl class="sd-values">{vals}</dl>' if vals else '<p class="sd-help">No values read.</p>'
-        doc_list = "".join(f'<li>{e(d.filename)} <span class="sd-help">{e(d.content_type)}, {d.size:,} bytes</span></li>' for d in docs) \
-            or '<li class="sd-help">No documents.</li>'
+        base = f"/jobs/{e(slug)}/{e(job_id)}"
+        busy = job.status in ("received", "extracting") or bool(job.forward_target or job.send_hook)
+        vals = self._values_form(session, job, docs, values, folders, (), busy)
+        files = [d for d in docs if d.kind != "body"] + [d for d in docs if d.kind == "body"]
+        doc_list = "".join(self._document_panel(company, job, d, base) for d in files) or '<p class="sd-help">No documents.</p>'
         timeline = "".join(f'<li><span class="sd-mono">{e(ev.at[:19].replace("T", " "))}</span> {e(ev.step)} '
                            f'<span class="sd-help">{e(ev.outcome)}{" · " + e(ev.detail) if ev.detail else ""}</span></li>'
                            for ev in events) or '<li class="sd-help">No steps yet.</li>'
         body = (f'<p class="sd-meta">{self._badge(job.status)} <span>from {e(job.sender)}</span> '
                 f'<span class="sd-mono">{e(job.created_at[:16].replace("T", " "))}</span> <span>mailbox {e(slug)}</span></p>'
                 f'{self._notice(error)}{conflict}{error_html}'
-                f'<div class="sd-grid"><section class="sd-panel"><h2>Values</h2>{vals}</section>'
-                f'<section class="sd-panel"><h2>Next step</h2>'
+                f'<div class="sd-desk"><section class="sd-panel sd-docs"><h2>Documents</h2>{doc_list}</section><div><section class="sd-panel"><h2>Next step</h2>'
                 + (f'<form method="post" class="sd-row">{self._csrf(session.csrf)}{buttons}</form>' if buttons else "")
                 + forward + ("" if actions else '<p class="sd-help">Nothing to do: this job is finished.</p>')
-                + f'</section><section class="sd-panel"><h2>Documents</h2><ul class="sd-list">{doc_list}</ul></section>'
-                f'<section class="sd-panel"><h2>History</h2><ol class="sd-timeline">{timeline}</ol></section></div>')
+                + f'</section><section class="sd-panel"><h2>What was read</h2>{vals}</section>'
+                f'<section class="sd-panel"><h2>History</h2><ol class="sd-timeline">{timeline}</ol></section></div></div>')
         return self._page(400 if error else 200, job.subject or "(no subject)", body, session, from_mail=True)
 
     @staticmethod
@@ -502,12 +492,15 @@ class Portal:
             return self._targets(req, session, form, delete=True)
         if path == "/admin/relay":
             return self._relay(session)
+        if path.split("/")[2] in ("folders", "types", "automations", "webhooks"):
+            return self._desk_admin(req, session, path, form)
         if path.startswith("/admin/plugins"):
             return self._plugins(req, session, path, form)
         return self._page(404, "Not found", "<p>There is no page here.</p>", session)
 
     def _admin_tabs(self, current):
-        links = (("/admin", "People"), ("/admin/targets", "Forward targets"), ("/admin/plugins", "Plugins"),
+        links = (("/admin", "People"), ("/admin/folders", "Folders"), ("/admin/types", "Types"), ("/admin/automations", "Automations"),
+                 ("/admin/targets", "Forward targets"), ("/admin/webhooks", "Webhooks"), ("/admin/plugins", "Plugins"),
                  ("/admin/relay", "Mail and relay"))
         return '<nav class="sd-tabs" aria-label="Admin">' + "".join(
             f'<a href="{h}"{" aria-current=\"page\"" if h == current else ""}>{t}</a>' for h, t in links) + "</nav>"

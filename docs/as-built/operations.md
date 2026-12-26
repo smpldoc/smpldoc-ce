@@ -2,7 +2,7 @@
 
 How the container says what it is doing and recovers by itself ([OPERATIONS.md](../OPERATIONS.md)).
 
-### `log-lanes` 1.8.0
+### `log-lanes` 1.9.0
 
 *Since 0.1.2.* One JSON object a line, in one of three lanes: `engine`, `ui` or `lifecycle`.
 

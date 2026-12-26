@@ -2,14 +2,14 @@
 
 The program, its settings and the ways to run it.
 
-### `entrypoint` 1.9.1
+### `entrypoint` 1.10.0
 
 *Since 0.1.0.* `python -m smpldoc` and its commands ([CONFIG.md](../CONFIG.md#commands)).
 
 - `run` is the default: the engine, the web server and the watchdog in one process.
 - Exit codes: 0 worked, 1 the command failed, 2 wrong use or settings, 3 refused to start.
 - `status` says which step of the set-up comes next, and works with wrong settings too.
-- A data folder it makes is private to the container's user.
+- A data folder it makes is private to the container's user, and starts at the highest feature level.
 
 **Expected tests**
 
@@ -28,13 +28,14 @@ The program, its settings and the ways to run it.
 
 - `tests/test_config.py` (`ConfigTest`, `MailSourceConfigTest`, `MailOutConfigTest`, `StorageSettings`, `ReaderSettings`): the defaults are closed; each bad value is refused; no error or printout holds a secret
 
-### `health` 1.1.0
+### `health` 1.1.1
 
 *Since 0.1.0.* A small web server: `/healthz`, `/readyz`, `/health`, and the portal when it is on.
 
 - `/healthz` says the process is up. `/readyz` says a collection finished recently.
 - A protected page answers `401` when nobody can check who is asking.
-- An error inside a page answers `500` and says nothing more. A form over the size limit is refused before it is read.
+- An error inside a page answers `500` and says nothing more. A form over the size limit is refused before it is read; only a signed-in
+  person may send files.
 
 **Expected tests**
 

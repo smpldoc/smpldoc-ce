@@ -34,11 +34,12 @@ and passes the same contract, `MailInContract` in `tests/contracts.py`.
 
 - `tests/test_link.py` (`Linking`, `Pace`): the token is saved privately or not at all; an expired code, a refusal and an address that is not a relay each give a plain message and exit code 1; the loop waits as the relay says and stays healthy
 
-### `collect-now` 1.1.0
+### `collect-now` 1.2.0
 
 *Since 0.1.1.* The **Collect now** button on the Jobs page: asks the relay to collect sooner than its pace.
 
 - The portal asks, the engine wakes and collects, and the page says how it went. One ask is used once.
+- An upload wakes the engine too, without asking the relay for anything.
 - The relay decides how many asks are left. The app assumes no pace and no allowance.
 - The pace the relay was seen to keep is noted in `<data>/relay-pace.json`: one number and a time.
 

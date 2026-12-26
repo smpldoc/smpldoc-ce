@@ -66,7 +66,8 @@ def build_server(bind, port, routes, authenticator: Optional[Callable] = None, t
                     length = int(self.headers.get("Content-Length", ""))
                 except ValueError:
                     return self._reply(411, {"error": "length required"})
-                if length < 0 or length > max_body:
+                headers = {k.lower(): v for k, v in self.headers.items()}
+                if length < 0 or length > portal.max_body(self.path.partition("?")[0], headers, max_body):
                     return self._reply(413, {"error": "too large"})
                 body = self.rfile.read(length)
             path, _, query = self.path.partition("?")

@@ -89,9 +89,9 @@ class Outage(Case):
         test = self
 
         class DownMidJob(Runner):
-            def _extract(self, job, readings):
+            def _extract(self, job, *found):
                 test.error = StorageDown("x")
-                return super()._extract(job, readings)
+                return super()._extract(job, *found)
 
         for _ in range(LIMIT + 2):
             self.runner(DownMidJob, log=self.log).run_once()

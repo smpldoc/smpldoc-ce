@@ -82,8 +82,8 @@ class JournalTest(unittest.TestCase):
     def last(self):
         return list(self.store.journal.read())[-1]["data"]
 
-    def test_level_three_is_what_this_version_reads(self):
-        self.assertEqual(levels.MAX_LEVEL, 3)
+    def test_level_three_is_read(self):
+        self.assertGreaterEqual(levels.MAX_LEVEL, 3)
 
     def test_below_level_three_one_action_is_written_in_the_old_shape(self):
         self.store.raise_feature_level(2)
@@ -165,8 +165,8 @@ class LevelMessageTest(unittest.TestCase):
         def cli(*argv):
             out, err = io.StringIO(), io.StringIO()
             return main(list(argv), env, out=out, err=err), err.getvalue()
-        cli("add-company", "acme", "Acme")
-        store = _open(load(env, need_relay=False))
+        store = _open(load(env, need_relay=False))  # a folder from before: `add-company` starts a new one at the highest level
+        store.add_company("acme", "Acme")
         store.raise_feature_level(2)
         store.close()
         code, err = cli("plugin-add", "acme", "shared", "s3", "actions=watch,put", "bucket=shared", "region=us-east-1")

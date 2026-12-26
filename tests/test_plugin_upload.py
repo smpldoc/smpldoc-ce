@@ -280,7 +280,7 @@ class RunnerTest(unittest.TestCase):
         [job] = self.store.list_jobs(self.acme.id)
         self.assertEqual(job.status, "ready")
         self.assertEqual(self.s3.objects["in/4471/inv.txt"], b"Invoice: 4471\n")
-        self.assertEqual(json.loads(self.s3.objects["in/4471/values.json"])["values"], [["invoice", "4471"]])
+        self.assertEqual(json.loads(self.s3.objects["in/4471/values.json"])["values"], [["invoice", "4471"], ["smpldoc.type", "bill"], ["smpldoc.check", "no total found"]])
         values = {v.name: v.value for v in self.store.list_field_values(self.acme.id, job.id)}
         self.assertEqual(values["archive.files"], "2")
         self.assertIn(("send", "ok"), [(e.step, e.outcome) for e in self.store.list_events(self.acme.id, job.id)])

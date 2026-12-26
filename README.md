@@ -21,9 +21,11 @@ Latest release: [0.2.0](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.2.
    bucket. No inbound port is opened for mail.
 2. **Each email becomes a job.** Its documents are stored, read offline, and their field values pulled
    out.
-3. **Rules route the job.** A job that matches a rule moves on by itself; anything unclear, or from a
+3. **Each document gets a type**, such as a bill, a receipt or a contract, and lands in a folder: a client, a team, a job opening.
+   An AI app on the same machine can search and read them all.
+4. **Rules route the job.** A job that matches a rule moves on by itself; anything unclear, or from a
    sender that cannot be verified, waits for a person in the portal.
-4. **The job goes on**: forwarded to a named address, sent to a webhook, or written to a bucket. Each
+5. **The job goes on**: forwarded to a named address, sent to a webhook, or written to a bucket. Each
    document is kept as a **bundle**: the original, its text and where it sits on the page, the values,
    and a short card that says what it is.
 
@@ -47,6 +49,9 @@ Latest release: [0.2.0](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.2.
 | [Deploy on AWS](docs/DEPLOY_AWS.md) | Run it in your own AWS account with SES |
 | [Configuration](docs/CONFIG.md) | Look up a setting or a command |
 | [Rules and forwarding](docs/ROUTING.md) | Decide where jobs go |
+| [Types, tags and values](docs/TYPES.md) | Tell it what your documents are |
+| [Folders and uploads](docs/FOLDERS.md) | Give each client or team its own place |
+| [Search, and let your AI read](docs/ASK_AI.md) | Connect an AI app, read only |
 | [Operating it](docs/OPERATIONS.md) | Logs, health, metrics, self-healing and load |
 | [Architecture](docs/ARCHITECTURE.md) | Understand how the parts fit and how the journal works |
 

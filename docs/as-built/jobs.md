@@ -2,7 +2,7 @@
 
 What happens to an email or a file once it is in, and who may move it ([ROUTING.md](../ROUTING.md)).
 
-### `runner` 1.7.1
+### `runner` 1.8.0
 
 *Since 0.1.0.* Takes each email through ingest, extract, bundle, rules and finish, then sends it on.
 
@@ -10,6 +10,9 @@ What happens to an email or a file once it is in, and who may move it ([ROUTING.
 - Mail whose sender verdict is not `pass` is held and never read. Mail for an unknown company is refused. The same email
   twice is one job.
 - The source is told an email arrived only after the job is saved. Unfinished work carries on after a restart.
+- While it reads, it gives each document its type and tags, and files the job in a folder.
+- When a job is held, one short email can say so. It names the mailbox and the job only.
+- A TIFF is forwarded as a searchable PDF, or as it came when no PDF can be made.
 - 3 failed forwards in a row pause forwarding for 5 minutes. The forwards wait.
 - Answers from webhooks may send one job on at most 10 times.
 - When storage takes no writes, mail goes back to its source and jobs wait without a strike.
@@ -17,6 +20,7 @@ What happens to an email or a file once it is in, and who may move it ([ROUTING.
 **Expected tests**
 
 - `tests/test_runner.py` (`HappyPath`, `Gates`, `Retries`, `CrashRecovery`, `Rules`, `Forwarding`, `Sending`, `Polling`, `AnswerRules`, `Bundles`, `ReadDocuments`): one email becomes one job with its exact steps; untrusted mail is never read; a crash at any point loses nothing and duplicates nothing; companies stay apart
+- `tests/test_reading_types.py` (`FoldersTest`, `HandOnTest`, `IndexTest`): each job is filed, a held one is said without naming what is in it, and trouble with the search index never stops a job
 - `tests/test_storage_outage.py` (`Outage`, `BucketErrors`, `ReadAgain`): mail waits out a long outage and then becomes a normal job
 - `tests/test_main.py` (`LoopTest`, `EndToEndTest`, `BundleEndToEndTest`, `ReadEndToEndTest`, `ForwardEndToEndTest`): the running program collects, reads, bundles and forwards real mail
 

@@ -3,8 +3,9 @@ kept from the answer (docs/INTEGRATIONS.md). A third-party service gets only wha
 its answer is untrusted input.
 
 Everything an operator sets is a choice from a short list: no templates and no code. The body carries the
-job, its values and its file names, never the file bytes. Everything in it that came from mail is
+job, its values and its file names, and the file bytes only when the operator chose to send them. Everything in it that came from mail is
 untrusted data for the receiving service, as it is for us."""
+import base64
 import hashlib
 import hmac
 import ipaddress
@@ -31,6 +32,7 @@ KEY = re.compile(r"[A-Za-z0-9_-]{1,40}(\.[A-Za-z0-9_-]{1,40}){0,3}")
 FIELD = re.compile(r"[^\x00-\x1f\x7f,]{1,60}")
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 LOOPBACK = ("localhost",)
+FILES = "smpldoc.files"  # chosen among the fields to send: the files themselves go too
 MAX_URL, MAX_KEEP, MAX_FIELDS, MAX_ANSWER_VALUE, MAX_SENT_VALUE = 2000, 20, 50, 1000, 2000
 
 
@@ -80,12 +82,18 @@ def validate_hook(name, url, fields=(), keep=(), wait="10s", on_fail="hold"):
     return name, url, fields, keep, wait, on_fail
 
 
-def build_body(job, values: Sequence, documents: Sequence, hook: Hook) -> bytes:
+def sends_files(hook: Hook) -> bool:
+    return FILES in hook.fields
+
+
+def build_body(job, values: Sequence, documents: Sequence, hook: Hook, load=None) -> bytes:
     """The JSON that is sent: the job, its values (the first of each name; only the chosen ones when the
-    webhook names some) and its attached files' names, types and sizes. The same job gives the same bytes."""
-    chosen = {}
+    webhook names some) and its attached files' names, types and sizes, with their bytes in base64 when the
+    webhook asks for files and `load` gives them. The same job gives the same bytes."""
+    chosen, fields = {}, [f for f in hook.fields if f != FILES]
+    with_files = load is not None and sends_files(hook)
     for v in values:
-        if (not hook.fields or v.name in hook.fields) and v.name not in chosen:
+        if (not fields or v.name in fields) and v.name not in chosen:
             chosen[v.name] = str(v.value)[:MAX_SENT_VALUE]
     body = {
         "smpldoc": 1,
@@ -93,7 +101,8 @@ def build_body(job, values: Sequence, documents: Sequence, hook: Hook) -> bytes:
         "job": {"id": job.id, "from": job.sender, "to": job.recipient, "subject": job.subject,
                 "received_at": job.created_at},
         "values": chosen,
-        "files": [{"name": d.filename, "type": d.content_type, "size": d.size} for d in documents if d.kind != "body"],
+        "files": [{"name": d.filename, "type": d.content_type, "size": d.size,
+                   **({"content_base64": base64.b64encode(load(d)).decode("ascii")} if with_files else {})} for d in documents if d.kind != "body"],
     }
     return json.dumps(body, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
 

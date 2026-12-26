@@ -43,6 +43,9 @@ class FakePortal:
     def __init__(self):
         self.seen = []
 
+    def max_body(self, path, headers, usual):
+        return usual
+
     def handle(self, req):
         self.seen.append(req)
         return Response(200, b"<p>page</p>", [("Content-Type", "text/html; charset=utf-8")])

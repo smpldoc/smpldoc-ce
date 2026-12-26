@@ -65,6 +65,9 @@ CODES = {
                               "This version does not start, so it never misreads that data.",
                      "Start the newer version again, or restore the backup taken before the feature level was raised "
                      "(UPGRADES.md)."),
+    "SD-STORE-107": ("warn", "The search index could not be used. No job is affected.",
+                     "Search and the AI tools may miss documents. Run reindex once the disk has room. If it repeats, report it "
+                     "with the error name and the version."),
     "SD-STORE-106": ("error", "The storage could not be used: a full disk, or a bucket that refuses or does not answer. "
                               "Mail stays at its source and jobs wait; nothing is set aside for it.",
                      "Free disk space, or check the bucket, its permissions and the network. Work carries on by itself "

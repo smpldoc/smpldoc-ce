@@ -13,13 +13,17 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from . import bundle_writer
+from . import doctype
+from . import entries
 from . import hooks
+from . import known_fields as kf
 from . import plugins as plugins_mod
 from . import reading as rd
+from . import word_file
 from .deliver import build_outgoing
 from .errors import ForwardError, IntegrationError, MessageTooLarge, RuleTimeout, SmpldocError, StorageDown
 from .intake import parse_mail, slug_from_recipient
-from .models import Attachment, Document, Inbound, NewDocument, NewValue
+from .models import Attachment, Document, Inbound, NewDocument, NewValue, OutgoingMail
 from . import rules as rules_mod
 from .strikes import LIMIT, Strikes
 
@@ -69,7 +73,7 @@ class Runner:
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
                  max_forward_files=32, integration=None, hook_secret=None, log=None, clock=time.time, pause_after=3,
                  pause_seconds=300, max_message_bytes=25_000_000, strikes=None, pulse=None, stall_minutes=60,
-                 outputs=None, pick=None, second=None):
+                 outputs=None, pick=None, second=None, index=None, to_pdf=None):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
@@ -87,6 +91,8 @@ class Runner:
         self.outputs = outputs
         # the second reader (docs/modules/openrouter.md): read(job, docs, found), compare_later(job, docs), compared()
         self.second = second
+        self.index = index  # search over the full text (adapters/text_index.py): put(company, job, document, file name, text)
+        self.to_pdf = to_pdf  # to_pdf(kind, bytes): a scan as a searchable PDF, or b""
         self.pick = pick or plugins_mod.pick  # which file names a plugin's pattern takes
         self._checks = {}  # job id -> (checks done, next check time) for slow webhooks; a restart checks at once
         self.max_message_bytes = max_message_bytes
@@ -297,6 +303,7 @@ class Runner:
             summary.skipped += 1
         elif held:
             summary.held += 1
+            self._tell_held(job)
         else:
             self._guarded(f"job:{job.id}", job, lambda: self._finish(job, summary), self._set_aside_job, summary)
 
@@ -333,8 +340,10 @@ class Runner:
             if self._read_again(job, summary):
                 return
             readings = {}  # document id -> Reading, or the code of why it could not be read
-            values = self._retry(job, "extract", lambda: self._extract(job, readings))
+            texts = {}  # document id -> its text, for the search index
+            values = self._retry(job, "extract", lambda: self._extract(job, readings, texts))
             asked = self._ask_second(job, values, readings)
+            values += self._place(job, values, readings)
             if self.bundles is not None:
                 self._retry(job, "bundle", lambda: self._bundle(job, values, readings), detail=lambda note: note)
             wait = asked is not None and asked.hold  # a person looks before any rule acts
@@ -348,6 +357,9 @@ class Runner:
                                                                        send_hook=send))
             self._saved()
             summary.completed += 1
+            self._index(job, texts)
+            if status == "held":
+                self._tell_held(job)
             if self.second is not None and asked is None:
                 self.second.compare_later(job, self._read_docs(job, readings))
         except StepFailed as failure:
@@ -365,29 +377,99 @@ class Runner:
             for detail in details:
                 self.store.add_event(job.company_id, job.id, "compare", outcome, 1, detail)
 
-    def _extract(self, job, readings) -> list:
-        """Field values from every document. An attached PDF or image goes to the reader, once; what it
-        found is kept in `readings` for the bundle step. A file the reader refuses is noted, not fatal."""
+    def _extract(self, job, readings, texts) -> list:
+        """Field values from every document, and its type. An attached PDF or image goes to the reader, once; what it
+        found is kept in `readings` for the bundle step. A file the reader refuses is noted, not fatal. The type
+        (domain/doctype.py) is part of reading: every document gets one here, before anything is decided about it."""
         values = []
-        for doc in self.store.list_documents(job.company_id, job.id):
-            data = self.blob.get(job.company_id, doc.blob_key)
-            values += [NewValue(doc.id, name, value) for name, value in self.extractor.extract(doc.filename, doc.content_type, data)]
-            kind = rd.sniff(data) if self.reader is not None and doc.kind != "body" else ""
-            if not kind:
-                continue
-            where, started = {"trace": job.id, "company": job.company_id, "kind": kind}, self.clock()
-            try:
-                readings[doc.id] = reading = self.reader.read(kind, data)
-            except rd.ReadError as e:
-                readings[doc.id] = e.code
-                self.log({"lane": "engine", "component": "engine.extract", **where, "event": "document.unread", "level": "warn",
-                          "code": "SD-READ-103", "reason": e.code, "ms": int((self.clock() - started) * 1000)})
-                continue
-            self.log({"lane": "engine", "component": "engine.extract", **where, "event": "document.read", "level": "debug",
-                      "source": "ocr" if any(p.source == "ocr" for p in reading.pages) else "pdf-text",
-                      "pages": len(reading.pages), "ms": int((self.clock() - started) * 1000)})
-            values += [NewValue(doc.id, f.name, f.value) for f in rd.label_fields(reading)]
+        docs = self.store.list_documents(job.company_id, job.id)
+        files = [d for d in docs if d.kind != "body"] or docs  # the message text is a document only when nothing is attached
+        tags = [doctype.Tag(t.name, t.settings["type"], tuple(t.settings["markers"])) for t in self.store.list_entries(job.company_id, "tag")]
+        for doc in docs:
+            found, text = self._read_doc(job, doc, readings, typed=doc in files)
+            if doc in files:
+                names = [n for n, _ in found]
+                type_, tagged = doctype.decide(text, field_names=names, subject=job.subject, filename=doc.filename, tags=tags)
+                got = readings.get(doc.id)
+                page = got if isinstance(got, rd.Reading) else kf.from_text(text)
+                found += [(f.name, f.value) for f in kf.find(page, have=names, doc_type=type_)]
+                found += [(entries.TYPE, type_)] + [(entries.TAG, t) for t in tagged]
+                texts[doc.id] = text
+            values += [NewValue(doc.id, name, value) for name, value in found]
         return values
+
+    def _place(self, job, values, readings) -> list:
+        """What smpldoc adds once a job is read: the folder it lands in, and what a person should look at. A job a person
+        moved to a folder stays there when it is read again."""
+        folders = {f.name: f.settings for f in self.store.list_entries(job.company_id, "folder")}
+        kinds = [v.value for v in values if v.name in (entries.TYPE, entries.TAG)]
+        before = next((v.value for v in self.store.list_field_values(job.company_id, job.id) if v.name == entries.FOLDER), "")
+        folder = before if before in folders else entries.folder_for(folders, recipient=job.recipient, sender=job.sender, kinds=kinds)
+        out = [NewValue("", entries.FOLDER, folder)] if folder else []
+        for v in values:
+            if v.name != entries.TYPE:
+                continue
+            mine = [x.name for x in values if x.document_id == v.document_id and not x.name.startswith(entries.PREFIX)]
+            if isinstance(readings.get(v.document_id), str) and not mine:
+                out.append(NewValue(v.document_id, entries.CHECK, "could not be read"))
+            elif v.value in ("bill", "receipt") and not any("total" in n or "amount" in n for n in mine):
+                out.append(NewValue(v.document_id, entries.CHECK, "no total found"))
+        return out
+
+    def _index(self, job, texts) -> None:
+        """Search is a convenience: a document that cannot be added never stops its job."""
+        if self.index is None:
+            return
+        names = {d.id: d.filename for d in self.store.list_documents(job.company_id, job.id)}
+        for doc_id, text in texts.items():
+            try:
+                self.index.put(job.company_id, job.id, doc_id, names.get(doc_id, ""), text)
+            except Exception as exc:
+                self.log({"lane": "engine", "component": "engine.index", "trace": job.id, "company": job.company_id,
+                          "event": "index.failed", "level": "warn", "code": "SD-STORE-107", "error": type(exc).__name__})
+                return
+
+    def _tell_held(self, job) -> None:
+        """Say by email that a job waits for a person, when the operator named who hears it. One try: the job is in the
+        portal either way. Only the mailbox and the job are named, nothing from the mail."""
+        notice = next(iter(self.store.list_entries(job.company_id, "notice")), None)
+        target = self.store.get_target(job.company_id, notice.settings["target"]) if notice and self.mail_out is not None else None
+        if target is None:
+            return
+        company = self.store.get_company(job.company_id)
+        text = (f"A document in mailbox {company.slug} is held and waits for a person.\n\nJob {job.id}\n"
+                "Open it in your smpldoc portal, under Jobs, Held.\n")
+        try:
+            self.mail_out.send(OutgoingMail(target.address, f"Held in {company.slug}: one document waits for you", text))
+            self.store.add_event(job.company_id, job.id, "notice", "ok")
+        except Exception as exc:
+            self.store.add_event(job.company_id, job.id, "notice", "failed", 1, type(exc).__name__)
+
+    def _read_doc(self, job, doc, readings, typed) -> tuple:
+        """([(name, value)] on `Name: value` lines, the text) of one document."""
+        data = self.blob.get(job.company_id, doc.blob_key)
+        found = list(self.extractor.extract(doc.filename, doc.content_type, data))
+        if doc.content_type.split(";")[0].strip().lower() == "text/plain":
+            text = data[:bundle_writer.MAX_TEXT_BYTES].decode("utf-8", "replace")
+        else:
+            text = word_file.text(data) if typed else ""
+            if text:
+                found += self.extractor.extract(doc.filename, "text/plain", text.encode())
+        kind = rd.sniff(data) if self.reader is not None and doc.kind != "body" else ""
+        if not kind:
+            return found, text
+        where, started = {"trace": job.id, "company": job.company_id, "kind": kind}, self.clock()
+        try:
+            readings[doc.id] = reading = self.reader.read(kind, data)
+        except rd.ReadError as e:
+            readings[doc.id] = e.code
+            self.log({"lane": "engine", "component": "engine.extract", **where, "event": "document.unread", "level": "warn",
+                      "code": "SD-READ-103", "reason": e.code, "ms": int((self.clock() - started) * 1000)})
+            return found, text
+        self.log({"lane": "engine", "component": "engine.extract", **where, "event": "document.read", "level": "debug",
+                  "source": "ocr" if any(p.source == "ocr" for p in reading.pages) else "pdf-text",
+                  "pages": len(reading.pages), "ms": int((self.clock() - started) * 1000)})
+        return found + [(f.name, f.value) for f in rd.label_fields(reading)], rd.plain_text(reading)
 
     def _read_docs(self, job, readings) -> list:
         """What went to the reader, for the second one: (document id, a function that gives its bytes, what came of it)."""
@@ -425,7 +507,9 @@ class Runner:
             data = self.blob.get(job.company_id, doc.blob_key)
             files = bundle_writer.build(company=company.slug, bundle_id=doc.id, job_id=job.id, created_at=job.created_at,
                                         sender=job.sender, subject=job.subject, filename=doc.filename,
-                                        content_type=doc.content_type, data=data, pairs=pairs.get(doc.id, []), reading=read)
+                                        content_type=doc.content_type, data=data, pairs=[(n, v) for n, v in pairs.get(doc.id, []) if not n.startswith(entries.PREFIX)],
+                                        reading=read, doc_type=next((v for n, v in pairs.get(doc.id, []) if n == entries.TYPE), ""),
+                                        tags=[v for n, v in pairs.get(doc.id, []) if n == entries.TAG])
             if files is None:
                 skipped[bundle_writer.skip_reason(doc.content_type, data)] += 1
                 continue
@@ -497,12 +581,21 @@ class Runner:
         files = [d for d in docs if d.kind != "body"]
         if len(files) > self.max_forward_files or sum(d.size for d in files) > self.max_forward_bytes:
             raise ForwardError("too much to email")  # checked before any file is read into memory
-        attachments = [Attachment(d.filename, d.content_type, self.blob.get(job.company_id, d.blob_key)) for d in files]
+        attachments = [self._attachment(d.filename, d.content_type, self.blob.get(job.company_id, d.blob_key)) for d in files]
         body = next((self.blob.get(job.company_id, d.blob_key).decode("utf-8", "replace") for d in docs if d.kind == "body"), "")
-        values = [(v.name, v.value) for v in self.store.list_field_values(job.company_id, job.id)]
+        values = [(v.name.removeprefix(entries.PREFIX), v.value) for v in self.store.list_field_values(job.company_id, job.id)]
         return build_outgoing(job_id=job.id, sender=job.sender, subject=job.subject, recipient=job.recipient, received=job.created_at,
                               label=f"Forwarded to {target.name}", to=target.address, attachments=attachments, values=values,
                               body=body, max_bytes=self.max_forward_bytes, max_files=self.max_forward_files)
+
+    def _attachment(self, name, content_type, data) -> Attachment:
+        """A TIFF goes out as a searchable PDF, which every mail program and most business apps open. The original stays here
+        as it came, and goes out itself when the PDF cannot be made."""
+        if self.to_pdf is not None and rd.sniff(data) == "tiff":
+            pdf = self.to_pdf("tiff", data)
+            if pdf:
+                return Attachment(re.sub(r"\.tiff?$", "", name, flags=re.IGNORECASE) + ".pdf", "application/pdf", pdf)
+        return Attachment(name, content_type, data)
 
     # ---- send to a webhook (docs/INTEGRATIONS.md) -------------------------------------------
     def _send(self, job, summary: RunSummary) -> None:
@@ -530,7 +623,11 @@ class Runner:
         if job.send_poll:
             return self._check_back(job, hook, on_fail, fail, summary)
         docs = self.store.list_documents(job.company_id, job.id)
-        body = hooks.build_body(job, self.store.list_field_values(job.company_id, job.id), docs, hook)
+        if hooks.sends_files(hook) and sum(d.size for d in docs if d.kind != "body") > self.max_forward_bytes:
+            self.store.add_event(job.company_id, job.id, "send", "failed", 1, "TooLarge")
+            return fail("TooLarge", on_fail)  # checked before any file is read into memory
+        body = hooks.build_body(job, self.store.list_field_values(job.company_id, job.id), docs, hook,
+                                load=lambda d: self.blob.get(job.company_id, d.blob_key))
 
         def call():
             headers = hooks.request_headers(job, hook, body, self.hook_secret, int(self.clock()))
