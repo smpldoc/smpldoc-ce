@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
 ### Added
 
 - **Every document gets a type as it is read** (`docs/TYPES.md`): `bill`, `receipt`, `statement`, `order`, `delivery`, `contract`,
@@ -25,6 +27,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The third number of a version is for fixes and additions; the second is for a larger step (`docs/RELEASES.md`, "Versions").
 - A TIFF is forwarded as a searchable PDF. The original is kept as it came.
 - A new data folder starts at the highest feature level (`docs/UPGRADES.md`). Tags, folders and the held notice need level 4.
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the

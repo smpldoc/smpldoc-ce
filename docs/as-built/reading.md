@@ -33,7 +33,7 @@ How a document becomes text, values and a bundle. Everything here runs on the co
 
 ### `document-types` 1.0.0
 
-*Since 0.3.0.* Says what each document is while it is read, before any rule runs, and finds the values people look for
+*Since 0.2.1.* Says what each document is while it is read, before any rule runs, and finds the values people look for
 ([TYPES.md](../TYPES.md)).
 
 - Eight types: `bill`, `receipt`, `statement`, `order`, `delivery`, `contract`, `resume`, `identity`. Anything that is none of them for

@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.10.0",
+      "version": "1.10.1",
       "description": "`python -m smpldoc` and its commands",
       "paths": [
         "smpldoc/__init__.py",

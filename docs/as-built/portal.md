@@ -42,7 +42,7 @@ The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
 
 ### `folders` 1.0.0
 
-*Since 0.3.0.* A place documents land: a client, a team or a job opening ([FOLDERS.md](../FOLDERS.md)).
+*Since 0.2.1.* A place documents land: a client, a team or a job opening ([FOLDERS.md](../FOLDERS.md)).
 
 - The first way in that fits decides: the `+name` on the address, then the sender, then the type or tag.
 - A person can move a document, and it stays there when it is read again.
@@ -58,7 +58,7 @@ The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
 
 ### `ask-ai` 0.1.0
 
-*Since 0.3.0.* Search over the full text of every document, and a read-only way in for an AI app on the same machine
+*Since 0.2.1.* Search over the full text of every document, and a read-only way in for an AI app on the same machine
 ([ASK_AI.md](../ASK_AI.md)).
 
 - The index is one file, `index.db`, and only a copy. `reindex` makes it again when it is lost or damaged. Without it, search
