@@ -77,7 +77,7 @@ The program, its settings and the ways to run it.
 - `tests/test_container.py` (`DockerfileTest`): the pin, the user, the health check, and no secret or download in the file
 - `scripts/test_image_smoke.py` (`HelpersTest`): the end-to-end test of the image runs it locked down as in the example
 
-### `deploy-self-host` 1.2.4
+### `deploy-self-host` 1.2.5
 
 *Since 0.1.0.* `compose.yaml`: one machine with Docker and a relay ([SELF_HOST.md](../SELF_HOST.md)).
 
@@ -91,7 +91,7 @@ The program, its settings and the ways to run it.
 - `tests/test_self_host_doc.py` (`SelfHostGuideTest`): every command in the guide exists; the signature is checked before the first run
 - `tests/test_cloudflare_doc.py` (`CloudflareGuideTest`): the Cloudflare guide names only settings that exist and keeps secrets out of files
 
-### `deploy-kubernetes` 0.1.4
+### `deploy-kubernetes` 0.1.5
 
 *Since 0.1.4.* A kustomize example under the `restricted` Pod Security Standard ([DEPLOY_KUBERNETES.md](../DEPLOY_KUBERNETES.md)).
 

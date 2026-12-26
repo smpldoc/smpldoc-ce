@@ -13,7 +13,7 @@ routes the job to where it should go.
 It is **self-hosted**: one container in your own cloud account or on your own machine. Your documents
 never reach us. Free and open source under Apache-2.0.
 
-Latest release: [0.1.6](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.1.6), a signed image.
+Latest release: [0.2.0](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.2.0), a signed image.
 
 ## How it works
 
