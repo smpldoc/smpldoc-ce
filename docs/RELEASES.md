@@ -82,8 +82,8 @@ the full command.
 Each feature inside the image also has its own version, in `smpldoc/features.json`. `python -m smpldoc
 status` and `/metrics` show them for a running container, so two images can be compared part by part.
 
-- The third number is bug fixes only, such as `0.2.1`. The second is new features, with any fixes made since,
-  such as `0.3.0`. The first is a major version.
+- The third number is for fixes and additions, such as `0.2.1`. The second is for a larger step, such as `0.3.0`.
+  The first is a major version. `CHANGELOG.md` says what each release adds, changes and fixes.
 - Merged changes wait under `[Unreleased]` in `CHANGELOG.md`. Merging a pull request never starts a
   release.
 - Security fixes are released the same day they are merged.
