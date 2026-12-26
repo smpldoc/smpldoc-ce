@@ -98,6 +98,15 @@ class Desk:
         stored = (named.get(entries.FOLDER) or [""])[0]
         return stored or entries.folder_for(folders, recipient=job.recipient, sender=job.sender)
 
+    def _full_text(self, company_id, words):
+        """Documents whose text holds the words. The index is only a copy: without it, search still finds the rest."""
+        try:
+            return self.files.index.search(company_id, words) if self.files.index else []
+        except Exception as exc:
+            self.log({"lane": "ui", "component": "ui.jobs", "event": "search.failed", "level": "warn", "code": "SD-STORE-107",
+                      "company": company_id, "error": type(exc).__name__})
+            return []
+
     @staticmethod
     def _open_to(session, folders, where):
         return entries.may_open(folders.get(where), session.user.email, session.user.role == "admin")
@@ -130,7 +139,7 @@ class Desk:
                         forwards[c.id, name] = f["forward"] if f["forward"] in targets else ""
                 found = None
                 if words:
-                    hits = self.files.index.search(c.id, words) if self.files.index else []
+                    hits = self._full_text(c.id, words)
                     found = {j.id for j in store.list_jobs(c.id, text=words)} | {h.job_id for h in hits}
                 for j in store.list_jobs(c.id):
                     mine = named.get(j.id, {})

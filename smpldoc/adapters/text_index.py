@@ -47,6 +47,20 @@ class TextIndex:
             raise
         return db
 
+    def repair(self) -> None:
+        """Take away a file that is not a sound database, so the next document starts a new one. A sound one stays."""
+        if not os.path.exists(self.path):
+            return
+        try:
+            with closing(self._open()) as db:
+                sound = db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        except sqlite3.OperationalError:  # busy or no room: not damaged
+            raise
+        except sqlite3.DatabaseError:
+            sound = False
+        if not sound:
+            os.unlink(self.path)
+
     def put(self, company_id, job_id, doc_id, filename, text) -> None:
         """Add a document, or replace it: reading a job again changes nothing twice."""
         with closing(self._open()) as db:

@@ -145,9 +145,9 @@ Start the newer version again, or restore the backup taken before the feature le
 
 ### SD-STORE-107
 
-**warn.** A document could not be added to the search index. The job is not affected.
+**warn.** The search index could not be used. No job is affected.
 
-Search and the AI tools miss that document. Run reindex once the disk has room. If it repeats, report it with the error name and the version.
+Search and the AI tools may miss documents. Run reindex once the disk has room. If it repeats, report it with the error name and the version.
 
 ### SD-STORE-106
 

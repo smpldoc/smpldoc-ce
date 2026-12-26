@@ -84,6 +84,31 @@ class McpTest(unittest.TestCase):
         self.assertEqual(main(["mcp"], {"SMPLDOC_DATA_DIR": os.path.join(self.data, "none")}, out=io.StringIO(), err=err), 1)
         self.assertEqual(main(["mcp", "x"], self.env, out=io.StringIO(), err=err), 2)
 
+    def test_a_message_that_is_not_a_request_or_names_no_tool_is_answered(self):
+        blank, listed, unknown = "", "[]", {"method": "tools/call", "params": {"name": "delete_document"}}
+        odd, nope = self.ask(blank, listed, unknown)
+        self.assertEqual((odd["error"]["code"], odd["id"], nope["error"]["code"]), (-32600, None, -32602))
+
+    def test_long_lists_and_long_documents_come_in_parts(self):
+        store = _open(load(self.env, need_relay=False))
+        for n in range(60):
+            store.create_job(self.acme.id, f"more{n}", "s@x.test", "More", "r", "received", [NewDocument(f"m{n}.pdf", "application/pdf", "k", 1)])
+        store.close()
+        first = self.call("list_documents")
+        rest = self.call("list_documents", skip=50)
+        self.assertEqual((len(first["documents"]), first["more"], len(rest["documents"]), rest["more"]), (50, True, 12, False))
+        self.assertEqual(len({d["id"] for d in first["documents"] + rest["documents"]}), 62)  # and none of the private folder's
+        text = "".join(f"{n:09d} " for n in range(5000))
+        TextIndex(self.data).put(self.acme.id, "j", self.ids["note.pdf"], "note.pdf", text)
+        one = self.call("read_document", id=self.ids["note.pdf"])
+        two = self.call("read_document", id=self.ids["note.pdf"], **{"from": one["next_from"]})
+        self.assertEqual((one["text"] + two["text"], "next_from" in two), (text, False))
+
+    def test_trouble_inside_is_named_by_its_class_only(self):
+        with open(os.path.join(self.data, "index.db"), "wb") as f:
+            f.write(b"not a database " * 500)
+        self.assertEqual(self.call("search_documents", words="tape"), "smpldoc could not answer (DatabaseError)")
+
     def cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         return main(list(argv), self.env, out=out, err=err), out.getvalue() + err.getvalue()

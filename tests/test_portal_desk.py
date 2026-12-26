@@ -1,5 +1,6 @@
 """The portal's desk (smpldoc/portal/desk.py): folders and who may open them, a document beside its values, corrections,
 uploads, and the pages for folders, types, automations and webhooks."""
+import os
 import tempfile
 import unittest
 
@@ -67,6 +68,16 @@ class ListTest(DeskCase):
         self.assertIn("Subject bill.png", r.text)
         self.assertIn("1 job matches", r.text)
         self.assertIn("Nothing here", b.get("/?type=contract").text)
+
+    def test_search_still_finds_jobs_by_their_values_when_the_index_is_damaged(self):
+        with open(os.path.join(self.data, "index.db"), "wb") as f:
+            f.write(b"not a database " * 500)
+        logs = []
+        self.portal.log = logs.append
+        r = self.admin().get("/?q=bill.png")
+        self.assertEqual(r.status, 200)
+        self.assertIn("Subject bill.png", r.text)
+        self.assertEqual([line["code"] for line in logs if line.get("level") == "warn"], ["SD-STORE-107"])
 
     def test_one_press_forwards_or_closes_and_stays_on_the_list(self):
         b = self.admin()

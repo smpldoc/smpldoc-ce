@@ -22,6 +22,18 @@ All notable changes to this project are documented here. The format follows
   (`docs/ASK_AI.md`). Run `reindex` once after upgrading to add older documents.
 - **Automations and webhooks are set up in the portal.** A webhook can receive the files themselves, and an email can say when a
   document is held.
+
+### Changed
+
+- A TIFF is forwarded as a searchable PDF. The original is kept as it came.
+- A new data folder starts at the highest feature level (`docs/UPGRADES.md`). Tags, folders and the held notice need level 4.
+- The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the
+  signed 0.2.0 image by its digest.
+
+## [0.2.0] - 2026-12-26
+
+### Added
+
 - **An AI model of your choice as a second reader** (`docs/modules/openrouter.md`), with your own OpenRouter key. Off until
   you add the `openrouter` plugin. **Read** asks it for your fields when a document could not be read, and the job waits for a
   person unless you say otherwise. It fills in a fixed form, and every value is checked against the line it says it copied, so
@@ -33,10 +45,14 @@ All notable changes to this project are documented here. The format follows
   `0` at the start. Ready-made alert rules are in `deploy/monitoring/smpldoc-rules.yaml` (`docs/OPERATIONS.md`, "Alerts").
 - **`/health` and the portal say when many documents cannot be read** (`SD-READ-104`): at least 5 of the last 20.
   Each one is logged with its reason (`SD-READ-103`).
+- **As-built pages for every feature** (`docs/as-built/`): what it does, how it is built, its limits, and the tests that are
+  expected to prove it. The tests fail when a page, a version or a named test is out of step.
 - **`docs/EVENTS.md` explains every event in the log**, so a person or an AI assistant can read a log on its own.
 
 ### Fixed
 
+- **`link` says so when the address is not a relay's.** An address that answers with a web page gives a plain message
+  and exit code 1.
 - **An email is never blamed for the relay going away.** However often the connection drops while an email is fetched or
   acknowledged, it gets no strike and becomes one normal job (`docs/OPERATIONS.md`, "Self-healing").
 - **Watched folders are read while the relay or the inbox bucket cannot be reached.** Their files become jobs as usual,
@@ -50,8 +66,6 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- A TIFF is forwarded as a searchable PDF. The original is kept as it came.
-- A new data folder starts at the highest feature level (`docs/UPGRADES.md`). Tags, folders and the held notice need level 4.
 - **The portal has the look of smpldoc.com**: the same type, green keys for buttons, chips for tabs, and a job's history
   drawn as one line of steps. Every page, button and command works as before. The title font comes with the container
   and is served by the portal, so nothing is loaded from anywhere else.

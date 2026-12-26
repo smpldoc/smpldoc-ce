@@ -31,7 +31,7 @@ that the AI app sends what it reads to the model you chose for it.
 ## The index
 
 It is a copy, `index.db` on the data folder, made from the bundles and the originals. After an upgrade from a version without it,
-or to repair it, make it again:
+or when it is lost or damaged, make it again:
 
 ```bash
 docker compose exec smpldoc python -m smpldoc reindex

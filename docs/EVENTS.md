@@ -69,6 +69,7 @@ Only with an [`openrouter`](modules/openrouter.md) plugin.
 | `portal.collect_now` | info | Collect now was pressed | `user` |
 | `portal.job_action` | info | A person moved a job | `trace`, `action`, `user` |
 | `portal.upload` | info | Someone uploaded documents | `user`, `count` |
+| `search.failed` | warn | The search index could not be used. Search still finds jobs by sender, subject, file name and value | `company`, `error` |
 | `portal.desk` | info | An admin changed a folder, a tag, an automation or a webhook | `by`, `page`, `change` |
 | `portal.invite`, `portal.people` | info | An admin invited or changed a person | `by`, `change` |
 | `portal.plugin_added`, `portal.plugin_deleted`, `portal.plugins_imported` | info | An admin changed the plugins | `by`, `plugin`, `kind`, `count` |

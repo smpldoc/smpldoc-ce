@@ -111,6 +111,7 @@ def _run(command, cid, rest, store, say) -> bool:
 def reindex(store, blob, bundles, index, out) -> int:
     """Make the search index again from the bundles, and from the files themselves where there is no bundle."""
     done = 0
+    index.repair()
     for company in store.list_companies():
         for job in store.list_jobs(company.id):
             docs = store.list_documents(company.id, job.id)
