@@ -4,6 +4,7 @@ import ast
 import json
 import re
 import unittest
+from itertools import zip_longest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,7 +21,7 @@ def entries():
     for page in sorted(PAGES.glob("*.md")):
         text = page.read_text()
         heads = list(ENTRY.finditer(text))
-        for head, after in zip(heads, [*heads[1:], None], strict=True):
+        for head, after in zip_longest(heads, heads[1:]):
             body = text[head.end():after.start() if after else len(text)]
             found.append((head[1], head[2], re.split(r"^## ", body, flags=re.M)[0]))
     return found
