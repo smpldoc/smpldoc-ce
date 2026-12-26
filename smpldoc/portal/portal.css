@@ -199,7 +199,7 @@ a.sd-button { text-decoration: none; }
 .sd-shelves { margin-bottom: 12px; }
 .sd-count { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent);
   font-size: 12px; line-height: 20px; font-weight: 600; text-align: center; }
-.sd-line { display: block; }
+.sd-line { display: block; overflow-wrap: break-word; }
 .sd-tag { display: inline-block; padding: 0 8px; border: 1px solid var(--line-control); border-radius: 6px; font-family: var(--mono); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .sd-desk { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 24px; align-items: start; }
 .sd-doc { margin: 0 0 24px; }
