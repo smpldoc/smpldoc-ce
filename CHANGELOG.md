@@ -19,10 +19,14 @@ All notable changes to this project are documented here. The format follows
   `0` at the start. Ready-made alert rules are in `deploy/monitoring/smpldoc-rules.yaml` (`docs/OPERATIONS.md`, "Alerts").
 - **`/health` and the portal say when many documents cannot be read** (`SD-READ-104`): at least 5 of the last 20.
   Each one is logged with its reason (`SD-READ-103`).
+- **As-built pages for every feature** (`docs/as-built/`): what it does, how it is built, its limits, and the tests that are
+  expected to prove it. The tests fail when a page, a version or a named test is out of step.
 - **`docs/EVENTS.md` explains every event in the log**, so a person or an AI assistant can read a log on its own.
 
 ### Fixed
 
+- **`link` says so when the address is not a relay's.** An address that answers with a web page gives a plain message
+  and exit code 1.
 - **An email is never blamed for the relay going away.** However often the connection drops while an email is fetched or
   acknowledged, it gets no strike and becomes one normal job (`docs/OPERATIONS.md`, "Self-healing").
 - **Watched folders are read while the relay or the inbox bucket cannot be reached.** Their files become jobs as usual,

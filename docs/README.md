@@ -38,6 +38,7 @@ Every page, grouped by what you are trying to do.
 
 | Page | What it covers |
 | --- | --- |
+| [as-built/](as-built/README.md) | Every feature as it is built: what it does, its limits, and the tests that prove it |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The container, its ports and adapters, the job pipeline and the journal |
 | [BUNDLE_FORMAT.md](BUNDLE_FORMAT.md) | The document bundle: files, schemas, versions |
 | [RELAY_PROTOCOL.md](RELAY_PROTOCOL.md) | How the container pulls mail from a relay, so anyone can run one |

@@ -22,14 +22,21 @@ def _post(opener, url, body, timeout=30):
     req = urllib.request.Request(url, method="POST", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
     try:
         with opener.open(req, timeout=timeout) as resp:
-            return resp.status, json.loads(resp.read(100_000) or b"{}")
+            return resp.status, _answer(resp.read(100_000))
     except urllib.error.HTTPError as e:
         try:
-            return e.code, json.loads(e.read(100_000) or b"{}")
-        except ValueError:
-            return e.code, {}
+            return e.code, _answer(e.read(100_000))
         finally:
             e.close()
+
+
+def _answer(raw):
+    """The JSON object in an answer, or an empty one: an address that is not a relay may answer with a web page."""
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
 
 
 def _save_token(data_dir, token):
@@ -56,7 +63,7 @@ def link(relay_url, label, data_dir, open_store, out, err) -> int:
     except (urllib.error.URLError, OSError) as e:
         print(f"the relay is unreachable: {type(e).__name__}", file=err)
         return 1
-    if status != 200 or "device_code" not in start:
+    if status != 200 or not {"device_code", "user_code"} <= start.keys():
         print(f"the relay refused to start linking ({status})", file=err)
         return 1
     print(f"Open {start.get('verify_url', 'the relay sign-up page')}, sign in, and type this code:\n\n    {start['user_code']}\n\n"

@@ -60,7 +60,7 @@
       ]
     },
     "relay-link": {
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "Pair a container with the relay by a short code, and collect at the relay's pace",
       "paths": [
         "smpldoc/link.py"
