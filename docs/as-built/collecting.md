@@ -3,7 +3,7 @@
 How documents get into the container. Every source implements the same port, `MailIn` (list, fetch, acknowledge, give back),
 and passes the same contract, `MailInContract` in `tests/contracts.py`.
 
-### `mail-in-relay` 1.2.3
+### `mail-in-relay` 1.2.4
 
 *Since 0.1.0.* Pulls mail from a relay over HTTPS ([RELAY_PROTOCOL.md](../RELAY_PROTOCOL.md)).
 
@@ -19,7 +19,7 @@ and passes the same contract, `MailInContract` in `tests/contracts.py`.
 
 - `tests/test_relay_pull.py` (`RelayPullContractTest`, `RelayPullSafetyTest`): the contract holds; every call carries the token and the version; redirects, plain `http`, a wrong token, an oversized email, one cut off on the way and a garbled answer are refused
 
-### `relay-link` 1.0.2
+### `relay-link` 1.0.3
 
 *Since 0.1.0.* Pairs the container with a relay by a short code, and collects at the pace the relay asks for
 ([SELF_HOST.md](../SELF_HOST.md)).
@@ -48,7 +48,7 @@ and passes the same contract, `MailInContract` in `tests/contracts.py`.
 
 - `tests/test_collect_now.py` (`RelayPullCollectNowTest`, `CollectorTest`, `PaceTest`, `NoPlanLimitsTest`, `LoopTest`, `RunnerTest`, `PortalCollectNowTest`): an ask cuts the wait short once; a used-up allowance is shown and the loop carries on; the button needs a signed-in form and is shown only with a relay
 
-### `mail-in-s3` 1.1.1
+### `mail-in-s3` 1.1.2
 
 *Since 0.1.0.* Reads mail that Amazon SES writes to a bucket ([DEPLOY_AWS.md](../DEPLOY_AWS.md)).
 

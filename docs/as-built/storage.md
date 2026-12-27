@@ -56,7 +56,7 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 
 - `tests/test_adapters.py` (`FileBlobTest`): bytes come back exactly; another company, an unknown name and a hostile name find nothing; a file is flushed before it is named, and a damaged one is never handed out
 
-### `blob-s3` 1.2.1
+### `blob-s3` 1.2.2
 
 *Since 0.1.0.* The journal, originals and bundles in an S3 bucket ([CONFIG.md](../CONFIG.md)).
 
@@ -105,7 +105,7 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 
 - `tests/test_sigv4.py` (`SigV4Test`): the signatures equal the ones in AWS's own published examples
 
-### `aws-credentials` 1.1.0
+### `aws-credentials` 1.1.1
 
 *Since 0.1.0.* Finds the credentials for a bucket ([IDENTITY.md](../IDENTITY.md)).
 

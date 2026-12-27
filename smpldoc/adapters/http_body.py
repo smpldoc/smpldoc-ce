@@ -1,6 +1,14 @@
-"""Read an HTTP answer whole, or not at all. `HTTPResponse.read(n)` gives back what came when the connection is cut, with
+"""What every call to a service has in common: a redirect is never followed, and an answer is read whole or not at all. `HTTPResponse.read(n)` gives back what came when the connection is cut, with
 no error, so half an email would pass for a whole one and be acknowledged."""
+import urllib.request
 from http.client import HTTPException
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A key or a document goes to the address the operator set, and to no other that address may name."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
 
 
 class CutOff(ConnectionError):

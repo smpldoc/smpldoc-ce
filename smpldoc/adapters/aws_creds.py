@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from smpldoc.adapters.http_body import NoRedirect
+
 REFRESH_BEFORE = timedelta(minutes=5)
 ECS_PATH = re.compile(r"^/[A-Za-z0-9._~/-]*$")
 MAX_FILE_BYTES = 64 * 1024
@@ -35,16 +37,11 @@ class Credentials:
     expires: Optional[datetime] = None
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 class CredentialProvider:
     def __init__(self, env, *, ecs_base="http://169.254.170.2", imds_base="http://169.254.169.254", now=None, timeout=2):
         self.env, self.ecs_base, self.imds_base, self.timeout = env, ecs_base, imds_base, timeout
         self._now = now or (lambda: datetime.now(timezone.utc))
-        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._opener = urllib.request.build_opener(NoRedirect)
         self._cached = None
 
     def get(self) -> Credentials:

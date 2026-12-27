@@ -9,8 +9,8 @@ import xml.etree.ElementTree as ET
 from http.client import HTTPException
 from urllib.parse import quote, urlparse
 
-from smpldoc.adapters.http_body import read_whole
-from smpldoc.adapters.s3_inbox import LOOPBACK, S3Error, _NoRedirect, endpoint_for
+from smpldoc.adapters.http_body import NoRedirect, read_whole
+from smpldoc.adapters.s3_inbox import LOOPBACK, S3Error, endpoint_for
 from smpldoc.adapters.sigv4 import EMPTY_SHA256, sign
 
 SEGMENT = re.compile(r"^[^/\\\x00-\x1f\x7f]{1,255}$")  # no empty, control or backslash segments; . and .. refused below
@@ -36,7 +36,7 @@ class S3Objects:
             raise ValueError("the storage prefix must look like 'smpldoc/'")
         self.region, self.credentials, self.prefix = region, credentials, prefix
         self.timeout, self.max_bytes, self.page = timeout, max_bytes, page
-        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._opener = urllib.request.build_opener(NoRedirect)
 
     def _error(self, status, message):
         """The error for an answer that is not ok (status 0: no answer)."""

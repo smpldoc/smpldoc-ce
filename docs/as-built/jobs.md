@@ -2,7 +2,7 @@
 
 What happens to an email or a file once it is in, and who may move it ([ROUTING.md](../ROUTING.md)).
 
-### `runner` 1.8.0
+### `runner` 1.8.1
 
 *Since 0.1.0.* Takes each email through ingest, extract, bundle, rules and finish, then sends it on.
 

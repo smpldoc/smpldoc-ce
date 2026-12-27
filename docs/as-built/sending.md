@@ -27,7 +27,7 @@ How a job leaves the container. It goes only to a place an operator named.
 
 - `tests/test_deliver.py` (`BuildOutgoingTest`): the message names the job, its files and values; nothing from mail becomes a header; the limits are errors that are not tried again
 
-### `webhook` 0.3.0
+### `webhook` 0.3.1
 
 *Since 0.1.2.* Sends a job to a named web address, waits for the answer and keeps chosen parts of it ([INTEGRATIONS.md](../INTEGRATIONS.md)).
 

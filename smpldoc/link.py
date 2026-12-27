@@ -13,7 +13,8 @@ import urllib.error
 import urllib.request
 
 from smpldoc import USER_AGENT
-from smpldoc.adapters.relay_pull import _NoRedirect, validate_url
+from smpldoc.adapters.http_body import NoRedirect
+from smpldoc.adapters.relay_pull import validate_url
 
 sleep = time.sleep  # tests replace it
 
@@ -57,7 +58,7 @@ def _save_token(data_dir, token):
 
 def link(relay_url, label, data_dir, open_store, out, err) -> int:
     validate_url(relay_url)
-    base, opener = relay_url.rstrip("/"), urllib.request.build_opener(_NoRedirect)
+    base, opener = relay_url.rstrip("/"), urllib.request.build_opener(NoRedirect)
     try:
         status, start = _post(opener, base + "/v1/link", {"label": label or os.uname().nodename})
     except (urllib.error.URLError, OSError) as e:
