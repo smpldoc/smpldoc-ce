@@ -189,6 +189,7 @@ on a domain through a proxy (`SMPLDOC_PORTAL=public`), block `/metrics` at the p
 | `smpldoc_cycles_total` | counter | Good cycles since the start |
 | `smpldoc_info{version}` | gauge | Always `1`; the label is the running version |
 | `smpldoc_feature_info{feature,version}` | gauge | Always `1`; one per feature in the image, with its own version |
+| `smpldoc_healthy` | gauge | `1` while the [answer](#one-answer) is `working`, else `0` |
 | `smpldoc_component_up{component}` | gauge | `1` if the part works, `0` if it is degraded or down; parts that are off are left out |
 
 Counters start again at zero when the container restarts. Use `increase()` or `rate()` on them.
@@ -216,6 +217,7 @@ time() - smpldoc_last_collect_success_timestamp_seconds > 1800
 
 | Question | Query |
 |---|---|
+| Does it work? | `smpldoc_healthy == 1` |
 | Is a part down? | `smpldoc_component_up == 0` |
 | Is mail piling up at the relay? | `smpldoc_relay_waiting_messages > 100` |
 | Are collections failing? | `increase(smpldoc_collect_errors_total[1h]) > 3` |
@@ -226,7 +228,7 @@ time() - smpldoc_last_collect_success_timestamp_seconds > 1800
 | Is the container up at all? | `up{job="smpldoc"} == 0` |
 
 Ready-made rules for these are in [`deploy/monitoring/smpldoc-rules.yaml`](../deploy/monitoring/smpldoc-rules.yaml), in the
-format Prometheus, Mimir and Grafana Cloud read.
+format Prometheus, Mimir and Grafana Cloud read. A dashboard, and how to set up both: [GRAFANA.md](GRAFANA.md).
 
 Mail the container has not collected waits at the relay, so an alert can wait for working hours.
 

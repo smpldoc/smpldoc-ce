@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows
   forward it. Saving names each mistake by step and line, **Try it** runs the whole workflow on a sample and sends nothing, and a file moves
   from one container to another without its keys. Workflows need feature level 5 (`docs/UPGRADES.md`).
 - **System health in the portal**, for admins: the answer on top, then each part with what to do, and **Check now**.
+- **A Grafana dashboard and guide** (`docs/GRAFANA.md`), and one number to alert on, `smpldoc_healthy`.
 - **An AI app can ask "is smpldoc healthy?"** with a fourth read-only tool, `system_health` (`docs/ASK_AI.md`).
 
 ### Removed

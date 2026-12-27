@@ -47,7 +47,7 @@ How the container says what it is doing and recovers by itself ([OPERATIONS.md](
 
 - `tests/test_sample_check.py` (`SampleTest`, `LoopTest`, `AskTest`, `RunningContainerTest`): a stopped reader, a full disk, a refusing bucket and rules that cannot run each name the right part; nothing is left behind
 
-### `metrics` 1.3.0
+### `metrics` 1.4.0
 
 *Since 0.1.2.* `/metrics` in the Prometheus text format, when `SMPLDOC_METRICS=on`.
 
