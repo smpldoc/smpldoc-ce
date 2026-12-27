@@ -276,14 +276,14 @@
       ]
     },
     "deploy-self-host": {
-      "version": "1.2.5",
+      "version": "1.2.6",
       "description": "The compose file for one machine with Docker and a relay",
       "paths": [
         "compose.yaml"
       ]
     },
     "deploy-kubernetes": {
-      "version": "0.1.5",
+      "version": "0.1.6",
       "description": "The Kubernetes example (kustomize) under the restricted Pod Security Standard",
       "paths": [
         "deploy/kubernetes/*"
