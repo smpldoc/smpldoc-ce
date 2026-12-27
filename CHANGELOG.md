@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-27
+
 ### Fixed
 
 - **A sender is trusted only for their own domain.** Mail counts as checked when DKIM or SPF passed for the domain of the
