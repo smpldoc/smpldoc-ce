@@ -43,21 +43,24 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 - `tests/test_adapters.py` (`SqliteStoreTest`, `SqliteStoreOnDiskTest`): the shared `StoreContract` holds in memory and on disk, and nothing crosses companies
 - `tests/test_feature_level.py` (`OlderVersionsCanStillOpenTheDatabase`): the file keeps the columns older releases write
 
-### `blob-fs` 1.0.0
+### `blob-fs` 1.0.1
 
 *Since 0.1.0.* Original documents in the data folder, named by the SHA-256 of their content.
 
 - The same file is stored once for each company.
+- A file is on the disk before the write returns. It is checked against its name when it is read: a damaged one counts as
+  missing, and storing the same document again puts it right.
 - Company ids and names are checked, so neither can point outside the folder.
 
 **Expected tests**
 
-- `tests/test_adapters.py` (`FileBlobTest`): bytes come back exactly; another company, an unknown name and a hostile name find nothing
+- `tests/test_adapters.py` (`FileBlobTest`): bytes come back exactly; another company, an unknown name and a hostile name find nothing; a file is flushed before it is named, and a damaged one is never handed out
 
-### `blob-s3` 1.2.0
+### `blob-s3` 1.2.1
 
 *Since 0.1.0.* The journal, originals and bundles in an S3 bucket ([CONFIG.md](../CONFIG.md)).
 
+- An object is taken whole or not at all.
 - Journal events are written create-only, so a second writer fails instead of writing over one.
 - A bundle's files go under a new version, and the pointer to it is written last.
 - A new container on the same bucket runs `restore` and carries on. The bucket needs list, read and write, never delete.
@@ -66,7 +69,7 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 
 - `tests/test_s3_storage.py` (`ObjectClient`, `S3JournalContract`, `S3BlobContract`, `S3BundleStoreContract`, `TheContainerIsOnlyAWorker`): the same contracts as the folder; two writers never write over an event; a new container rebuilds everything; no key leaves the prefix
 
-### `storage-copy` 1.0.1
+### `storage-copy` 1.0.2
 
 *Since 0.1.4.* Moves an install between the data folder and a bucket ([RECOVERY.md](../RECOVERY.md#between-folder-storage-and-a-bucket)).
 

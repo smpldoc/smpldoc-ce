@@ -1,8 +1,11 @@
+import socket
+import threading
 import unittest
 
 from smpldoc.adapters.relay_pull import RelayAuthError, RelayError, RelayPull
 from tests.contracts import MailInContract, RAW
 from tests.fake_relay import FakeRelay
+from smpldoc.domain.models import Inbound
 
 
 class RelayPullContractTest(MailInContract, unittest.TestCase):
@@ -85,6 +88,37 @@ class RelayPullSafetyTest(unittest.TestCase):
         from smpldoc.domain.errors import MessageTooLarge
         with self.assertRaises(MessageTooLarge):  # permanent: the runner refuses it once (docs/OPERATIONS.md)
             mail.fetch(mail.poll(1)[0])
+
+    def answered(self, answer: bytes):
+        """A relay that sends exactly these bytes, once, then hangs up."""
+        server = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(server.close)
+
+        def serve():
+            conn, _ = server.accept()
+            with conn:
+                conn.recv(65536)
+                conn.sendall(answer)
+        threading.Thread(target=serve, daemon=True).start()
+        return RelayPull(f"http://127.0.0.1:{server.getsockname()[1]}", "tok")
+
+    def test_an_email_cut_off_on_the_way_is_never_taken_for_a_whole_one(self):
+        mail = Inbound("m1", "r1", "s@x.test", "acme@in.test", "pass", 100)
+        for answer in (b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nSubject: half an em",
+                       b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n64\r\nSubject: half an em"):
+            with self.assertRaises(RelayError):
+                self.answered(answer).fetch(mail)
+
+    def test_a_garbled_answer_is_a_relay_error(self):
+        def poll(answer):
+            with self.assertRaises(RelayError, msg=answer) as e:
+                self.answered(answer).poll(1, collect_now=True)
+            self.assertNotIn("secret", str(e.exception))  # what came is not repeated
+        poll(b"\x00\x01 secret\r\n\r\n")
+        for body in (b"", b"secret", b"[]", b"null", b'"secret"', b'{"messages": null}', b'{"messages": "ab"}', b'{"messages": [{"id": 1}]}',
+                     b'{"messages": [{"id": 1, "receipt": 1, "sender": 1, "recipient": 1, "verdict": "pass", "size": "secret"}]}',
+                     b'{"messages": [], "collect_now": "secret"}', b"\xff\xfe"):
+            poll(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
 
     def test_unreachable_relay_is_a_relay_error(self):
         with self.assertRaises(RelayError):

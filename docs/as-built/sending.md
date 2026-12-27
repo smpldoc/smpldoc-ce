@@ -45,29 +45,31 @@ How a job leaves the container. It goes only to a place an operator named.
 - `tests/test_reading_types.py` (`HandOnTest`): the files go only to a webhook that asks for them
 - `tests/test_webhook_out.py` (`WebhookOutTest`): each kind of answer is a success, a refusal or worth another try, and an error says nothing from the answer
 
-### `plugins` 0.6.0
+### `plugins` 0.6.1
 
 *Since 0.1.4.* Checks, tests and runs each action of a module in its own process ([PLUGINS.md](../PLUGINS.md)).
 
 - A plugin is settings, never code. Each setup is checked when it is added, imported and before every run.
 - A call has 60 seconds and 256 MB, and sees only its own action's settings.
+- A watch is waited for at most 5 seconds. A longer call goes on beside the engine, one at a time, and a later cycle takes its
+  answer, so mail never waits for a slow bucket.
 - 3 failed calls in a row pause that action for 15 minutes. Mail, jobs and other plugins carry on.
 - At most 20 plugins a company. Needs feature level 2; a plugin with two actions needs level 3.
 
 **Expected tests**
 
-- `tests/test_plugins.py` (`SettingsTest`, `StoreTest`, `ChildTest`, `KindInProcessTest`, `HostTest`, `SeenFilesTest`, `MailInTest`, `EndToEndTest`): a crash, a hang or too much memory ends one call only; a paused action comes back by itself
+- `tests/test_plugins.py` (`SettingsTest`, `StoreTest`, `ChildTest`, `KindInProcessTest`, `HostTest`, `SeenFilesTest`, `MailInTest`, `EndToEndTest`): a crash, a hang or too much memory ends one call only; a bucket that hangs holds up nothing; a paused action comes back by itself
 - `tests/test_plugin_safety.py` (`VetTest`, `ImportTest`, `ModuleCodeScanTest`, `HostTest`, `TestReadsTest`): hostile setups are refused; module code uses only a short list of imports
 - `tests/test_plugin_cli.py` (`PluginCommandsTest`): the commands add, list, test, import, export and delete; an import is all or nothing
 - `tests/test_modules.py` (`SettingsTest`, `JournalTest`, `RollbackShapeTest`, `LevelMessageTest`, `EachActionAloneTest`, `DocsTest`): one action never sees or stops another, and setups from older versions still read
 
-### `module-s3` 0.3.1
+### `module-s3` 0.3.2
 
 *Since 0.1.6.* A bucket on any S3 service: **Watch** makes a job of each new file, **Put** writes a job's files
 ([modules/s3.md](../modules/s3.md)). Releases 0.1.4 and 0.1.5 had the two as separate plugins, which still read.
 
 - Providers: AWS, Cloudflare R2, Google Cloud Storage, DigitalOcean Spaces, Backblaze B2, Wasabi and MinIO.
-- **Watch** only lists and reads: one folder, at most 10,000 files a turn. A file is taken once, and again when it changes.
+- **Watch** only lists and reads: one folder of any length, 10,000 files a turn. A file is taken once, and again when it changes.
 - **Put** only writes, at a path built from a template. A value or file name can never leave the template's fixed start.
 - Neither action deletes anything.
 
@@ -75,4 +77,4 @@ How a job leaves the container. It goes only to a place an operator named.
 
 - `tests/test_modules.py` (`ProviderTest`, `ProviderDocsTest`): each provider gives its address and region, and is on the module's page
 - `tests/test_plugin_upload.py` (`SettingsTest`, `PlanTest`, `KindTest`, `HostTest`, `NamesTest`, `RunnerTest`, `CommandsTest`): each file gets its path; nothing climbs out; a path that cannot be built holds the job
-- `tests/test_plugins.py` (`ChildTest`, `HostTest`, `EndToEndTest`): a dropped file becomes one ready job, also after a restart
+- `tests/test_plugins.py` (`ChildTest`, `HostTest`, `EndToEndTest`): a dropped file becomes one ready job, also after a restart; every file of a very long folder is taken

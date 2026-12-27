@@ -2,7 +2,7 @@
 
 The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
 
-### `portal` 1.10.0
+### `portal` 1.10.1
 
 *Since 0.1.0.* Jobs and job moves for members; people, forward targets, plugins and the relay for admins.
 
@@ -13,15 +13,17 @@ The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
 - Every response has a strict content policy and is never cached.
 - The Jobs page lists jobs by folder and type, with **Forward** and **Close** on each row, and shows at most 500.
 - A job's page shows the document, page by page, beside its values. A person can put a value right.
+- A file that is missing or damaged in the storage is said so on the job's page, and never handed out.
 - **Upload** takes files up to `SMPLDOC_MAX_MESSAGE_BYTES` together. A file from a document is only ever sent as a download or as a
   picture of its page.
 - Admins set up folders, types, automations and webhooks here, with the same checks as the commands.
+- The foot of each page names the version and links to its notes, for people who signed in.
 - Admins see a line at the top when a part of the container is not working.
 
 **Expected tests**
 
 - `tests/test_portal_web.py` (`PortalTest`): each rule above; what members and admins may open; search, job moves and people; colours that are easy to read and use by keyboard
-- `tests/test_portal_desk.py` (`ListTest`, `DocumentTest`, `UploadTest`, `AdminPagesTest`): the list, corrections, uploads and admin pages do what the page says, and members have no admin page
+- `tests/test_portal_desk.py` (`ListTest`, `DocumentTest`, `DamagedFileTest`, `UploadTest`, `AdminPagesTest`): the list, corrections, uploads and admin pages do what the page says, and members have no admin page
 - `tests/test_portal_plugins.py` (`PluginsPageTest`, `WiredTest`): the plugin forms come from the module's settings, a mistake keeps what was typed, and only admins open them
 - `tests/test_portal_run.py` (`SettingsTest`, `ServerTest`, `RunWithPortalTest`): the real container serves the portal, refuses large forms and logs no code
 

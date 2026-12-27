@@ -56,6 +56,16 @@ class KnownFieldsTest(unittest.TestCase):
         self.assertEqual(found((72, 100, "Tax rate"), (200, 100, "8.25")), {})
         self.assertEqual(found((72, 100, "Date Dec 1, 2026"), (72, 120, "Total USD 5.00")), {"date": "Dec 1, 2026", "total": "USD 5.00"})
 
+    def test_a_value_with_a_colon_is_not_given_again_under_its_known_name(self):
+        def names(*items):
+            reading = rd.Reading((page(*items),), ())
+            return [(f.name, f.value) for f in kf.read(reading)]
+        self.assertEqual(names((72, 100, "PO number: PO-5390")), [("po_number", "PO-5390")])
+        self.assertEqual(names((72, 100, "Invoice no: 88"), (72, 120, "Total $5.00")), [("invoice_no", "88"), ("total", "$5.00")])
+        # another value of the same kind, printed elsewhere, is still given
+        self.assertEqual(names((72, 100, "PO number: PO-5390"), (300, 100, "Order number"), (300, 114, "778")),
+                         [("po_number", "PO-5390"), ("order_number", "778")])
+
     def test_a_value_already_read_is_not_read_twice(self):
         self.assertEqual(found((72, 100, "Total $5.00"), have=("total",)), {})
 

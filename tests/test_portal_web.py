@@ -226,6 +226,13 @@ class PortalTest(unittest.TestCase):
         self.assertIn("paused", page)
         self.assertNotIn("sd-health", member.get("/").text)
 
+    def test_the_foot_of_a_page_names_the_version_and_its_notes_to_people_who_signed_in(self):
+        from smpldoc import __version__
+        page = self.member().get("/").text
+        self.assertIn(f"smpldoc-ce {__version__}", page)
+        self.assertIn('<a href="https://smpldoc.com/whats-new/">What\'s new</a>', page)
+        self.assertNotIn(__version__, Browser(self.portal).get("/sign-in").text)
+
     def test_an_admin_invites_a_person_who_sets_their_own_password(self):
         b = self.admin()
         b.form("/admin")
@@ -373,7 +380,8 @@ class PortalTest(unittest.TestCase):
         css = b.get("/static/portal.css")
         self.assertEqual(header(css, "content-type"), ["text/css; charset=utf-8"])
         for r in (css, b.get("/"), b.get("/admin")):
-            self.assertNotRegex(r.text, r"(?i)(src|href)=\"https?://|@import|url\(\s*['\"]?https?:")
+            page = r.text.replace('<a href="https://smpldoc.com/whats-new/">', "")  # a link to follow, which loads nothing
+            self.assertNotRegex(page, r"(?i)(src|href)=\"https?://|@import|url\(\s*['\"]?https?:")
             self.assertNotIn("<script", r.text)
 
     # ---- brand

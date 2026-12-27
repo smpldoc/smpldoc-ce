@@ -139,7 +139,10 @@ def copy(source, target):
 
     documents = 0
     for company, key in source.documents():
-        data = source.blob.get(company, key)
+        try:
+            data = source.blob.get(company, key)
+        except KeyError:
+            raise CopyRefused(f"document {company}/{key} is gone or does not match its own hash: the source is damaged") from None
         if target.blob.put(company, data) != key:
             raise CopyRefused(f"document {company}/{key} does not match its own hash: the source is damaged")
         documents += 1

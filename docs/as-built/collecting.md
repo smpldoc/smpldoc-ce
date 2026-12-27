@@ -3,7 +3,7 @@
 How documents get into the container. Every source implements the same port, `MailIn` (list, fetch, acknowledge, give back),
 and passes the same contract, `MailInContract` in `tests/contracts.py`.
 
-### `mail-in-relay` 1.2.2
+### `mail-in-relay` 1.2.3
 
 *Since 0.1.0.* Pulls mail from a relay over HTTPS ([RELAY_PROTOCOL.md](../RELAY_PROTOCOL.md)).
 
@@ -11,12 +11,13 @@ and passes the same contract, `MailInContract` in `tests/contracts.py`.
 - A collection asks for 1 to 100 emails (`SMPLDOC_BATCH`) and leases them for 5 minutes. An email that is not acknowledged
   in that time is handed out again.
 - The token goes to the configured relay only. A redirect is never followed. Plain `http` works on loopback only.
+- An answer is taken whole or not at all. An email that was cut off on the way is not acknowledged and is asked for again.
 - Each call may take 30 seconds. An email over `SMPLDOC_MAX_MESSAGE_BYTES` is refused.
 - A sender verdict that is not `pass` or `fail` counts as `unknown`.
 
 **Expected tests**
 
-- `tests/test_relay_pull.py` (`RelayPullContractTest`, `RelayPullSafetyTest`): the contract holds; every call carries the token and the version; redirects, plain `http`, a wrong token and an oversized email are refused
+- `tests/test_relay_pull.py` (`RelayPullContractTest`, `RelayPullSafetyTest`): the contract holds; every call carries the token and the version; redirects, plain `http`, a wrong token, an oversized email, one cut off on the way and a garbled answer are refused
 
 ### `relay-link` 1.0.2
 
@@ -47,7 +48,7 @@ and passes the same contract, `MailInContract` in `tests/contracts.py`.
 
 - `tests/test_collect_now.py` (`RelayPullCollectNowTest`, `CollectorTest`, `PaceTest`, `NoPlanLimitsTest`, `LoopTest`, `RunnerTest`, `PortalCollectNowTest`): an ask cuts the wait short once; a used-up allowance is shown and the loop carries on; the button needs a signed-in form and is shown only with a relay
 
-### `mail-in-s3` 1.1.0
+### `mail-in-s3` 1.1.1
 
 *Since 0.1.0.* Reads mail that Amazon SES writes to a bucket ([DEPLOY_AWS.md](../DEPLOY_AWS.md)).
 
@@ -55,12 +56,14 @@ and passes the same contract, `MailInContract` in `tests/contracts.py`.
   moves to `quarantine/`. Nothing is deleted.
 - The sender verdict comes only from the topmost `Authentication-Results` header, and only when it names
   `SMPLDOC_S3_AUTHSERV_ID`. The sender is the envelope's return path.
+- `pass` means that DKIM passed for the sender's domain or one above it, or SPF for the sender's domain. A pass for another
+  domain says nothing about the sender. A header that cannot be read safely counts as `unknown`.
 - An email is leased for 5 minutes inside the container; after a restart it is handed out again.
 - `https` only, except on loopback.
 
 **Expected tests**
 
-- `tests/test_s3_inbox.py` (`S3InboxContractTest`, `S3InboxBehaviourTest`, `S3InboxSetupTest`): the contract holds; a header the sender wrote never makes mail trusted; mail moves to the right folder; a missing bucket, refused credentials and an outage are told apart
+- `tests/test_s3_inbox.py` (`S3InboxContractTest`, `S3InboxBehaviourTest`, `S3InboxSetupTest`): the contract holds; a sender is trusted only for their own domain; nothing the sender wrote makes mail trusted; mail moves to the right folder; a missing bucket, refused credentials and an outage are told apart
 - `tests/test_mail_source.py` (`BuildMailInTest`): the settings choose the right source
 
 ### `mail-in-memory` 1.0.1

@@ -60,8 +60,39 @@ class S3InboxBehaviourTest(unittest.TestCase):
         self.assertEqual(got, {"inbox/acme/a": "fail", "inbox/acme/b": "unknown", "inbox/acme/c": "unknown"})
 
     def test_a_different_authserv_id_can_be_configured(self):
-        self.s3.put("inbox/acme/a", "Authentication-Results: mx.mine.example; dkim=pass\r\n\r\nx".encode())
+        self.s3.put("inbox/acme/a", b"Return-Path: <s@x.test>\r\nAuthentication-Results: mx.mine.example; dkim=pass header.d=x.test\r\n\r\nx")
         self.assertEqual(inbox(self.s3, authserv_id="mx.mine.example").poll(1)[0].verdict, "pass")
+
+    def verdict(self, *results, sender="billing@vendor.test"):
+        self.s3.put("inbox/acme/v", ses_object(b"\r\nx", sender, auth=";\r\n ".join(("amazonses.com", *results))))
+        [m] = inbox(self.s3).poll(1)
+        return m.verdict
+
+    def test_a_sender_is_trusted_only_for_their_own_domain(self):
+        ses = ("spf=pass (spfCheck: domain of _spf.vendor.test designates 192.0.2.1 as permitted sender) client-ip=192.0.2.1",
+               "envelope-from={}", "helo=mail.vendor.test", "dkim={}", "dmarc=none header.from=vendor.test")
+        self.assertEqual(self.verdict(*(r.format(v) for r, v in zip(ses, ("", "billing@vendor.test", "", "none", ""), strict=True))), "pass")
+        for sender, results, want in (
+                ("billing@vendor.test", ("spf=fail smtp.mailfrom=billing@vendor.test", "dkim=pass header.i=@vendor.test"), "pass"),
+                ("Billing@Vendor.TEST", ("dkim=pass header.d=VENDOR.test",), "pass"),
+                ("billing@vendor.test", ("dkim=pass header.d=vendor.test header.i=@news.vendor.test",), "pass"),
+                ("bounce@mail.vendor.test", ("dkim=pass header.i=@vendor.test",), "pass"),
+                ("billing@vendor.test", ("spf=fail smtp.mailfrom=billing@vendor.test", "dkim=pass header.i=@attacker.test"), "fail"),
+                ("billing@vendor.test", ("spf=pass smtp.helo=vendor.test",), "unknown"),
+                ("billing@vendor.test", ("spf=none", "envelope-from=billing@vendor.test", "dkim=pass header.i=@attacker.test"), "unknown"),
+                ("billing@vendor.test", ("spf=pass", "envelope-from=a@attacker.test"), "unknown"),
+                ("billing@vendor.test", ("dmarc=pass header.from=vendor.test",), "unknown")):
+            self.assertEqual(self.verdict(*results, sender=sender), want, (sender, results))
+        for other in ("notvendor.test", "vendor.test.attacker.test", "sub.vendor.test", "test"):
+            self.assertEqual(self.verdict(f"dkim=pass header.i=@{other}"), "unknown", other)
+
+    def test_text_the_sender_chose_cannot_add_a_result(self):
+        self.assertEqual(self.verdict("spf=fail (domain of x; dkim=pass header.i=@vendor.test) smtp.mailfrom=billing@vendor.test"), "fail")
+        name = "x);dkim=pass(a)header.i=@vendor.test;("
+        self.assertEqual(self.verdict(f"spf=none (no record for {name}) helo={name}"), "unknown")
+        self.assertEqual(self.verdict("dkim=pass header.i=@vendor.test header.i=@attacker.test"), "unknown")
+        tricky = '"x) ; dkim=pass header.i=@vendor.test ; ("@vendor.test'
+        self.assertEqual(self.verdict(f"spf=fail (domain of {tricky}) smtp.mailfrom={tricky}", sender=tricky), "unknown")
 
     def test_the_sender_is_the_envelope_return_path_not_a_header_the_sender_wrote(self):
         self.s3.put("inbox/acme/a", b"Return-Path: <real@x.test>\r\nAuthentication-Results: " + AUTH["pass"].encode() + b"\r\nFrom: ceo@bank.test\r\n\r\nx")
@@ -152,6 +183,13 @@ class S3InboxBehaviourTest(unittest.TestCase):
         with self.assertRaises(InboxError) as down:
             inbox(self.s3, endpoint="http://127.0.0.1:1", timeout=1).poll(1)
         self.assertNotIsInstance(down.exception, InboxRefused)
+
+    def test_an_email_cut_off_on_the_way_is_never_taken_for_a_whole_one(self):
+        self.s3.put("inbox/acme/a", ses_object(RAW))
+        [m] = self.mail.poll(1)
+        self.s3.cut = True
+        with self.assertRaises(InboxError):
+            self.mail.fetch(m)
 
     def test_an_unreachable_endpoint_is_an_error(self):
         with self.assertRaises(S3Error):

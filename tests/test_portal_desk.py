@@ -3,6 +3,7 @@ uploads, and the pages for folders, types, automations and webhooks."""
 import os
 import tempfile
 import unittest
+from pathlib import Path
 
 from smpldoc.adapters.fs_blob import FileBlob
 from smpldoc.adapters.text_index import TextIndex
@@ -92,6 +93,19 @@ class ListTest(DeskCase):
             b.form("/")
             r = b.post(self.at(self.cv), {"action": "hold", "back": bad})
             self.assertNotEqual(header(r, "location"), [bad])
+
+
+class DamagedFileTest(DeskCase):
+    def test_a_file_that_is_damaged_in_the_storage_is_said_so_and_never_handed_out(self):
+        b, (_job, doc) = self.admin(), self.bill
+        for path in Path(self.data, "blobs").rglob("*"):
+            if path.is_file():
+                path.write_bytes(b"")
+        page = b.get(self.at(self.bill))
+        self.assertEqual(page.status, 200)
+        self.assertIn("damaged there", page.text)
+        self.assertNotIn(f"/files/{doc}", page.text)
+        self.assertEqual(b.get(self.at(self.bill) + f"/files/{doc}").status, 404)
 
 
 class PrivateFolderTest(DeskCase):

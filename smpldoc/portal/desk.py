@@ -224,7 +224,11 @@ class Desk:
         doc = next((d for d in docs if d.id == doc_id), None)
         if doc is None or self.files.get is None:
             return gone
-        load = lambda: self.files.get(company.id, doc.blob_key)
+        try:
+            held = self.files.get(company.id, doc.blob_key)
+        except KeyError:
+            return gone
+        load = lambda: held
         if what == "files" and not number:
             data, name = load(), doc.filename
             if query == "as=pdf":
@@ -243,9 +247,13 @@ class Desk:
     def _document_panel(self, company, job, d, base):
         """A document as a person sees it: its pages, or its text, with the ways to take it away."""
         links = [f'<a href="{base}/files/{e(d.id)}">Download</a>'] if self.files.get else []
-        shown = ""
+        shown, data = "", b""
         if self.files.get:
-            data = self.files.get(company.id, d.blob_key)
+            try:
+                data = self.files.get(company.id, d.blob_key)
+            except KeyError:
+                links, shown = [], "<p>This file is missing from the storage, or damaged there. Put it back from a backup, or have it sent again.</p>"
+        if data:
             kind = reading.sniff(data)
             if kind and self.pictures is not None:
                 pages = len(self.pictures.of(d.blob_key, kind, lambda: data))

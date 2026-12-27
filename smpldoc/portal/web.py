@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, quote, urlsplit
 
+from smpldoc import __version__
 from smpldoc.domain import entries
 from smpldoc.domain.answer_form import LEVELS
 from smpldoc.domain.levels import FeatureLevelTooLow
@@ -50,6 +51,8 @@ ACTION_LABEL = {"review": "Mark ready", "hold": "Hold", "close": "Close", "reope
                 "reprocess": "Read again", "forward": "Forward"}
 CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; "
        "base-uri 'none'")
+
+WHATS_NEW = "https://smpldoc.com/whats-new/"
 
 
 @dataclass
@@ -242,6 +245,8 @@ class Portal(Desk):
                    f'<button class="sd-button sd-button--quiet" type="submit">Sign out</button></form></div>')
         own = None if from_mail else TITLES.get(title)
         heading = f'<h1 class="sd-title">{own}</h1>' if own else f"<h1>{e(title)}</h1>"
+        # A plain link: nothing is loaded from it. The version is for people who signed in, not for a stranger.
+        running = (f'<span>smpldoc-ce {e(__version__)} &middot; <a href="{WHATS_NEW}">What\'s new</a></span>' if session else "<span>smpldoc-ce</span>")
         doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
                f'<meta name="viewport" content="width=device-width, initial-scale=1">'
                f'<title>{e(title)} · smpldoc</title><link rel="stylesheet" href="/static/portal.css">'
@@ -250,7 +255,7 @@ class Portal(Desk):
                f'<img class="sd-mark" src="/static/icon.svg" alt="" width="24" height="24">{self.wordmark}</a>'
                f'{nav}</div></header>'
                f'<main class="sd-page" id="main" tabindex="-1">{heading}{self._health_notice(session if shell else None)}{body}</main>'
-               f'<footer class="sd-foot"><div class="sd-bar"><span>smpldoc-ce</span><span>Runs in your own cloud</span>'
+               f'<footer class="sd-foot"><div class="sd-bar">{running}<span>Runs in your own cloud</span>'
                f'<span>No telemetry</span></div></footer></body></html>')
         return Response(status, doc.encode(), [("Content-Type", "text/html; charset=utf-8"), *headers])
 

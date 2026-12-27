@@ -8,6 +8,7 @@ covers the module form."""
 import json
 import os
 import tempfile
+import threading
 import time
 import unittest
 from datetime import datetime, timezone
@@ -288,6 +289,9 @@ class KindInProcessTest(unittest.TestCase):
             listed = self.ask("list")["result"]
         self.assertFalse(listed["complete"])
         self.assertEqual(len(listed["files"]), 3)
+        rest = self.ask("list", {"after": listed["next"]})["result"]
+        self.assertTrue(rest["complete"])
+        self.assertEqual([f["key"] for f in listed["files"] + rest["files"]], [f"in/{i}.pdf" for i in range(4)])
         listed = self.ask("list")["result"]
         self.assertNotIn("in/bad\\name.pdf", [f["key"] for f in listed["files"]])  # a key it could not fetch safely
 
@@ -314,7 +318,7 @@ class FakeChild:
     """Stands in for run_child: answers from a script per call, and records each one."""
 
     def __init__(self, files=(), data=None):
-        self.files, self.data, self.calls, self.fail = list(files), data or {}, [], None
+        self.files, self.data, self.calls, self.fail, self.page = list(files), data or {}, [], None, 10_000
 
     def __call__(self, request, timeout, env):
         self.calls.append(request)
@@ -323,6 +327,10 @@ class FakeChild:
         if request["call"] in ("list", "test"):
             files = [f for f in self.files if f["bucket"] == request["settings"]["bucket"]]
             files = [{k: v for k, v in f.items() if k != "bucket"} for f in files]
+            if request["call"] == "list":
+                files = sorted((f for f in files if f["key"] > request["args"].get("after", "")), key=lambda f: f["key"])
+                part = files[:self.page]
+                return {"ok": True, "result": {"files": part, "complete": part == files, "next": part[-1]["key"] if part else ""}}
             return {"ok": True, "result": {"files": files, "complete": True} if request["call"] == "list"
                     else {"files": len(files), "complete": True, "read": True}}
         data = self.data[request["args"]["key"]]
@@ -388,6 +396,92 @@ class HostTest(unittest.TestCase):
     def test_the_limit_is_kept(self):
         self.child.files = [file(f"in/{i}.pdf") for i in range(5)]
         self.assertEqual(len(self.host.poll(2)), 2)
+
+    def test_every_file_of_a_very_long_folder_is_taken(self):
+        self.child.files = [file(f"in/{i:03}.pdf") for i in range(25)]
+        self.child.page = 10  # the folder is listed in parts, and a part is left only once its files are taken
+        taken = []
+        for _ in range(12):
+            for m in self.host.poll(4):
+                taken.append(m.receipt)
+                self.host.ack(m)
+        self.assertEqual(taken, [f"in/{i:03}.pdf" for i in range(25)])
+        self.child.files.insert(0, file("in/000-new.pdf"))  # sorts into the first part, while the watch may be at the last
+        got = [m.receipt for _ in range(4) for m in self.host.poll(4)]
+        self.assertEqual(got, ["in/000-new.pdf"])
+
+    def test_a_file_of_another_part_is_not_forgotten_and_a_deleted_one_is(self):
+        self.child.files = [file(f"in/{i}.pdf") for i in range(5)]
+        self.child.page = 2
+        for _ in range(9):
+            for m in self.host.poll(10):
+                self.host.ack(m)
+        self.assertEqual(len(SeenFiles(self.data, self.acme.id, "scans").files), 5)
+        del self.child.files[0]
+        for _ in range(4):
+            self.assertEqual(self.host.poll(10), [])
+        self.assertEqual(sorted(SeenFiles(self.data, self.acme.id, "scans").files), [f"in/{i}.pdf" for i in range(1, 5)])
+
+    def slow(self, *calls):
+        """The bucket hangs in these calls until the event is set."""
+        go, real = threading.Event(), self.host.run
+
+        def run(request, timeout, env):
+            if request["call"] in calls:
+                go.wait(10)
+            return real(request, timeout, env)
+        self.host.run, self.host.grace = run, 0.05
+        self.addCleanup(go.set)
+        return go
+
+    def until(self, what):
+        end = time.monotonic() + 5
+        while not (got := what()):
+            self.assertLess(time.monotonic(), end, "nothing came")
+            time.sleep(0.01)
+        return got
+
+    def test_a_bucket_that_hangs_while_listing_holds_up_nothing(self):
+        go, began = self.slow("list"), time.monotonic()
+        for _ in range(5):
+            self.assertEqual(self.host.poll(10), [])
+        self.assertLess(time.monotonic() - began, 1)
+        self.assertEqual((self.codes(), len(self.child.calls)), ([], 0))  # one call, still running, not five
+        go.set()
+        [m] = self.until(lambda: self.host.poll(10))
+        self.assertEqual((m.receipt, len(self.child.calls)), ("in/a.pdf", 1))  # its answer was used, not asked for again
+
+    def test_a_file_that_takes_long_comes_when_it_is_there(self):
+        self.child.files.append(file("in/b.pdf"))
+        self.child.data["in/b.pdf"] = b"B"
+        go = self.slow("fetch")
+        for m in self.host.poll(10):
+            with self.assertRaises(OSError):  # the runner gives it back, without a strike
+                self.host.fetch(m)
+            self.host.nack(m)
+        self.assertEqual(self.host.poll(10), [])  # nothing new is asked of a bucket that is not answering
+        go.set()
+        got = {}
+
+        def take():
+            for m in self.host.poll(10):
+                try:
+                    got[m.receipt] = self.host.fetch(m)
+                    self.host.ack(m)
+                except OSError:
+                    self.host.nack(m)
+            return len(got) == 2
+        self.until(take)
+        self.assertIn(b"QUFB", got["in/a.pdf"])  # each file with its own bytes
+        self.assertEqual([c["args"]["key"] for c in self.child.calls if c["call"] == "fetch"], ["in/a.pdf", "in/b.pdf"])
+        self.assertEqual(self.codes(), [])
+
+    def test_a_bucket_that_never_answers_is_still_marked_broken(self):
+        self.child.fail = "TimedOut"
+        self.host.run, real = (lambda *a, **k: (time.sleep(0.02), real(*a, **k))[1]), self.host.run
+        self.host.grace = 0.001
+        self.until(lambda: self.host.poll(10) or "SD-PLUG-102" in self.codes())
+        self.assertEqual(self.codes(), ["SD-PLUG-101", "SD-PLUG-101", "SD-PLUG-102"])
 
     def test_a_file_that_grew_past_the_limit_is_refused_as_too_large(self):
         from smpldoc.domain.errors import MessageTooLarge

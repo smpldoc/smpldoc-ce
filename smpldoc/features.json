@@ -53,10 +53,11 @@
       ]
     },
     "mail-in-relay": {
-      "version": "1.2.2",
+      "version": "1.2.3",
       "description": "Pull mail from a relay",
       "paths": [
-        "smpldoc/adapters/relay_pull.py"
+        "smpldoc/adapters/relay_pull.py",
+        "smpldoc/adapters/http_body.py"
       ]
     },
     "relay-link": {
@@ -74,7 +75,7 @@
       ]
     },
     "mail-in-s3": {
-      "version": "1.1.0",
+      "version": "1.1.1",
       "description": "Read mail SES wrote to a bucket, trusting only SES's own verdict header",
       "paths": [
         "smpldoc/adapters/s3_inbox.py"
@@ -117,14 +118,14 @@
       ]
     },
     "blob-fs": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "Original documents in the data folder",
       "paths": [
         "smpldoc/adapters/fs_blob.py"
       ]
     },
     "blob-s3": {
-      "version": "1.2.0",
+      "version": "1.2.1",
       "description": "The journal, originals and bundles in an S3-compatible bucket",
       "paths": [
         "smpldoc/adapters/s3_storage.py",
@@ -156,7 +157,7 @@
       ]
     },
     "bundle-store": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "Store a bundle whole or not at all, per company",
       "paths": [
         "smpldoc/adapters/fs_bundle.py",
@@ -237,7 +238,7 @@
       ]
     },
     "portal": {
-      "version": "1.10.0",
+      "version": "1.10.1",
       "description": "The web portal: folders, documents beside their values, uploads and job moves; the setup pages for admins",
       "paths": [
         "smpldoc/portal/__init__.py",
@@ -359,14 +360,14 @@
       ]
     },
     "storage-copy": {
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "`storage-copy`: move the journal, documents and bundles between the data folder and a bucket",
       "paths": [
         "smpldoc/storage_copy.py"
       ]
     },
     "plugins": {
-      "version": "0.6.0",
+      "version": "0.6.1",
       "description": "A plugin manager: checks, tests and runs each action of a module in its own process; a broken action pauses alone",
       "paths": [
         "smpldoc/domain/plugins.py",
@@ -388,7 +389,7 @@
       ]
     },
     "module-s3": {
-      "version": "0.3.1",
+      "version": "0.3.2",
       "description": "The s3 module: a bucket on any S3 provider, with watch (new files become jobs) and put (write a job's files)",
       "paths": [
         "smpldoc/modules/s3/__init__.py",
@@ -397,7 +398,7 @@
       ]
     },
     "document-types": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "A type for every document as it is read, the operator's own tags, values from known labels, and the text of Word files",
       "paths": [
         "smpldoc/domain/doctype.py",
