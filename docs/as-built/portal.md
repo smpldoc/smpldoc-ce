@@ -43,7 +43,7 @@ The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
 - `tests/test_portal_accounts.py` (`AccountsTest`): each number above; nothing secret is stored as itself; a reset or a disabled account ends its sessions
 - `tests/test_portal_run.py` (`MachineCommandsTest`): the commands on the machine set up the portal and take back control of it
 
-### `folders` 1.0.0
+### `folders` 1.1.0
 
 *Since 0.2.1.* A place documents land: a client, a team or a job opening ([FOLDERS.md](../FOLDERS.md)).
 

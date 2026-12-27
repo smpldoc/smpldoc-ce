@@ -14,7 +14,7 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 
 - `tests/test_journal.py` (`HashChain`, `FileJournalContract`, `FileJournalGuarantees`, `VerifyCommand`): the shared contract holds; each kind of damage is caught and named; a half-written file from a crash is ignored
 
-### `journaled-store` 1.6.0
+### `journaled-store` 1.5.0
 
 *Since 0.1.0.* Every change is an event first. The database is a view that can be rebuilt.
 

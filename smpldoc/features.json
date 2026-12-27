@@ -111,7 +111,7 @@
       ]
     },
     "journaled-store": {
-      "version": "1.6.0",
+      "version": "1.5.0",
       "description": "Every state change is a journal event first; the database is a rebuildable view",
       "paths": [
         "smpldoc/domain/journaled_store.py"
@@ -408,7 +408,7 @@
       ]
     },
     "folders": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Folders filled by address, sender or type, who may open them, and the notice when something is held",
       "paths": [
         "smpldoc/domain/entries.py",
