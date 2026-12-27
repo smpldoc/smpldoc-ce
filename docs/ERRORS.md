@@ -39,15 +39,23 @@ Ask the sender for smaller files, or raise SMPLDOC_MAX_MESSAGE_BYTES (up to 100 
 
 ### SD-MAIL-104
 
-**warn.** The relay did not take this container's health report (SMPLDOC_RELAY_HEALTH=on).
+**warn.** Retired: containers up to 0.2.2 wrote it when the relay did not take their health report.
 
-Mail is not affected and the report is sent again in 10 minutes. If it repeats, the relay may not know the call: set SMPLDOC_RELAY_HEALTH=off, or check outbound HTTPS to SMPLDOC_RELAY_URL.
+Health is no longer sent to the relay. Remove SMPLDOC_RELAY_HEALTH from the settings.
 
 ### SD-MAIL-105
 
 **error.** The inbox bucket refused this container's credentials, or the container has none.
 
 Mail waits in the bucket. Check that the machine has its role (or the AWS_* settings), that the role may read this bucket, and that the bucket and region settings are right. docs/DEPLOY_AWS.md, Troubleshooting.
+
+### SD-MAIL-106
+
+**warn.** Collecting mail failed at least 3 separate times in the last 20 tries, and worked in between.
+
+Nothing is lost: mail waits at its source. Look at when the SD-MAIL-101 lines came: a network, a proxy or a firewall that drops connections now and then is the usual cause. It clears as collections go well.
+
+Shown on `/health` and in the portal, not written to the log.
 
 ## The collection cycle (`RUN`)
 
@@ -108,6 +116,12 @@ The reason is on the line: encrypted, too-large, too-many-pages, unreadable, tim
 Open a few of those jobs. The same scanner or sender behind all of them points there: scan straight, in black and white, at 300 dpi. With the reason timeout, give the container more CPU; with no-reader, run the published image.
 
 Shown on `/health` and in the portal, not written to the log. It clears when newer documents can be read, or after a day.
+
+### SD-READ-105
+
+**error.** The container could not read its own sample document, so it cannot read yours.
+
+Run the published image, which has the programs that read documents. If it does, give the container more memory and CPU, and restart it. If it repeats, report it with the error name and the version.
 
 ## Bundles and saved results (`STORE`)
 
@@ -170,6 +184,12 @@ Nothing to do unless SD-RULE-102 follows for the same trace.
 **error.** The routing rules could not be applied. The job waits for a person instead.
 
 Look at the company's rules (rules COMPANY): a pattern that takes too long is stopped after 2 seconds.
+
+### SD-RULE-103
+
+**error.** The container read its own sample document, but the rule for it did not run.
+
+Your own jobs wait for a person when their rules cannot run. Restart the container and give it more CPU. If it repeats, report it with the error name and the version.
 
 ## Forwarding (`SEND`)
 

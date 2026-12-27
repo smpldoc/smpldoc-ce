@@ -9,7 +9,7 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_RELAY_URL` | none, required for `relay` | The relay to pull mail from. `https` only (plain `http` on loopback for tests) |
 | `SMPLDOC_RELAY_TOKEN_FILE` | none | File holding the relay token. Preferred. Use a Docker or Kubernetes secret |
 | `SMPLDOC_RELAY_TOKEN` | none | The token itself. Set this or the `_FILE` form, not both. With neither, the token `link` saved in `<data dir>/relay_token` is used |
-| `SMPLDOC_RELAY_HEALTH` | `off` | `on` sends the relay above, every 10 minutes, each part's name, state and error code from `/health`, so its account page can name a broken part. Never a job, a company, an address or a message. Relay only ([RELAY_PROTOCOL.md](RELAY_PROTOCOL.md#health-report)) |
+| `SMPLDOC_RELAY_HEALTH` | none | Retired: it does nothing. A container with it still starts, and says so in the log (`setting.retired`). Remove it |
 | `SMPLDOC_S3_BUCKET` | none, required for `s3` | The bucket SES writes mail to |
 | `SMPLDOC_S3_REGION` | none, required for `s3` | The bucket's region, for example `eu-west-1` |
 | `SMPLDOC_S3_PREFIX` | `inbox/` | Folder SES writes to. Mail lives at `<prefix><mailbox>/<id>` |
@@ -82,7 +82,7 @@ Exit codes: 0 ok, 1 command failed, 2 bad usage or settings, 3 refused to start 
 while the relay is unreachable.
 
 Bucket storage needs `s3:ListBucket` on the bucket (for the prefix) and `s3:GetObject` and
-`s3:PutObject` on `<prefix>*`. It never deletes. AWS credentials are never `SMPLDOC_` settings. Both S3 uses look for them in this order:
+`s3:PutObject` on `<prefix>*`. It never deletes. A small object, `check/sample`, is written over every 30 minutes to see that the bucket works. AWS credentials are never `SMPLDOC_` settings. Both S3 uses look for them in this order:
 
 1. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`), for a trial on your own machine.
 2. `AWS_SHARED_CREDENTIALS_FILE`: a file in the AWS credentials format, for Cloudflare R2, MinIO or AWS from

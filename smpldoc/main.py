@@ -25,7 +25,7 @@ from smpldoc.config import ConfigError, load
 from smpldoc.domain import bundle, levels
 from smpldoc.domain.levels import JournalTooNew
 from smpldoc.domain.runner import Runner
-from smpldoc.domain.trend import ReadingTrend
+from smpldoc.domain.trend import CollectTrend, ReadingTrend
 from smpldoc.exposure import ExposureError, check_exposure, probe_host, self_check
 from smpldoc.health import Health, health_route
 from smpldoc.http_server import Heartbeat, Route, build_server, default_routes, supervise
@@ -421,9 +421,28 @@ def _mcp(args, config, out, err, stdin) -> int:
         return 1
     store = SqliteStore(db)  # the view, which refuses every write outside the journal
     try:
-        return serve(Desk(store, TextIndex(config.data_dir), only), stdin or sys.stdin, out)
+        return serve(Desk(store, TextIndex(config.data_dir), only, health=lambda: _ask_health(config)), stdin or sys.stdin, out)
     finally:
         store.close()
+
+
+def _ask_health(config) -> dict:
+    """The running container's own answer (/health), asked on this machine only, or that it does not run."""
+    import urllib.request
+    from urllib.error import HTTPError
+    if not _container_running(config.data_dir):
+        return {"state": "not running", "repair": [], "what": "The container is stopped. Mail waits at its source and nothing is lost.",
+                "do": "Start it (docker compose up -d), then ask again."}
+    try:
+        try:
+            page = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://{probe_host(config.bind)}:{config.port}/health", timeout=5)
+        except HTTPError as e:  # 503 when storage or the engine is down: the page says so all the same
+            page = e
+        with page:
+            return json.loads(page.read(200_000))["answer"]
+    except (OSError, ValueError, KeyError):
+        return {"state": "no answer", "repair": [], "what": "The container runs, but its health page does not answer from here.",
+                "do": f"Open /health on the container's port ({config.port}). If that does not answer either, restart the container."}
 
 
 def _bundle_validate(args, out, err) -> int:
@@ -604,14 +623,14 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     # Health per part (docs/OPERATIONS.md): fed by every log line, served at /health.
     health = Health(version=__version__, off=[part for part, off in (("engine.deliver", mail_out is None),
                                                                       ("ui.portal", config.portal == "off")) if off])
-    trend = ReadingTrend()
+    trend, collecting = ReadingTrend(), CollectTrend()
+    health.watch("engine.mail_in", collecting.problem, only=False)
     health.watch("engine.extract", trend.problem, only=False)
-    watchers = [health.observe, trend.observe]
+    watchers = [health.observe, trend.observe, collecting.observe]
     log = Log(write, version=__version__, level=config.log_level, observe=lambda line: [see(line) for see in watchers])
     beat = Heartbeat()
     routes = default_routes(beat, max_age=max(120, config.poll_seconds * 10)) + [health_route(health)] + list(extra_routes)
     mail_in, metrics = build_mail_in(config, env), None
-    relay_in = mail_in  # the relay client, before plugins wrap it
     if config.metrics:  # opt-in: numbers and times only (smpldoc/metrics.py)
         from smpldoc.metrics import Metrics, metrics_route
         from smpldoc.features import versions
@@ -677,6 +696,15 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
                     max_message_bytes=config.max_message_bytes, strikes=FileStrikes(config.data_dir), pulse=pulse.tick,
                     stall_minutes=config.stall_minutes, outputs=plugins, pick=GuardedPicker(), second=second,
                     index=index, to_pdf=reader.searchable_pdf if reader is not None else None)
+    # The container's own sample goes the whole way, now and then, so that /health can say it works.
+    from smpldoc.sample_check import SampleCheck, keep_checking
+    sample = SampleCheck(os.path.join(config.data_dir, "scratch"), log, reader=reader and LocalReader(
+        os.path.join(config.data_dir, "scratch"), languages=config.reader_languages), languages=config.reader_languages,
+        evaluate=GuardedEvaluator(), objects=(lambda: _objects(config, env)) if config.storage == "s3" else None)
+    health.expect(sample.fresh)
+    turn = Collector(stop)  # waits, less when a person asks for a check
+    sample.nudge = turn.nudge
+    checking = threading.Thread(target=keep_checking, args=(sample, turn.wait), daemon=True)
     accounts = portal = None
     collect = Collector(stop, data_dir=config.data_dir) if config.mail_source == "relay" else None  # the relay paces; the portal can hurry it
     if config.portal != "off":
@@ -684,7 +712,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         accounts = open_accounts(config.data_dir)
         portal = Portal(accounts, lambda actor="portal": _open(config, actor=actor, env=env), mode=config.portal,
                         public_url=config.public_url, relay=lambda: _relay_info(config), log=log, collect=collect,
-                        health=health, files=_desk_files(config, blob, reader, index, collect), **dict(zip(("plugin_states", "plugin_test"), portal_plugins(config.data_dir, env), strict=True)))
+                        health=health, sample=sample, files=_desk_files(config, blob, reader, index, collect), **dict(zip(("plugin_states", "plugin_test"), portal_plugins(config.data_dir, env), strict=True)))
     server = build_server(config.bind, config.port, routes, portal=portal)
     # The portal's server in its own thread, started again if it stops on an error (SD-UI-202).
     threading.Thread(target=lambda: supervise(server.serve_forever, log, stop.wait), daemon=True).start()
@@ -712,18 +740,17 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
             log({"lane": "lifecycle", "component": "lifecycle.portal", "event": "portal.setup_needed",
                  "how": "run `setup` on this machine for a one-time code"})
         wait = collect.wait if collect else stop.wait
-        if config.relay_health:  # opt-in (smpldoc/relay_health.py): checked before each wait, sent every 10 minutes
-            from smpldoc.relay_health import HealthReporter
-            reporter, inner_wait = HealthReporter(health, relay_in.report_health, log), wait
-
-            def wait(seconds):
-                reporter.tick()
-                return inner_wait(seconds)
+        if "SMPLDOC_RELAY_HEALTH" in env:  # until 0.2.2 it sent health to the relay; it does nothing now, and stops no start
+            log({"lane": "lifecycle", "component": "lifecycle.container", "event": "setting.retired", "name": "SMPLDOC_RELAY_HEALTH"})
+        checking.start()
         run_loop(runner, beat, config.poll_seconds, wait, log, collect=collect, metrics=metrics,
                  after_cycle=canary_watch.tick, pulse=pulse)
         log({"lane": "lifecycle", "component": "lifecycle.container", "event": "stopped"})
         return 0
     finally:
+        stop.set()
+        if checking.ident:
+            checking.join(5)  # let a sample on its way out clear its folder
         server.shutdown()
         server.server_close()
         store.close()

@@ -43,7 +43,7 @@ TITLES = {"Jobs": "<em>Jobs</em>", "Admin": "<em>Admin</em>", "Sign in": "Sign <
           "Set your password": "Set your <em>password</em>", "Forward targets": "Forward <em>targets</em>",
           "Mail and relay": "Mail and <em>relay</em>", "Plugins": "<em>Plugins</em>",
           "Upload": "<em>Upload</em>", "Folders": "<em>Folders</em>", "Types": "<em>Types</em>", "Automations": "<em>Automations</em>",
-          "Webhooks": "<em>Webhooks</em>"}
+          "Webhooks": "<em>Webhooks</em>", "System health": "System <em>health</em>"}
 STATUSES = ("received", "extracting", "ready", "held", "failed", "done", "closed")
 BADGE = {"received": "neutral", "closed": "neutral", "extracting": "info", "ready": "accent", "done": "accent",
          "held": "warn", "failed": "danger"}
@@ -79,7 +79,7 @@ def _every(seconds) -> str:
 
 
 class Portal(Desk):
-    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None, health=None,
+    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None, health=None, sample=None,
                  plugin_states=None, plugin_test=None, files=None):
         if mode not in ("local", "public"):
             raise ValueError("portal mode is local or public")
@@ -88,6 +88,7 @@ class Portal(Desk):
         self.log = log or (lambda fields: None)
         self.collect = collect  # smpldoc.collect.Collector when mail comes from a relay, else None
         self.health = health  # smpldoc.health.Health: admins see which part is not working
+        self.sample = sample  # smpldoc.sample_check.SampleCheck: an admin may ask for a check now
         # Plugins (docs/PLUGINS.md): the running container's states, and a live test that runs in its own process.
         self.plugin_states = plugin_states or (lambda: {})
         self.plugin_test = plugin_test
@@ -233,7 +234,7 @@ class Portal(Desk):
         return self._page(404, "Not found", "<p>There is no page here.</p>", session)
 
     # ---- layout
-    def _page(self, status, title, body, session=None, shell=True, headers=(), section="jobs", from_mail=False):
+    def _page(self, status, title, body, session=None, shell=True, headers=(), section="jobs", from_mail=False, notice=True):
         """`from_mail` marks a title that came from an email: it is always shown as plain text."""
         nav = ""
         if shell and session is not None:
@@ -254,7 +255,7 @@ class Portal(Desk):
                f'<body><a class="sd-skip" href="#main">Skip to content</a><header class="sd-top"><div class="sd-bar"><a class="sd-brand" href="/" aria-label="smpldoc home">'
                f'<img class="sd-mark" src="/static/icon.svg" alt="" width="24" height="24">{self.wordmark}</a>'
                f'{nav}</div></header>'
-               f'<main class="sd-page" id="main" tabindex="-1">{heading}{self._health_notice(session if shell else None)}{body}</main>'
+               f'<main class="sd-page" id="main" tabindex="-1">{heading}{self._health_notice(session if shell and notice else None)}{body}</main>'
                f'<footer class="sd-foot"><div class="sd-bar">{running}<span>Runs in your own cloud</span>'
                f'<span>No telemetry</span></div></footer></body></html>')
         return Response(status, doc.encode(), [("Content-Type", "text/html; charset=utf-8"), *headers])
@@ -264,8 +265,8 @@ class Portal(Desk):
         if session is None or session.user.role != "admin" or self.health is None:
             return ""
         rows = "".join(f"<li><strong>{e(label)}:</strong> {e(what)} ({e(code or '')})</li>" for label, code, what in self.health.problems())
-        return (f'<div class="sd-notice sd-notice--warn sd-health" role="status"><p>Something needs attention. The rest keeps '
-                f'working. Codes are explained in the docs (ERRORS.md).</p><ul>{rows}</ul></div>') if rows else ""
+        return (f'<div class="sd-notice sd-notice--warn sd-health" role="status"><p>Something needs attention. '
+                f'<a href="/admin/health">What to do</a></p><ul>{rows}</ul></div>') if rows else ""
 
     @staticmethod
     def _csrf(token):
@@ -497,6 +498,11 @@ class Portal(Desk):
             return self._targets(req, session, form, delete=True)
         if path == "/admin/relay":
             return self._relay(session)
+        if path == "/admin/health" and self.health is not None:
+            if req.method == "POST" and self.sample is not None:
+                self.sample.ask()  # a few seconds; the page then shows what came of it
+                return self._redirect("/admin/health")
+            return self._system_health(session)
         if path.split("/")[2] in ("folders", "types", "automations", "webhooks"):
             return self._desk_admin(req, session, path, form)
         if path.startswith("/admin/plugins"):
@@ -506,7 +512,7 @@ class Portal(Desk):
     def _admin_tabs(self, current):
         links = (("/admin", "People"), ("/admin/folders", "Folders"), ("/admin/types", "Types"), ("/admin/automations", "Automations"),
                  ("/admin/targets", "Forward targets"), ("/admin/webhooks", "Webhooks"), ("/admin/plugins", "Plugins"),
-                 ("/admin/relay", "Mail and relay"))
+                 ("/admin/relay", "Mail and relay"), *([("/admin/health", "System health")] if self.health is not None else []))
         return '<nav class="sd-tabs" aria-label="Admin">' + "".join(
             f'<a href="{h}"{" aria-current=\"page\"" if h == current else ""}>{t}</a>' for h, t in links) + "</nav>"
 
@@ -630,6 +636,39 @@ class Portal(Desk):
                 f'<pre class="sd-code" tabindex="0">docker compose run --rm smpldoc link</pre>'
                 f'<p class="sd-help">Linking again cuts off the old link. Restart the container afterwards.</p></section>')
         return self._page(200, "Mail and relay", body, session, section="admin")
+
+    # ---- system health (docs/OPERATIONS.md, "One answer")
+    PART_STATE = {"down": ("Down", "danger"), "degraded": ("Needs repair", "warn"), "ok": ("Working", "accent"),
+                  "unknown": ("Not used yet", "neutral"), "off": ("Not set up", "neutral")}
+    HEALTH = {"working": ("accent", "Everything works. Nothing needs you."),
+              "checking": ("accent", "No trouble seen. smpldoc is still trying a sample document of its own."),
+              "needs repair": ("warn", "Something needs repair. What to do is below; mail and documents are kept.")}
+
+    def _system_health(self, session):
+        """One line on top, then a row for each part, the ones in trouble first."""
+        parts = self.health.snapshot()
+        answer = self.health.answer(parts)
+        do = {r["part"]: r for r in answer["repair"]}
+        kind, line = self.HEALTH[answer["state"]]
+        rows = []
+        for part, p in sorted(parts.items(), key=lambda kv: list(self.PART_STATE).index(kv[1]["status"])):
+            last = p["last_problem"]
+            when = f'{last["time"][:16].replace("T", " ")} UTC' if last else ""
+            if part in do:
+                note = f'{e(do[part]["what"])} <strong>{e(do[part]["do"])}</strong> <span class="sd-help">{e(p["code"] or "")}, {e(when)}</span>'
+            else:
+                note = f'<span class="sd-help">Last trouble: {e(last["code"] or "")}, {e(when)}</span>' if last else ""
+            rows.append(f'<tr><td data-label="Part">{e(p["label"])}</td><td data-label="State">{self._badge_word(*self.PART_STATE[p["status"]])}</td>'
+                        f'<td data-label="What to do">{note}</td></tr>')
+        tried = self.sample.last if self.sample is not None else None
+        said = f'Last tried {tried.strftime("%Y-%m-%d %H:%M")} UTC, and every 30 minutes.' if tried else "Not tried yet."
+        button = (f'<form method="post" action="/admin/health" class="sd-row">{self._csrf(session.csrf)}'
+                  f'<button class="sd-button sd-button--secondary" type="submit">Check now</button>'
+                  f'<span class="sd-help">Sends a sample document through smpldoc. {said}</span></form>') if self.sample is not None else ""
+        body = (self._admin_tabs("/admin/health") + f'<p class="sd-notice sd-notice--{kind}" role="status">{e(line)}</p>{button}'
+                '<section class="sd-panel sd-flush"><table class="sd-table sd-table--tight sd-stack"><thead><tr><th>Part</th><th>State</th>'
+                f'<th>What to do</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>')
+        return self._page(200, "System health", body, session, section="admin", notice=False)
 
     # ---- plugins (docs/PLUGINS.md)
     PLUGIN_BADGE = {"loaded": ("Loaded", "accent"), "broken": ("Broken", "danger"), "refused": ("Refused", "warn")}

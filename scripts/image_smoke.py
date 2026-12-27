@@ -178,6 +178,8 @@ def lifecycle(box):
     box.start()
     health = json.loads(get(f"{box.url}/health").read())
     check(health.get("status") == "pass", f"/health says pass (got {health.get('status')!r})")
+    wait_for("the sample document to go the whole way", lambda: json.loads(get(f"{box.url}/health").read())["answer"]["state"] == "working")
+    check(True, "/health answers working: the container read its own sample document")
     check(docker("exec", box.name, "id", "-u").strip() == "10001", "it runs as user 10001, not root")
     status = json.loads(box.exec("status"))
     check(TOKEN not in json.dumps(status), "`status` never prints the relay token")

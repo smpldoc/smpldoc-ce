@@ -226,6 +226,41 @@ class PortalTest(unittest.TestCase):
         self.assertIn("paused", page)
         self.assertNotIn("sd-health", member.get("/").text)
 
+    def test_system_health_says_what_to_do_and_checks_when_asked(self):
+        from datetime import datetime, timezone
+        from smpldoc.health import Health
+
+        class Sample:
+            last, asked = None, 0
+
+            def ask(self):
+                self.asked, self.last = self.asked + 1, datetime(2026, 12, 28, 9, 30, tzinfo=timezone.utc)
+
+        health, sample = Health(off=("engine.deliver",)), Sample()
+        admin = self.admin()
+        self.assertEqual(admin.get("/admin/health").status, 404, "nothing to show without a running engine")
+        self.portal.health, self.portal.sample = health, sample
+        page = admin.form("/admin/health").text
+        self.assertIn("Everything works", page)
+        self.assertIn("Not tried yet", page)
+        self.assertIn("Not set up", page)
+        self.assertEqual(admin.post("/admin/health", {}).status, 303)
+        self.assertEqual(sample.asked, 1)
+        self.assertIn("2026-12-28 09:30 UTC", admin.get("/admin/health").text)
+        health.observe({"component": "ui.portal", "event": "portal.error", "level": "error", "code": "SD-UI-201"})
+        health.observe({"component": "engine.storage", "event": "storage.down", "level": "error", "code": "SD-STORE-106"})
+        page = admin.get("/admin/health").text
+        self.assertIn("Something needs repair", page)
+        self.assertIn("Free disk space", page)
+        self.assertLess(page.index(">Storage<"), page.index(">The portal<"), "what is down comes first")
+        self.assertLess(page.index(">The portal<"), page.index(">Collecting mail<"))
+        self.assertNotIn("sd-health", page, "the page says it once")
+        self.assertIn('href="/admin/health"', admin.get("/").text)
+        member = self.member()
+        member.form("/")
+        self.assertEqual((member.get("/admin/health").status, member.post("/admin/health", {}).status), (403, 403))
+        self.assertEqual(sample.asked, 1)
+
     def test_the_foot_of_a_page_names_the_version_and_its_notes_to_people_who_signed_in(self):
         from smpldoc import __version__
         page = self.member().get("/").text

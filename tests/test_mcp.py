@@ -3,6 +3,7 @@ import io
 import json
 import os
 import tempfile
+import threading
 import unittest
 
 from smpldoc.adapters.text_index import TextIndex
@@ -42,7 +43,7 @@ class McpTest(unittest.TestCase):
     def call(self, name, args=(), **arguments):
         (r,) = self.ask({"method": "tools/call", "params": {"name": name, "arguments": arguments}}, args=args)
         text = r["result"]["content"][0]["text"]
-        return text if r["result"]["isError"] else json.loads(text.split("\n", 1)[1])
+        return text if r["result"]["isError"] else json.loads(text.split("\n", 1)[-1])
 
     def files(self, got):
         return sorted(d["file"] for d in got["documents"])
@@ -52,9 +53,35 @@ class McpTest(unittest.TestCase):
             {"method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, '{"jsonrpc":"2.0","method":"notifications/initialized"}',
             {"method": "tools/list"}, {"method": "ping"}, {"method": "resources/list"}, "{not json")
         self.assertEqual((hello["result"]["protocolVersion"], hello["result"]["serverInfo"]["name"]), ("2025-06-18", "smpldoc"))
-        self.assertEqual([t["name"] for t in tools["result"]["tools"]], ["search_documents", "list_documents", "read_document"])
+        self.assertEqual([t["name"] for t in tools["result"]["tools"]], ["search_documents", "list_documents", "read_document", "system_health"])
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools["result"]["tools"]))
         self.assertEqual((pong["result"], nope["error"]["code"], bad["error"]["code"]), ({}, -32601, -32700))
+
+    def test_a_stopped_container_is_said_with_what_to_do(self):
+        got = self.call("system_health")
+        self.assertEqual((got["state"], got["repair"]), ("not running", []))
+        self.assertIn("docker compose up", got["do"])
+        self.assertEqual(self.call("system_health", folder="hr"), "unknown arguments")
+
+    def test_a_running_container_answers_as_its_health_page_does(self):
+        import fcntl
+        from smpldoc.health import Health, health_route
+        from smpldoc.http_server import build_server
+        health = Health()
+        server = build_server("127.0.0.1", 0, [health_route(health)])
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.env["SMPLDOC_PORT"] = str(server.server_address[1])
+        with open(os.path.join(self.data, "run.lock"), "a") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            self.assertEqual(self.call("system_health"), {"state": "working", "repair": []})
+            health.observe({"component": "engine.storage", "event": "storage.down", "level": "error", "code": "SD-STORE-106"})
+            (r,) = self.ask({"method": "tools/call", "params": {"name": "system_health"}})  # the page says 503 and answers all the same
+            got = json.loads(r["result"]["content"][0]["text"])
+            self.assertEqual([p["part"] for p in got["repair"]], ["engine.storage"])
+            server.shutdown()
+            server.server_close()
+            self.assertEqual(self.call("system_health")["state"], "no answer")
 
     def test_search_list_and_read(self):
         got = self.call("search_documents", words="cart")

@@ -19,8 +19,12 @@ so no port is opened. For an app that takes a JSON setup:
 | `search_documents` | Documents that hold every word, best match first |
 | `list_documents` | The newest documents, by folder, type or status, with their values |
 | `read_document` | One document's values and full text |
+| `system_health` | Whether smpldoc itself works: the answer of `/health`, with what to do. Nothing about any document |
 
 **It only reads.** No tool changes, sends or deletes anything.
+
+**Ask "is smpldoc healthy?"** The answer is `working`, `needs repair` with each part and what to do, `checking`, or `not running`. With
+the setup above, a stopped container cannot start `mcp` at all, so the AI app says it cannot reach smpldoc: start the container.
 
 **Private folders are left out.** A folder with people listed ([FOLDERS.md](FOLDERS.md)) is not there for the AI, unless you name
 it. `mcp --folder client-a` shows that one folder and nothing else.

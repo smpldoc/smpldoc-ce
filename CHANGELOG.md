@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **One answer on `/health`**: `working`, or `needs repair` with each part, what happened and what to do (`docs/OPERATIONS.md`,
+  "One answer"). The container proves it with a sample document of its own, which goes from an email to a result every 30 minutes
+  and never shows as a job. A stopped reader or a full disk is named without waiting for mail. With bucket storage it
+  writes one small object, `check/sample`.
+- **A relay that fails now and then is said** (`SD-MAIL-106`), also when a collection in between worked.
+- **System health in the portal**, for admins: the answer on top, then each part with what to do, and **Check now**.
+- **An AI app can ask "is smpldoc healthy?"** with a fourth read-only tool, `system_health` (`docs/ASK_AI.md`).
+
+### Removed
+
+- **Health is no longer sent to the relay.** `SMPLDOC_RELAY_HEALTH` does nothing now, so nothing about your container shows on
+  smpldoc.com. A container that still has it starts as before; remove the setting when you can.
+
 ### Changed
 
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the

@@ -41,18 +41,9 @@ that does not know `collect=now` ignores it.
 
 ## Health report
 
-Off unless the operator sets `SMPLDOC_RELAY_HEALTH=on` (`smpldoc/relay_health.py`). Then, when the
-container starts and at most every 10 minutes after, it sends the relay it already collects from, with the
-same token, the state of each part from `/health` ([OPERATIONS.md](OPERATIONS.md#health-per-part)):
-
-| Call | Meaning | Answer |
-|---|---|---|
-| `POST /v1/health {"version","parts":{"engine.deliver":{"status":"degraded","code":"SD-SEND-101"},...}}` | Which parts work now | `204`. A relay that does not know the call answers `404`; the container logs it and carries on |
-
-Part names, states (`ok`, `unknown`, `off`, `degraded`, `down`) and codes only: never a job, a company, an
-address, a time or an error message. A report that fails is logged by class (`engine.health_report`) and
-tried again at the next turn; it never marks a part. The hosted relay keeps only the latest report and
-shows a broken part on the person's account page, with a link to its code in [ERRORS.md](ERRORS.md).
+Retired. Containers up to 0.2.2 could send the state of each part with `POST /v1/health` when the operator set
+`SMPLDOC_RELAY_HEALTH=on`. Later ones never do: health stays with you, on `/health`, in the portal and for your own alerting
+([OPERATIONS.md](OPERATIONS.md#health-per-part)). A relay may drop the call; an old container that gets a `404` carries on.
 
 ## Linking a container
 
