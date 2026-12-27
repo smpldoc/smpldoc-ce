@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the
+  signed 0.2.2 image by its digest.
+- `docs/RELAY_PROTOCOL.md` says that each request names the container's version, what the hosted relay does with it,
+  and that a relay may slow a client down.
+
 ## [0.2.2] - 2026-12-27
 
 ### Fixed
