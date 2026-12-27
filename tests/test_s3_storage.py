@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from smpldoc.adapters.aws_creds import Credentials
-from smpldoc.adapters.s3_objects import S3Objects
+from smpldoc.adapters.s3_objects import S3Error, S3Objects
 from smpldoc.adapters.s3_storage import S3Blob, S3BundleStore, S3Journal
 from smpldoc.adapters.sqlite_store import SqliteStore
 from smpldoc.domain.journal import verify
@@ -53,6 +53,13 @@ class ObjectClient(FakeS3Case):
             o.put(f"j/{i:03d}", b"")
         self.assertEqual(list(o.list("j/")), [f"j/{i:03d}" for i in range(5)])
         self.assertEqual(list(o.list("j/", start_after="j/001")), ["j/002", "j/003", "j/004"])
+
+    def test_an_object_cut_off_on_the_way_is_never_taken_for_a_whole_one(self):
+        o = objects(self.s3)
+        o.put("a", b"a whole document")
+        self.s3.cut = True
+        with self.assertRaises(S3Error):
+            o.get("a")
 
     def test_keys_cannot_escape_the_prefix(self):
         o = objects(self.s3)

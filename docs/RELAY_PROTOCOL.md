@@ -15,8 +15,9 @@ is exposed to the internet by mistake still has no mail endpoint to attack.
 - Every request carries `Authorization: Bearer <token>`. The token is sent to the configured relay
   only. Redirects are never followed, so the token cannot be forwarded elsewhere.
 - Responses are size-capped (25 MB for a raw message by default) and every request has a timeout.
-- The relay's verdict is one of `pass`, `fail`, `unknown`. Anything else is read as `unknown`.
-  Anything that is not `pass` is held, never extracted.
+- An answer that was cut off on the way is not used: the message is not acknowledged and is asked for again.
+- The relay's verdict is one of `pass`, `fail`, `unknown`, and `pass` is about the `sender` it gives: SPF or DKIM passed
+  for that address's own domain. Anything else is read as `unknown`. Anything that is not `pass` is held, never extracted.
 
 ## Calls
 

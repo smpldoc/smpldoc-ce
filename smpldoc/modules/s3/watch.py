@@ -6,23 +6,26 @@ from smpldoc.domain.plugins import encode_bytes, wanted
 from smpldoc.modules.s3 import KNOWN, client, explain
 
 MAX_LISTING = 25_000_000  # bytes of one page of the listing; max_bytes is the limit for a file, not for this
-MAX_LISTED = 10_000  # keys read from the folder per poll; past this the listing is reported as not complete
+MAX_LISTED = 10_000  # keys read from the folder per call; a longer folder is listed in parts
 __all__ = ("KNOWN", "explain", "list", "fetch", "test")
 
 
 def list(s, args, max_bytes):  # noqa: A001 - the call's name
-    files, complete = [], True
-    for n, (key, size, etag) in enumerate(client(s, max(max_bytes, MAX_LISTING)).entries(s["folder"])):
+    """The wanted files, in the order of their names, after the key in `after`. `next` is where the part after this one
+    starts, when it is not the last."""
+    files, last, complete = [], args.get("after") or "", True
+    for n, (key, size, etag) in enumerate(client(s, max(max_bytes, MAX_LISTING)).entries(s["folder"], start_after=last or None)):
         if n >= MAX_LISTED:
             complete = False
             break
+        last = key
         try:
             check_key(key)
         except ValueError:
             continue  # a key smpldoc could not fetch safely is left alone
         if wanted(key, s["folder"], s["match"]):
             files.append({"key": key, "size": size, "etag": etag})
-    return {"files": files, "complete": complete}
+    return {"files": files, "complete": complete, "next": last}
 
 
 def fetch(s, args, max_bytes):
@@ -37,7 +40,7 @@ def fetch(s, args, max_bytes):
 
 def test(s, args, max_bytes):
     """Lists the folder, then reads the smallest file in it: being allowed to list is not being allowed to read."""
-    listed = list(s, args, max_bytes)
+    listed = list(s, {}, max_bytes)
     small = min((f for f in listed["files"] if f["size"] <= max_bytes), key=lambda f: f["size"], default=None)
     if small is not None:
         fetch(s, {"key": small["key"]}, max_bytes)

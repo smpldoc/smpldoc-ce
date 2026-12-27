@@ -14,6 +14,7 @@ It is **self-hosted**: one container in your own cloud account or on your own ma
 never reach us. Free and open source under Apache-2.0.
 
 Latest release: [0.2.1](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.2.1), a signed image.
+[What's new](https://smpldoc.com/whats-new/) has each release in a few plain lines.
 
 ## How it works
 

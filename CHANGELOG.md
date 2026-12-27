@@ -6,8 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A sender is trusted only for their own domain.** Mail counts as checked when DKIM or SPF passed for the domain of the
+  sender the job shows. A pass for any other domain leaves the job held (`docs/DEPLOY_AWS.md`, "How mail is treated").
+- **An email or a document is taken whole or not at all.** One that is cut off on the way, from the relay or a bucket, is
+  not acknowledged and is asked for again.
+- **A document is on the disk before the container says it has it**, so a power cut leaves the whole file. Each file is
+  checked when it is read, and storing the same document again puts a damaged one right.
+- **A slow bucket never holds up mail.** A watch that takes longer than 5 seconds goes on beside the other work.
+- **A watch takes every file of a folder of any length**, 10,000 at a time (`docs/modules/s3.md`).
+- **A value printed as `Name: value` is given once**, under the name on the page.
+- The Jobs page keeps its words and buttons whole on every screen width.
+
 ### Changed
 
+- The foot of the portal names the version you run and links to its notes on smpldoc.com.
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the
   signed 0.2.1 image by its digest.
 

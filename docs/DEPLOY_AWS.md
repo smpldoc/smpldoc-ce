@@ -113,8 +113,8 @@ docker compose -f deploy/aws/compose.yaml run --rm smpldoc job acme JOB_ID
 ```
 
 The built-in reader reads text, PDFs (their own text, or OCR for scans) and TIFF, JPEG and PNG images, in
-English, on the container itself. `Name: value` lines become field values. Mail whose sender fails SPF
-and DKIM is **held**, not processed.
+English, on the container itself. `Name: value` lines become field values. Mail from a sender that
+neither SPF nor DKIM confirms is **held**, not processed.
 
 ## Forwarding with SES (optional)
 
@@ -132,7 +132,8 @@ production access before forwarding to anyone else. See [ROUTING.md](ROUTING.md)
 ## How mail is treated
 
 - **Trust.** The verdict comes only from the topmost `Authentication-Results` header, and only if it names
-  `amazonses.com`. A header the sender wrote, or one naming another server, is ignored.
+  `amazonses.com`. A header the sender wrote, or one naming another server, is ignored. A sender is trusted when DKIM
+  passed for their own domain (or the domain above it) or SPF passed for it. A pass for another domain does not count.
 - **Nothing is deleted outright.** Collected mail moves to `processed/`; mail that is too large (over
   `SMPLDOC_MAX_MESSAGE_BYTES`) or has no mailbox folder moves to `quarantine/`.
 - **Mail for a company you have not added** is collected and moved to `processed/` and not turned into a
@@ -166,7 +167,7 @@ for `/data` (an EBS volume; SQLite should not live on a network file system) and
 | `SD-MAIL-101` with `InboxError` | The bucket did not answer, or answered with an error. Check outbound HTTPS and the bucket name |
 | Nothing in `inbox/` | MX not live yet, rule set not active, or the domain identity is not verified |
 | Mail sits in `quarantine/` | It was too large, or `inbox/` had no mailbox folder: the stack's rule sets one |
-| Job is `held` | The sender failed SPF and DKIM, so it was not trusted |
+| Job is `held` | Neither SPF nor DKIM passed for the sender's own domain, so it was not trusted |
 | Mail went to `processed/` with no job | The company in the key was not added with `add-company` |
 
 ## Remove it

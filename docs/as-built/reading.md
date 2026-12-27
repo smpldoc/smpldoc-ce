@@ -31,7 +31,7 @@ How a document becomes text, values and a bundle. Everything here runs on the co
 - `tests/test_reading.py` (`SniffTest`, `LabelFieldsTest`, `ReadErrorTest`): the sender cannot choose the kind; labels give values with their words as evidence; an error carries only its code
 - `tests/test_local_reader.py` (`ParseTest`, `MissingEnginesTest`, `FailingProgramTest`, `RealEnginesTest`): real files of every kind are read; broken, huge and slow ones end with a code and never a crash
 
-### `document-types` 1.0.0
+### `document-types` 1.0.1
 
 *Since 0.2.1.* Says what each document is while it is read, before any rule runs, and finds the values people look for
 ([TYPES.md](../TYPES.md)).
@@ -43,6 +43,7 @@ How a document becomes text, values and a bundle. Everything here runs on the co
   words. A tag may name the type, and then it wins.
 - The type, tags, folder and what to check are the values `smpldoc.type`, `smpldoc.tag`, `smpldoc.folder` and `smpldoc.check`. No
   outside answer can write a name that starts with `smpldoc.`.
+- A label that gave a `Name: value` pair is not read again as a known label.
 - Known labels, with the value beside or under them, on the first 10 pages. A value of the wrong shape is left out. The last
   total on the page wins.
 - Word files: only the part with the text is opened, at most 10 MB unpacked. A file that declares its own XML entities is refused.
@@ -93,16 +94,17 @@ How a document becomes text, values and a bundle. Everything here runs on the co
 
 - `tests/test_bundle_writer.py` (`WrittenBundleIsValidTest`, `TextAndPositionsTest`, `LayoutTest`, `FieldsAndCardTest`, `OriginalNameTest`, `SkipReasonTest`, `ReadDocumentBundleTest`): every bundle passes `bundle-format`'s own check; every word has a place; a hostile file name cannot leave its folder
 
-### `bundle-store` 1.0.0
+### `bundle-store` 1.0.1
 
 *Since 0.1.0.* Stores a bundle whole or not at all, apart for each company.
 
-- Written to a temporary folder and moved into place, so a reader sees the old bundle or the new one.
+- Written to a temporary folder and moved into place, so a reader sees the old bundle or the new one. It is on the disk
+  before the write returns.
 - Every name is checked before anything is written. Links are never followed.
 
 **Expected tests**
 
-- `tests/test_adapters.py` (`FileBundleStoreTest`): the shared `BundleStoreContract` passes; a refused write leaves nothing; no company reads another's bundle
+- `tests/test_adapters.py` (`FileBundleStoreTest`): the shared `BundleStoreContract` passes; a refused write leaves nothing; files and folders are flushed before the bundle gets its name; no company reads another's bundle
 
 ### `module-openrouter` 0.1.1
 

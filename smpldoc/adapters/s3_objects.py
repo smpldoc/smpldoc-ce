@@ -6,8 +6,10 @@ import re
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from http.client import HTTPException
 from urllib.parse import quote, urlparse
 
+from smpldoc.adapters.http_body import read_whole
 from smpldoc.adapters.s3_inbox import LOOPBACK, S3Error, _NoRedirect, endpoint_for
 from smpldoc.adapters.sigv4 import EMPTY_SHA256, sign
 
@@ -49,7 +51,7 @@ class S3Objects:
         req = urllib.request.Request(url, method=method, headers=signed, data=body)
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:
-                data = resp.read(self.max_bytes + 1)
+                data = read_whole(resp, self.max_bytes)
                 status = resp.status
         except urllib.error.HTTPError as e:
             e.close()
@@ -58,7 +60,7 @@ class S3Objects:
             if e.code == 403:
                 raise self._error(403, "the bucket refused the credentials (403)") from None
             raise self._error(e.code, f"the bucket answered {e.code}") from None
-        except (urllib.error.URLError, OSError, TimeoutError) as e:
+        except (urllib.error.URLError, OSError, HTTPException) as e:
             raise self._error(0, f"the bucket is unreachable: {type(e).__name__}") from None
         if len(data) > self.max_bytes:
             raise S3Error("an object is larger than the allowed size")

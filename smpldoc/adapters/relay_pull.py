@@ -4,9 +4,11 @@ configured, and the token is sent only there, never to a redirect target."""
 import json
 import urllib.error
 import urllib.request
+from http.client import HTTPException
 from urllib.parse import quote, urlparse
 
 from smpldoc import USER_AGENT
+from smpldoc.adapters.http_body import read_whole
 from smpldoc.domain.models import Inbound, VERDICTS
 from smpldoc.domain.errors import MessageTooLarge
 
@@ -61,7 +63,7 @@ class RelayPull:
                                      data=None if body is None else json.dumps(body).encode())
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:
-                body = resp.read((limit or 1_000_000) + 1)
+                body = read_whole(resp, limit or 1_000_000)
         except urllib.error.HTTPError as e:
             if e.code in (401, 403):
                 raise RelayAuthError("the relay refused the token") from None
@@ -69,7 +71,7 @@ class RelayPull:
                 raw = (e.headers.get("Retry-After") or "").strip()
                 raise RelayBusy(int(raw) if raw.isdigit() else 3600) from None
             raise RelayError(f"relay answered {e.code}") from None
-        except (urllib.error.URLError, OSError, TimeoutError) as e:
+        except (urllib.error.URLError, OSError, HTTPException) as e:
             raise RelayError(f"relay unreachable: {type(e).__name__}") from None
         if len(body) > (limit or 1_000_000):
             raise RelayError(TOO_LARGE)
@@ -89,7 +91,7 @@ class RelayPull:
             return [Inbound(str(i["id"]), str(i["receipt"]), str(i["sender"]), str(i["recipient"]),
                             i["verdict"] if i["verdict"] in VERDICTS else "unknown", int(i["size"]))
                     for i in items]
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             raise RelayError("the relay sent a malformed message list") from None
 
     def fetch(self, message):

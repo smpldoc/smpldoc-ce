@@ -52,13 +52,16 @@ class _Token:
 
 
 def find(reading: Reading, have: Sequence[str] = (), doc_type: str = "") -> list[LabelField]:
-    """The known values not already in `have`. A receipt also gives its shop and its date, which have no label."""
+    """The known values not already in `have`, the names read from `Name: value` lines. A label that gave one of those is
+    not read again under its known name: `PO number: 5390` is one value. A receipt also gives its shop and its date,
+    which have no label."""
     out, have = {}, set(have)
+    taken = {_plain(name) for name in have}
     for p, page in enumerate(reading.pages[:MAX_PAGES]):
         rows = _rows(p, page)
         for r, row in enumerate(rows):
             for name, start, end in _labels(row):
-                if name in have or (name in out and name not in LAST):
+                if name in have or _plain(" ".join(t.text for t in row[start:end])) in taken or (name in out and name not in LAST):
                     continue
                 shape, under, _ = KNOWN[name]
                 got = _beside(row[end:], shape) or (_under(row[start:end], rows[r + 1:], shape) if under else None)
@@ -72,6 +75,10 @@ def find(reading: Reading, have: Sequence[str] = (), doc_type: str = "") -> list
     order = [*KNOWN, "merchant"]
     return [LabelField(name, " ".join(t.text for t in out[name]), round(min(t.confidence for t in out[name]), 4),
                        tuple(dict.fromkeys(t.ref for t in out[name]))) for name in order if name in out]
+
+
+def _plain(label: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", label.lower()).strip()
 
 
 def from_text(text: str) -> Reading:

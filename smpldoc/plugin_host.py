@@ -10,6 +10,9 @@ broken action from touching anything else.
   on. The states are written to <data>/plugins/state.json (names, actions, states and codes only) for the
   `plugins` command and the portal.
 
+- A watch never holds up mail: its call is waited for a few seconds, then goes on beside the engine, and a later
+  cycle takes the answer (_in_time). A folder of any length is listed in parts, one a cycle.
+
 The `in` actions (watch) bring work in: PluginMailIn puts them beside the mail source, so a new file becomes a
 job exactly like a new email and goes through the same pipeline, journal and rules. The `out` actions (put)
 take work out: a rule's send move names the plugin, and the runner calls find() and put() (domain/runner.py)."""
@@ -19,6 +22,7 @@ import mimetypes
 import os
 import subprocess
 import sys
+import threading
 import time
 from email.message import EmailMessage
 from email.utils import formatdate
@@ -43,6 +47,7 @@ CHILD_ENV = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", 
 # A module that has no business with the platform's own credentials never sees them.
 NO_AWS = frozenset({"openrouter"})
 CALL_SECONDS = 60
+GRACE_SECONDS = 5  # how long the engine waits for a watch before it goes on with other work
 MEMORY_BYTES = 256 << 20  # half of the example container (compose.yaml, deploy/kubernetes), so a call never crowds out the engine
 MIN_REQUEST = 40_000_000
 
@@ -57,6 +62,10 @@ FAILS_TO_BREAK = 3
 PAUSE_SECONDS = 900
 SHOWN_SECONDS = 3600  # /health names a broken action for an hour after its last failed call (docs/OPERATIONS.md)
 MAX_SEEN = 100_000
+
+
+class NotYet(OSError):
+    """The watch has not answered yet. Its call goes on, and a later cycle takes the answer."""
 
 
 class PluginFailed(Exception):
@@ -155,10 +164,12 @@ def read_states(data_dir):
 
 class PluginHost:
     def __init__(self, store, data_dir, *, env=None, log=None, run=None, clock=time.time, max_bytes=25_000_000,
-                 timeout=CALL_SECONDS):
+                 timeout=CALL_SECONDS, grace=GRACE_SECONDS):
         self.store, self.data_dir, self.env = store, data_dir, os.environ if env is None else env
         self.log, self.run, self.clock = log or (lambda line: None), run or run_child, clock
-        self.max_bytes, self.timeout = max_bytes, timeout
+        self.max_bytes, self.timeout, self.grace = max_bytes, timeout, grace
+        self._running = {}  # company/name/action -> [(request, its answer, set when it is there)]: calls of a watch (_in_time)
+        self._part = {}  # company/name/action -> {"after": the key a long folder is listed from, "keys": those of the parts before}
         self._state = {}  # company/name -> {"state", "code", "since", "at", "setup", "fails": {call: in a row}, "until": {call: time}}
         self._unread = {}  # company/name/action -> {(key, etag): None}: files a read failed for, the longest ago first
         self._seen = {}
@@ -187,10 +198,12 @@ class PluginHost:
                 if self._state.get(f"{ref}/{action}", {}).get("setup") != setup:  # new, or set up anew under its old name
                     self._set(f"{ref}/{action}", "loaded", None, setup=setup)
                     self._unread.pop(f"{ref}/{action}", None)
+                    self._part.pop(f"{ref}/{action}", None)
             out.append(p)
         for ref in set(self._state) - known:  # deleted, or the action switched off
             del self._state[ref]
-            self._unread.pop(ref, None)
+            for kept in (self._unread, self._running, self._part):
+                kept.pop(ref, None)
         self._save_states()
         return out
 
@@ -235,15 +248,43 @@ class PluginHost:
         return {"kind": plugin.kind, "action": action, "call": call, "settings": action_settings(plugin.settings, action),
                 "args": args or {}, "max_bytes": self.max_bytes}
 
-    def _call(self, plugin, action, call, args=None):
+    def _call(self, plugin, action, call, args=None, in_time=False):
         """One guarded call into one action. Counts failures in a row of each kind of call; the third marks the action
-        broken, and only that kind of call working again clears it. None on failure."""
+        broken, and only that kind of call working again clears it. None on failure. With `in_time` it raises NotYet
+        when there is no answer after a few seconds; asked again, it takes the answer once it is there."""
         ref = f"{plugin.company_id}/{plugin.name}/{action}"
         state = self._state[ref]
         paused = self.clock() < state["until"].get(call, 0)
         if paused and call != "fetch":  # poll() picks what may be read during a pause
             return None
-        return self._settle(plugin, action, call, self.run(self._request(plugin, action, call, args), timeout=self.timeout, env=self.env), paused)
+        request = self._request(plugin, action, call, args)
+        answer = self._in_time(ref, request) if in_time else self.run(request, timeout=self.timeout, env=self.env)
+        return self._settle(plugin, action, call, answer, paused)
+
+    def _in_time(self, ref, request):
+        """The answer to this request, or NotYet. Each watch has one call running at most, on a thread of its own: while
+        that one hangs, nothing more is asked of its bucket, and nothing else waits for it."""
+        calls = self._running.setdefault(ref, [])
+        mine = next((c for c in calls if c[0] == request), None)
+        if any(not c[2].is_set() for c in calls):  # it had its few seconds when it was started
+            raise NotYet("the watch has not answered yet")
+        if mine is None:
+            calls[:] = [c for c in calls if c[0]["call"] != request["call"]]  # an answer nobody came for
+            mine = (request, {}, threading.Event())
+            calls.append(mine)
+            threading.Thread(target=self._run_beside, args=mine, daemon=True).start()
+            if not mine[2].wait(self.grace):
+                raise NotYet("the watch has not answered yet")
+        calls.remove(mine)
+        return mine[1]
+
+    def _run_beside(self, request, answer, there):
+        try:
+            answer.update(self.run(request, timeout=self.timeout, env=self.env))
+        except Exception as exc:  # the same as a call that failed: its class only
+            answer.update(ok=False, error=type(exc).__name__)
+        finally:
+            there.set()
 
     def _settle(self, plugin, action, call, answer, paused=False):
         """Count what one call brought: its result, or None for a failure."""
@@ -384,6 +425,8 @@ class PluginHost:
             where = {"company": p.company_id, "plugin": p.name, "kind": p.kind, "action": "watch", "call": "poll"}
             try:
                 found = self._poll_one(p, limit - len(out))
+            except NotYet:
+                continue
             except Exception as exc:  # its class only: a message may hold a file's name
                 self._fails(ref, "poll", where, type(exc).__name__)
                 continue
@@ -395,15 +438,18 @@ class PluginHost:
 
     def _poll_one(self, p, limit):
         """Up to `limit` new files of one watch: [(message, (plugin, key, etag))]."""
-        listed = self._call(p, "watch", "list")
+        ref = f"{p.company_id}/{p.name}/watch"
+        part = self._part.setdefault(ref, {"after": "", "keys": set()})
+        listed = self._call(p, "watch", "list", {"after": part["after"]} if part["after"] else None, in_time=True)
         if listed is None:
             return []
+        every = part["keys"] | {(f["key"], f["etag"]) for f in listed["files"]}
         out, inflight = [], {(v[0].company_id, v[0].name, v[1], v[2]) for v in self._inflight.values()}
         seen = self._seen_for(p)
         if listed["complete"]:
-            seen.keep_only({f["key"] for f in listed["files"]})
+            seen.keep_only({key for key, _etag in every})
         company = self.store.get_company(p.company_id)
-        for f in self._to_read(p, listed, seen):
+        for f in self._to_read(p, listed, seen, every):
             if len(out) >= limit:
                 break
             if seen.has(f["key"], f["etag"]) or (p.company_id, p.name, f["key"], f["etag"]) in inflight:
@@ -412,16 +458,18 @@ class PluginHost:
             m = Inbound(id=f"plugin:{digest}", receipt=f["key"], sender=f"{p.name}@{DOMAIN}",
                         recipient=f"{company.slug}@{DOMAIN}", verdict="pass", size=max(f["size"], 0))
             out.append((m, (p, f["key"], f["etag"])))
+        if not out:  # everything in this part is taken: the next cycle looks at the one after it, or starts again
+            self._part[ref] = {"after": "", "keys": set()} if listed["complete"] else {"after": listed["next"], "keys": every}
         return out
 
-    def _to_read(self, p, listed, seen):
+    def _to_read(self, p, listed, seen, every):
         """The listed files not taken yet, in the order to try them. Files a read failed for come last. While reading is
         broken, one file a cycle: a new one, or after the pause the one that failed longest ago."""
         ref = f"{p.company_id}/{p.name}/watch"
         unread, until = self._unread.get(ref, {}), self._state[ref]["until"].get("fetch")
         there = {(f["key"], f["etag"]): f for f in listed["files"]}
         if listed["complete"]:
-            for gone in [k for k in unread if k not in there]:
+            for gone in [k for k in unread if k not in every]:
                 del unread[gone]
             if until is not None and not unread:  # nothing left that could not be read
                 self._works(ref, "fetch", {"company": p.company_id, "plugin": p.name, "kind": p.kind, "action": "watch", "call": "fetch"})
@@ -435,7 +483,7 @@ class PluginHost:
     def fetch(self, message) -> bytes:
         p, key, etag = self._inflight[message.id]
         unread = self._unread.setdefault(f"{p.company_id}/{p.name}/watch", {})
-        got = self._call(p, "watch", "fetch", {"key": key})
+        got = self._call(p, "watch", "fetch", {"key": key}, in_time=True)  # NotYet: the runner gives it back and asks again
         unread.pop((key, etag), None)
         if got is None:
             unread[(key, etag)] = None  # to the end of the line

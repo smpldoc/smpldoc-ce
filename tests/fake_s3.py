@@ -40,6 +40,7 @@ class FakeS3:
         """region: the one requests must be signed for. "auto" stands in for Cloudflare R2."""
         self.bucket, self.objects, self.requests, self.list_body, self.region = bucket, {}, [], list_body, region
         self.hang = 0
+        self.cut = False  # hang up half-way through each object
         self.lock = threading.Lock()
         s3 = self
 
@@ -104,6 +105,13 @@ class FakeS3:
                 if rng:
                     a, b = re.match(r"bytes=(\d+)-(\d+)", rng).groups()
                     return self._reply(206, data[int(a): int(b) + 1])
+                if s3.cut:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data[: len(data) // 2])
+                    self.close_connection = True
+                    return None
                 self._reply(200, data)
 
             def do_DELETE(self):
