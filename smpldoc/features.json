@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.8.0",
+      "version": "1.8.1",
       "description": "Ingest, extract, bundle, rules and finish, with retries, step events and resume after a crash",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -53,7 +53,7 @@
       ]
     },
     "mail-in-relay": {
-      "version": "1.2.3",
+      "version": "1.2.4",
       "description": "Pull mail from a relay",
       "paths": [
         "smpldoc/adapters/relay_pull.py",
@@ -61,7 +61,7 @@
       ]
     },
     "relay-link": {
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "Pair a container with the relay by a short code, and collect at the relay's pace",
       "paths": [
         "smpldoc/link.py"
@@ -75,7 +75,7 @@
       ]
     },
     "mail-in-s3": {
-      "version": "1.1.1",
+      "version": "1.1.2",
       "description": "Read mail SES wrote to a bucket, trusting only SES's own verdict header",
       "paths": [
         "smpldoc/adapters/s3_inbox.py"
@@ -89,7 +89,7 @@
       ]
     },
     "aws-credentials": {
-      "version": "1.1.0",
+      "version": "1.1.1",
       "description": "AWS credentials from an ECS task role, an EC2 role (IMDSv2), a key file or environment keys",
       "paths": [
         "smpldoc/adapters/aws_creds.py"
@@ -125,7 +125,7 @@
       ]
     },
     "blob-s3": {
-      "version": "1.2.1",
+      "version": "1.2.2",
       "description": "The journal, originals and bundles in an S3-compatible bucket",
       "paths": [
         "smpldoc/adapters/s3_storage.py",
@@ -215,7 +215,7 @@
       ]
     },
     "webhook": {
-      "version": "0.3.0",
+      "version": "0.3.1",
       "description": "Send a job to a named webhook, wait for the answer and keep chosen keys as values",
       "paths": [
         "smpldoc/domain/hooks.py",
@@ -377,7 +377,7 @@
       ]
     },
     "module-openrouter": {
-      "version": "0.1.1",
+      "version": "0.1.2",
       "description": "The openrouter module: your AI model, to read what could not be read here and to compare the two readers",
       "paths": [
         "smpldoc/adapters/openrouter.py",

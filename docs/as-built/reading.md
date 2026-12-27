@@ -106,7 +106,7 @@ How a document becomes text, values and a bundle. Everything here runs on the co
 
 - `tests/test_adapters.py` (`FileBundleStoreTest`): the shared `BundleStoreContract` passes; a refused write leaves nothing; files and folders are flushed before the bundle gets its name; no company reads another's bundle
 
-### `module-openrouter` 0.1.1
+### `module-openrouter` 0.1.2
 
 *Since 0.2.0.* An AI model of the operator's choice, with their own key, as a second reader ([modules/openrouter.md](../modules/openrouter.md)).
 

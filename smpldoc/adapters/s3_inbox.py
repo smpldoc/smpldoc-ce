@@ -18,7 +18,7 @@ from http.client import HTTPException
 from urllib.parse import quote, urlparse
 
 from smpldoc.adapters.aws_creds import CredentialError
-from smpldoc.adapters.http_body import read_whole
+from smpldoc.adapters.http_body import NoRedirect, read_whole
 from smpldoc.adapters.sigv4 import EMPTY_SHA256, sign
 from smpldoc.domain.models import Inbound
 
@@ -40,11 +40,6 @@ class InboxError(S3Error):
 
 class InboxRefused(InboxError):
     """The bucket refused this container's credentials, or it has none: waiting does not fix it."""
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
 
 
 def endpoint_for(bucket: str, region: str) -> str:
@@ -122,7 +117,7 @@ class S3Inbox:
         self.max_bytes, self.timeout, self.lease = max_bytes, timeout, lease_seconds
         self._now = now or time.monotonic
         self._inflight: dict[str, float] = {}
-        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._opener = urllib.request.build_opener(NoRedirect)
 
     # -- HTTP --------------------------------------------------------------------------
     def _url(self, key="", query=""):

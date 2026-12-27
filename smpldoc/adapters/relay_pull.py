@@ -8,7 +8,7 @@ from http.client import HTTPException
 from urllib.parse import quote, urlparse
 
 from smpldoc import USER_AGENT
-from smpldoc.adapters.http_body import read_whole
+from smpldoc.adapters.http_body import NoRedirect, read_whole
 from smpldoc.domain.models import Inbound, VERDICTS
 from smpldoc.domain.errors import MessageTooLarge
 
@@ -33,11 +33,6 @@ class RelayBusy(RelayError):
         self.retry_after = retry_after
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 def validate_url(base_url):
     u = urlparse(base_url)
     if u.scheme != "https" and not (u.scheme == "http" and u.hostname in LOOPBACK):
@@ -51,7 +46,7 @@ class RelayPull:
         validate_url(base_url)
         self.base, self.token = base_url.rstrip("/"), token
         self.timeout, self.max_bytes, self.lease = timeout, max_bytes, lease_seconds
-        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._opener = urllib.request.build_opener(NoRedirect)
         self.collect_now_remaining = None  # what the relay said after the last collect-now
         self.waiting = None  # emails still at the relay after the last collection, when it said
 

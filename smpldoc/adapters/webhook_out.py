@@ -5,6 +5,7 @@ import http.client
 import urllib.error
 import urllib.request
 
+from smpldoc.adapters.http_body import NoRedirect
 from smpldoc.domain.errors import HookBadAnswer, HookRefused, HookUnreachable
 from smpldoc.domain.models import HookAnswer
 
@@ -12,15 +13,10 @@ MAX_ANSWER_BYTES = 256_000
 RETRYABLE = {408, 425, 429}
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 class WebhookOut:
     def __init__(self, max_answer=MAX_ANSWER_BYTES):
         self.max_answer = max_answer
-        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._opener = urllib.request.build_opener(NoRedirect)
 
     def call(self, url, body, headers, timeout):
         """POST the body. A 202 brings its Location and Retry-After, for a slow service's status address."""

@@ -7,6 +7,8 @@ import json
 import urllib.error
 import urllib.request
 
+from smpldoc.adapters.http_body import NoRedirect
+
 ADDRESS = "https://openrouter.ai"
 MAX_ANSWER = 2_000_000
 PRIVACY = {"zero-retention": {"zdr": True, "data_collection": "deny"}, "no-training": {"data_collection": "deny"}, "any": {}}
@@ -54,11 +56,6 @@ def _by_status(status):
     return AiRefused(f"the service refused the request ({status})")
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 def request_body(model, privacy, question, schema, pictures) -> dict:
     """What is sent: the question, the pictures, the form as a strict JSON schema, and who may run the model."""
     content = [{"type": "text", "text": "The document, page by page:"}]
@@ -74,7 +71,7 @@ def ask(body, key, address=ADDRESS, timeout=50) -> dict:
     req = urllib.request.Request(address.rstrip("/") + "/api/v1/chat/completions", data=json.dumps(body).encode(), method="POST",
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "smpldoc-ce"})
     try:
-        with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as resp:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=timeout) as resp:
             raw = resp.read(MAX_ANSWER + 1)
     except urllib.error.HTTPError as e:
         e.close()
