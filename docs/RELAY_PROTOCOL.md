@@ -14,6 +14,8 @@ is exposed to the internet by mistake still has no mail endpoint to attack.
 - The relay URL must be `https`. Plain `http` is accepted only for loopback, for local tests.
 - Every request carries `Authorization: Bearer <token>`. The token is sent to the configured relay
   only. Redirects are never followed, so the token cannot be forwarded elsewhere.
+- Every request names the container and its version: `User-Agent: smpldoc-ce/<version>`.
+- A `429` with `Retry-After` means wait that long, whatever the call.
 - Responses are size-capped (25 MB for a raw message by default) and every request has a timeout.
 - An answer that was cut off on the way is not used: the message is not acknowledged and is asked for again.
 - The relay's verdict is one of `pass`, `fail`, `unknown`, and `pass` is about the `sender` it gives: SPF or DKIM passed
@@ -73,4 +75,6 @@ so a crash never loses mail. Receipts are opaque and URL-quoted by the client.
 
 The hosted relay at `relay.smpldoc.com` speaks this protocol. Sign up and see its limits (how often it
 hands out mail, how much it holds and for how long) at [smpldoc.com/start](https://smpldoc.com/start/).
-It keeps a message only until it is acked or its retention window passes.
+It keeps a message only until it is acked or its retention window passes. It keeps the last version your container
+named, to show it on your account page and suggest an update. A client that sends far more requests than this one does
+is slowed down with `429`, then paused for up to an hour. Its mail waits meanwhile.
