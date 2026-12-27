@@ -39,6 +39,8 @@ with `"level": "error"`, then `"warn"`, and look up each `code`.
 |---|---|---|---|
 | `breaker.open` | warn | Forwarding pauses after failing in a row | `failures`, `seconds` |
 | `breaker.closed` | info | Forwarding works again | `failures` |
+| `hook.paused` | warn | A webhook pauses after its service could not be reached for 3 jobs in a row, or for the one try after a pause | `hook`, `failures`, `seconds` |
+| `hook.back` | info | Its service answers again, and the waiting jobs follow | `hook`, `failures` |
 | `jobs.stalled` | warn | Queued work is not moving | `minutes`, `unfinished`, `forward`, `webhook`: how many of each |
 | `jobs.moving` | info | It moves again | |
 | `storage.down` | error | Nothing can be saved. Mail and jobs wait | `work`, `error` |

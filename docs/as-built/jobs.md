@@ -2,7 +2,7 @@
 
 What happens to an email or a file once it is in, and who may move it ([ROUTING.md](../ROUTING.md)).
 
-### `runner` 1.8.1
+### `runner` 1.9.0
 
 *Since 0.1.0.* Takes each email through ingest, extract, bundle, rules and finish, then sends it on.
 
@@ -19,7 +19,7 @@ What happens to an email or a file once it is in, and who may move it ([ROUTING.
 
 **Expected tests**
 
-- `tests/test_runner.py` (`HappyPath`, `Gates`, `Retries`, `CrashRecovery`, `Rules`, `Forwarding`, `Sending`, `Polling`, `AnswerRules`, `Bundles`, `ReadDocuments`): one email becomes one job with its exact steps; untrusted mail is never read; a crash at any point loses nothing and duplicates nothing; companies stay apart
+- `tests/test_runner.py` (`HappyPath`, `Gates`, `Retries`, `CrashRecovery`, `Rules`, `Forwarding`, `Sending`, `PausedWebhook`, `Polling`, `AnswerRules`, `Bundles`, `ReadDocuments`): one email becomes one job with its exact steps; untrusted mail is never read; a crash at any point loses nothing and duplicates nothing; companies stay apart
 - `tests/test_reading_types.py` (`FoldersTest`, `HandOnTest`, `IndexTest`): each job is filed, a held one is said without naming what is in it, and trouble with the search index never stops a job
 - `tests/test_storage_outage.py` (`Outage`, `BucketErrors`, `ReadAgain`): mail waits out a long outage and then becomes a normal job
 - `tests/test_main.py` (`LoopTest`, `EndToEndTest`, `BundleEndToEndTest`, `ReadEndToEndTest`, `ForwardEndToEndTest`): the running program collects, reads, bundles and forwards real mail

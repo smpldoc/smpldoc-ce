@@ -7,6 +7,10 @@ class StorageDown(SmpldocError):
     work that met it, so that work waits and is tried again."""
 
 
+class StillRunning(SmpldocError):
+    """A call goes on beside the engine and has not answered yet. Asked again later, it gives its answer."""
+
+
 class ExtractError(SmpldocError):
     """An extractor could not read a document."""
 

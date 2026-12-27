@@ -555,6 +555,70 @@ class Sending(RunnerCase):
                          "the repeat carries the same key, so the service can tell")
 
 
+class PausedWebhook(RunnerCase):
+    """A webhook whose service is away (docs/INTEGRATIONS.md, "When it fails"): it pauses, and its jobs wait."""
+
+    def setUp(self):
+        super().setUp()
+        self.clock, self.lines = Clock(), []
+        self.hook = MemoryWebhook([HookUnreachable("away")])
+        self.store.add_hook(self.acme.id, "books", "https://books.example.test/in")
+        self.rule("All", "send", ("subject", "docs"), target="books")
+        self.running = self.runner(integration=self.hook, clock=self.clock, log=self.lines.append)
+
+    def mails(self, *numbers):
+        for n in numbers:
+            self.deliver(mail(message_id=f"<m{n}@x.test>"))
+        self.running.run_once()
+
+    def statuses(self):
+        return sorted((j.status, bool(j.send_hook)) for j in self.store.list_jobs(self.acme.id))
+
+    def test_after_three_jobs_the_rest_wait_and_go_out_when_it_is_back(self):
+        self.mails(1, 2, 3, 4, 5)
+        self.assertEqual(self.statuses(), [("held", False)] * 3 + [("ready", True)] * 2)
+        self.assertEqual(len(self.hook.calls), 9, "the two that wait made no call")
+        self.assertEqual(self.running.paused_hooks()[0], "SD-HOOK-103")
+        self.running.run_once()
+        self.assertEqual(len(self.hook.calls), 9, "no call during the pause")
+        self.clock.now += 300
+        self.running.run_once()
+        self.assertEqual(len(self.hook.calls), 10, "one job tries, once")
+        self.assertEqual(self.statuses(), [("held", False)] * 3 + [("ready", True)] * 2, "and keeps its place")
+        self.clock.now += 300
+        self.hook.answers = [b"{}"]
+        self.running.run_once()
+        self.assertEqual(self.statuses(), [("held", False)] * 3 + [("ready", False)] * 2)
+        self.assertIsNone(self.running.paused_hooks())
+        self.assertEqual([line["event"] for line in self.lines if line["event"].startswith("hook.")], ["hook.paused", "hook.paused", "hook.back"])
+
+    def test_another_webhook_carries_on(self):
+        self.mails(1, 2, 3)
+        self.store.add_hook(self.acme.id, "other", "https://other.example.test/in")
+        [job] = [j for j in self.store.list_jobs(self.acme.id)][:1]
+        self.store.move_job(self.acme.id, job.id, ["held"], "ready", send_hook="other")
+        self.hook.answers = [b"{}"]
+        self.running.run_once()
+        self.assertEqual(self.hook.calls[-1]["url"], "https://other.example.test/in")
+        self.assertIsNotNone(self.running.paused_hooks(), "the one that is away is still said")
+
+    def test_a_service_that_says_no_is_there_so_nothing_pauses(self):
+        self.hook.answers = [HookRefused("no")]
+        self.mails(1, 2, 3, 4)
+        self.assertEqual(len(self.hook.calls), 4)
+        self.assertIsNone(self.running.paused_hooks())
+
+    def test_a_webhook_set_up_anew_is_tried_at_once_and_the_old_one_is_forgotten(self):
+        self.mails(1, 2, 3, 4)
+        self.store.delete_hook(self.acme.id, "books")
+        self.store.add_hook(self.acme.id, "books", "https://new.example.test/in")
+        self.hook.answers = [b"{}"]
+        self.running.run_once()
+        self.assertEqual(self.hook.calls[-1]["url"], "https://new.example.test/in")
+        self.clock.now += 300 + 3600
+        self.assertIsNone(self.running.paused_hooks())
+
+
 class Clock:
     def __init__(self, now=1_700_000_000):
         self.now = now

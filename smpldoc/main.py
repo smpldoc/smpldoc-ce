@@ -680,7 +680,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
     # Plugins that bring work in sit beside the mail source, each call in its own process (docs/PLUGINS.md).
     # Plugins that take work out are send targets, as webhooks are.
     from smpldoc.plugin_host import PluginHost, PluginMailIn
-    plugins = PluginHost(store, config.data_dir, env=env, log=log, max_bytes=config.max_message_bytes)
+    plugins = PluginHost(store, config.data_dir, env=env, log=log, max_bytes=config.max_message_bytes, nudge=lambda: collect.nudge() if collect else None)
     health.watch("engine.plugins", plugins.problem)
     mail_in = PluginMailIn(mail_in, plugins)
     second = None
@@ -696,6 +696,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
                     max_message_bytes=config.max_message_bytes, strikes=FileStrikes(config.data_dir), pulse=pulse.tick,
                     stall_minutes=config.stall_minutes, outputs=plugins, pick=GuardedPicker(), second=second,
                     index=index, to_pdf=reader.searchable_pdf if reader is not None else None)
+    health.watch("engine.send", runner.paused_hooks, only=False)
     # The container's own sample goes the whole way, now and then, so that /health can say it works.
     from smpldoc.sample_check import SampleCheck, keep_checking
     sample = SampleCheck(os.path.join(config.data_dir, "scratch"), log, reader=reader and LocalReader(

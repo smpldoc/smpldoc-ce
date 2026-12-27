@@ -9,8 +9,11 @@ import json
 import os
 import re
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from smpldoc.domain import plugins as pl
 from smpldoc.domain.errors import RuleTimeout
@@ -328,6 +331,74 @@ class RunnerTest(unittest.TestCase):
         [job] = self.store.list_jobs(self.acme.id)
         self.assertEqual(job.status, "held")
         self.assertIn(job.error, ("PluginFailed", "PluginBroken"))
+
+    def hang(self):
+        """The bucket hangs until the event is set. Counts the uploads asked for."""
+        go, real, asked = threading.Event(), self.host.run, []
+
+        def run(request, timeout, env):
+            asked.append(request)
+            go.wait(10)
+            return real(request, timeout, env)
+        self.host.run, self.host.grace = run, 0.05
+        self.addCleanup(go.set)
+        return go, asked
+
+    def cycle_until(self, status):
+        end = time.monotonic() + 10
+        while {j.status for j in self.store.list_jobs(self.acme.id) if j.send_hook == ""} != {status} or self.store.list_to_send():
+            self.assertLess(time.monotonic(), end, [(j.status, j.error) for j in self.store.list_jobs(self.acme.id)])
+            time.sleep(0.02)
+            self.runner.run_once()
+
+    def test_a_bucket_that_hangs_holds_up_no_mail_and_every_upload_arrives(self):
+        from tests.test_runner import mail
+        go, asked = self.hang()
+        woken = threading.Event()
+        self.host.nudge = woken.set
+        self.deliver("Invoice: 1\n")
+        began = time.monotonic()
+        self.runner.run_once()
+        self.mail.deliver(mail("Hi", message_id="<m2@x.test>", attachments=[("inv.txt", "Invoice: 2\n")], subject="Your invoice"),
+                          "s@x.test", "acme@in.test", "pass")
+        for _ in range(3):
+            self.runner.run_once()
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertEqual(len(self.store.list_jobs(self.acme.id)), 2, "the second email was taken in meanwhile")
+        self.assertEqual((len(asked), len(self.store.list_to_send())), (1, 2), "one upload runs, and both jobs keep their place")
+        go.set()
+        self.assertTrue(woken.wait(5), "the engine is woken when the answer is there")
+        self.cycle_until("ready")
+        self.assertEqual(len(asked), 2, "the first answer was used, not asked for again")
+        self.assertIn("in/1/inv.txt", self.s3.objects)
+        self.assertIn("in/2/inv.txt", self.s3.objects)
+        for job in self.store.list_jobs(self.acme.id):
+            self.assertEqual([(e.outcome, e.attempt) for e in self.store.list_events(self.acme.id, job.id) if e.step == "send"], [("ok", 1)])
+
+    def test_an_upload_that_never_works_is_tried_three_times_then_held(self):
+        calls = []
+
+        def run(request, timeout, env):
+            calls.append(1)
+            time.sleep(0.02)
+            return {"ok": False, "error": "TimedOut"}
+        self.host.run, self.host.grace = run, 0.001
+        self.deliver("Invoice: 4471\n")
+        self.runner.run_once()
+        self.cycle_until("held")
+        self.assertEqual(len(calls), 3)
+
+
+class WakeTest(unittest.TestCase):
+    def test_many_late_answers_make_one_nudge(self):
+        nudges = []
+        host = PluginHost(None, tempfile.mkdtemp(), env={}, nudge=lambda: nudges.append(1))
+        with mock.patch("smpldoc.plugin_host.threading.Timer") as timer:
+            for _ in range(5):
+                host._wake()
+            self.assertEqual((len(nudges), timer.call_count), (1, 1), "one now, and one for all the others later")
+            timer.call_args.args[1]()
+        self.assertEqual(len(nudges), 2)
 
 
 class CommandsTest(unittest.TestCase):

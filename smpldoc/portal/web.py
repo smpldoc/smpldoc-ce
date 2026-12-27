@@ -659,7 +659,7 @@ class Portal(Desk):
             else:
                 note = f'<span class="sd-help">Last trouble: {e(last["code"] or "")}, {e(when)}</span>' if last else ""
             rows.append(f'<tr><td data-label="Part">{e(p["label"])}</td><td data-label="State">{self._badge_word(*self.PART_STATE[p["status"]])}</td>'
-                        f'<td data-label="What to do">{note}</td></tr>')
+                        f'<td data-label="What to do"><div>{note}</div></td></tr>')
         tried = self.sample.last if self.sample is not None else None
         said = f'Last tried {tried.strftime("%Y-%m-%d %H:%M")} UTC, and every 30 minutes.' if tried else "Not tried yet."
         button = (f'<form method="post" action="/admin/health" class="sd-row">{self._csrf(session.csrf)}'

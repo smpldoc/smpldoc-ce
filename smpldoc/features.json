@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.8.1",
+      "version": "1.9.0",
       "description": "Ingest, extract, bundle, rules and finish, with retries, step events and resume after a crash",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -215,7 +215,7 @@
       ]
     },
     "webhook": {
-      "version": "0.3.1",
+      "version": "0.4.0",
       "description": "Send a job to a named webhook, wait for the answer and keep chosen keys as values",
       "paths": [
         "smpldoc/domain/hooks.py",
@@ -367,7 +367,7 @@
       ]
     },
     "plugins": {
-      "version": "0.6.1",
+      "version": "0.7.0",
       "description": "A plugin manager: checks, tests and runs each action of a module in its own process; a broken action pauses alone",
       "paths": [
         "smpldoc/domain/plugins.py",

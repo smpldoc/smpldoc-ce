@@ -29,7 +29,7 @@ from email.utils import formatdate
 from pathlib import Path
 
 from smpldoc.domain.answer_form import judge
-from smpldoc.domain.errors import MessageTooLarge
+from smpldoc.domain.errors import MessageTooLarge, StillRunning
 from smpldoc.domain.models import Inbound
 from smpldoc.domain.plugins import (DOMAIN, PluginError, action_settings, actions_on, decode_bytes, encode_bytes,
                                     out_action, vet_plugin)
@@ -47,7 +47,8 @@ CHILD_ENV = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", 
 # A module that has no business with the platform's own credentials never sees them.
 NO_AWS = frozenset({"openrouter"})
 CALL_SECONDS = 60
-GRACE_SECONDS = 5  # how long the engine waits for a watch before it goes on with other work
+GRACE_SECONDS = 5  # how long the engine waits for a watch or an upload before it goes on with other work
+NUDGE_SECONDS = 20  # a late answer wakes the engine, at most this often: each time it also asks the relay
 MEMORY_BYTES = 256 << 20  # half of the example container (compose.yaml, deploy/kubernetes), so a call never crowds out the engine
 MIN_REQUEST = 40_000_000
 
@@ -64,8 +65,8 @@ SHOWN_SECONDS = 3600  # /health names a broken action for an hour after its last
 MAX_SEEN = 100_000
 
 
-class NotYet(OSError):
-    """The watch has not answered yet. Its call goes on, and a later cycle takes the answer."""
+class NotYet(StillRunning, OSError):
+    """The bucket has not answered yet. Its call goes on, and a later cycle takes the answer."""
 
 
 class PluginFailed(Exception):
@@ -164,11 +165,13 @@ def read_states(data_dir):
 
 class PluginHost:
     def __init__(self, store, data_dir, *, env=None, log=None, run=None, clock=time.time, max_bytes=25_000_000,
-                 timeout=CALL_SECONDS, grace=GRACE_SECONDS):
+                 timeout=CALL_SECONDS, grace=GRACE_SECONDS, nudge=None):
         self.store, self.data_dir, self.env = store, data_dir, os.environ if env is None else env
         self.log, self.run, self.clock = log or (lambda line: None), run or run_child, clock
         self.max_bytes, self.timeout, self.grace = max_bytes, timeout, grace
-        self._running = {}  # company/name/action -> [(request, its answer, set when it is there)]: calls of a watch (_in_time)
+        self.nudge = nudge or (lambda: None)  # wakes the engine when an answer it did not wait for is there
+        self._nudged, self._nudging, self._nudge_lock = -NUDGE_SECONDS, False, threading.Lock()
+        self._running = {}  # company/name/action -> [(request, its answer, set when it is there)]: calls beside the engine (_in_time)
         self._part = {}  # company/name/action -> {"after": the key a long folder is listed from, "keys": those of the parts before}
         self._state = {}  # company/name -> {"state", "code", "since", "at", "setup", "fails": {call: in a row}, "until": {call: time}}
         self._unread = {}  # company/name/action -> {(key, etag): None}: files a read failed for, the longest ago first
@@ -262,29 +265,51 @@ class PluginHost:
         return self._settle(plugin, action, call, answer, paused)
 
     def _in_time(self, ref, request):
-        """The answer to this request, or NotYet. Each watch has one call running at most, on a thread of its own: while
+        """The answer to this request, or NotYet. Each action has one call running at most, on a thread of its own: while
         that one hangs, nothing more is asked of its bucket, and nothing else waits for it."""
         calls = self._running.setdefault(ref, [])
         mine = next((c for c in calls if c[0] == request), None)
         if any(not c[2].is_set() for c in calls):  # it had its few seconds when it was started
-            raise NotYet("the watch has not answered yet")
+            raise NotYet("the bucket has not answered yet")
         if mine is None:
             calls[:] = [c for c in calls if c[0]["call"] != request["call"]]  # an answer nobody came for
-            mine = (request, {}, threading.Event())
+            mine, late = (request, {}, threading.Event()), threading.Event()
             calls.append(mine)
-            threading.Thread(target=self._run_beside, args=mine, daemon=True).start()
+            threading.Thread(target=self._run_beside, args=(*mine, late), daemon=True).start()
             if not mine[2].wait(self.grace):
-                raise NotYet("the watch has not answered yet")
+                late.set()
+                if not mine[2].is_set():  # answered just now: take it after all
+                    raise NotYet("the bucket has not answered yet")
         calls.remove(mine)
         return mine[1]
 
-    def _run_beside(self, request, answer, there):
+    def _run_beside(self, request, answer, there, late):
         try:
             answer.update(self.run(request, timeout=self.timeout, env=self.env))
         except Exception as exc:  # the same as a call that failed: its class only
             answer.update(ok=False, error=type(exc).__name__)
         finally:
             there.set()
+            if late.is_set():
+                self._wake()
+
+    def _wake(self):
+        """Nudge the engine now, or as soon as the last nudge is long enough ago. Many answers make one nudge."""
+        with self._nudge_lock:
+            if self._nudging:
+                return
+            self._nudging, wait = True, max(0.0, self._nudged + NUDGE_SECONDS - time.monotonic())
+
+        def go():
+            with self._nudge_lock:
+                self._nudging, self._nudged = False, time.monotonic()
+            self.nudge()
+        if wait:
+            timer = threading.Timer(wait, go)
+            timer.daemon = True
+            timer.start()
+        else:
+            go()
 
     def _settle(self, plugin, action, call, answer, paused=False):
         """Count what one call brought: its result, or None for a failure."""
@@ -386,8 +411,13 @@ class PluginHost:
         p = self.store.get_plugin(company_id, name)
         return p if p is not None and out_action(p) else None
 
+    def busy(self, plugin) -> bool:
+        """Is an upload of this plugin still running? Another one waits its turn, so its files need not be read yet."""
+        return any(not c[2].is_set() for c in list(self._running.get(f"{plugin.company_id}/{plugin.name}/{out_action(plugin)}", ())))
+
     def put(self, plugin, items) -> int:
-        """Write [(key, bytes)] through the plugin's upload action, in its own process. Returns how many were written."""
+        """Write [(key, bytes)] through the plugin's upload action, in its own process. Returns how many were written, or
+        raises NotYet when that takes long: the upload goes on, and the same call asked again takes its answer."""
         try:
             self._vet(plugin)
         except PluginError:
@@ -398,7 +428,7 @@ class PluginHost:
             raise PluginRefused("the plugin is not loaded")
         if sum(len(data) for _key, data in items) > self.max_bytes:
             raise MessageTooLarge("too much to upload at once")
-        got = self._call(plugin, action, "put", {"items": [{"key": key, "data": encode_bytes(data)} for key, data in items]})
+        got = self._call(plugin, action, "put", {"items": [{"key": key, "data": encode_bytes(data)} for key, data in items]}, in_time=True)
         if got is None:
             if self._state[ref]["state"] == "broken":
                 raise PluginBroken("the upload is paused after failing")

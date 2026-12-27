@@ -100,6 +100,10 @@ CODES = {
     "SD-HOOK-102": ("error", "Sending a job to its webhook failed on every attempt, or the webhook refused it.",
                     "Check that the webhook's service is up and its address is right (hooks), then send the job "
                     "again from the portal (INTEGRATIONS.md)."),
+    "SD-HOOK-103": ("warn", "A webhook is paused after its service could not be reached for 3 jobs in a row. Jobs for it wait in "
+                            "the queue; other webhooks carry on.",
+                    "Nothing to do if the service comes back: one job tries it every 5 minutes, and the rest follow by themselves. "
+                    "Otherwise check that the service is up and its address is right (hooks)."),
     "SD-PLUG-101": ("warn", "A plugin call failed: its service could not be reached, refused the keys, or the call's "
                             "process crashed or ran out of time. The rest of the container is not affected.",
                     "Nothing to do unless SD-PLUG-102 follows for the same plugin action. Its files wait where they are."),

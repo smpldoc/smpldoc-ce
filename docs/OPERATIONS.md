@@ -127,7 +127,7 @@ the numbers. With bucket storage it also writes one small object, `check/sample`
 | `engine.storage` | The journal, originals, bundles and saved results | `down`: nothing can be saved, so mail and jobs wait ([below](#storage-that-stops-taking-writes)) |
 | `engine.rules` | Routing rules | `degraded`: jobs wait for a person |
 | `engine.deliver` | Forwarding by email | `degraded`: forwards wait in the queue |
-| `engine.send` | Sending jobs to webhooks ([INTEGRATIONS.md](INTEGRATIONS.md)) | `degraded`: the job is held, or carries on, as the webhook's `on-fail` says |
+| `engine.send` | Sending jobs to webhooks ([INTEGRATIONS.md](INTEGRATIONS.md)) | `degraded`: the job is held, or carries on, as the webhook's `on-fail` says. `SD-HOOK-103`: a webhook is paused and its jobs wait in the queue |
 | `engine.plugins` | Plugins ([PLUGINS.md](PLUGINS.md)) | `degraded`: one plugin action is paused or a plugin is refused; mail, jobs, other actions and other plugins carry on. It is `ok` only when no plugin is in trouble; a refused one counts for as long as it is refused. `plugins COMPANY` says which |
 | `engine.flow` | Queued work is moving, and no work was set aside in the last hour ([below](#says-it-is-working-but-nothing-comes-out)) | `degraded` (`SD-RUN-105`, `SD-RUN-103`): forwards or webhook calls wait; the rest keeps working |
 | `ui.portal` | The portal | `degraded`: the engine keeps working |
@@ -141,6 +141,8 @@ the numbers. With bucket storage it also writes one small object, `check/sample`
   run since. The shape follows the IETF draft for health check responses.
 - **Forwarding pauses itself.** After 3 forwards fail in a row, forwarding pauses for 5 minutes
   (`SD-SEND-104`). Forwards made meanwhile wait in the queue; then one try decides whether to carry on.
+- **A webhook pauses itself** in the same way, each on its own (`SD-HOOK-103`): after its service could not be reached for 3 jobs
+  in a row, later jobs wait in the queue, one tries every 5 minutes, and all follow when it answers.
 - **The portal is started again** if its web server stops on an error (`SD-UI-202`); the engine is
   not touched.
 - **Admins see it in the portal:** a line at the top of every page names each part that is not
