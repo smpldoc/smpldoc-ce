@@ -2,7 +2,7 @@
 
 The program, its settings and the ways to run it.
 
-### `entrypoint` 1.10.1
+### `entrypoint` 1.10.2
 
 *Since 0.1.0.* `python -m smpldoc` and its commands ([CONFIG.md](../CONFIG.md#commands)).
 
