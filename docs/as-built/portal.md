@@ -2,7 +2,7 @@
 
 The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
 
-### `portal` 1.11.0
+### `portal` 1.12.0
 
 *Since 0.1.0.* Jobs and job moves for members; people, forward targets, plugins and the relay for admins.
 

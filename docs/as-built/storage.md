@@ -14,7 +14,7 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 
 - `tests/test_journal.py` (`HashChain`, `FileJournalContract`, `FileJournalGuarantees`, `VerifyCommand`): the shared contract holds; each kind of damage is caught and named; a half-written file from a crash is ignored
 
-### `journaled-store` 1.5.0
+### `journaled-store` 1.6.0
 
 *Since 0.1.0.* Every change is an event first. The database is a view that can be rebuilt.
 
@@ -81,7 +81,7 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 
 - `tests/test_storage_copy.py` (`StorageCopy`, `R2Region`): both directions carry everything and can be restored; each refusal writes no journal
 
-### `feature-level` 1.3.0
+### `feature-level` 1.4.0
 
 *Since 0.1.2.* Lets an operator go back to the release before ([UPGRADES.md](../UPGRADES.md#feature-level)).
 

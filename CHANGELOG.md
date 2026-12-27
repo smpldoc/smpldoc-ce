@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format follows
   and never shows as a job. A stopped reader or a full disk is named without waiting for mail. With bucket storage it
   writes one small object, `check/sample`.
 - **A relay that fails now and then is said** (`SD-MAIL-106`), also when a collection in between worked.
+- **Workflows** (`docs/WORKFLOWS.md`): a file that takes a document through up to 5 steps, such as write it to a bucket, ask another app, then
+  forward it. Saving names each mistake by step and line, **Try it** runs the whole workflow on a sample and sends nothing, and a file moves
+  from one container to another without its keys. Workflows need feature level 5 (`docs/UPGRADES.md`).
 - **System health in the portal**, for admins: the answer on top, then each part with what to do, and **Check now**.
 - **An AI app can ask "is smpldoc healthy?"** with a fourth read-only tool, `system_health` (`docs/ASK_AI.md`).
 

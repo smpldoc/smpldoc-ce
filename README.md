@@ -39,7 +39,7 @@ Latest release: [0.2.2](https://github.com/smpldoc/smpldoc-ce/releases/tag/v0.2.
 | Mail in | A relay ([protocol](docs/RELAY_PROTOCOL.md)), or SES to S3 |
 | Reads | Text, PDF, TIFF, JPEG and PNG, offline (Poppler and Tesseract in the image) |
 | Managed with | A web portal on `localhost` by default, and commands |
-| Depends on | The Python 3.15 standard library, plus Poppler and Tesseract from Debian |
+| Depends on | The Python 3.15 standard library and one pinned package that reads YAML, plus Poppler and Tesseract from Debian |
 
 ## Documentation
 

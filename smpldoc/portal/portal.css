@@ -222,6 +222,7 @@ a.sd-button { text-decoration: none; }
 .sd-top-row .sd-field { flex: 1 1 240px; }
 .sd-top-row .sd-switch { flex: 1 1 240px; min-height: 40px; }
 .sd-small { min-height: 72px; }
+.sd-file { width: 100%; max-width: none; white-space: pre; overflow-x: auto; }
 .sd-file { height: auto; padding: 8px 12px; }
 @media (max-width: 860px) { .sd-desk { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) { .sd-search { flex-wrap: wrap; } .sd-search input { flex-basis: 100%; } }

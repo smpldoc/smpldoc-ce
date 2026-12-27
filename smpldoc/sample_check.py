@@ -35,11 +35,11 @@ _STROKES = {"W": "0,6 1,0 2,4 3,0 4,6", "E": "4,6 0,6 0,0 4,0|0,3 3,3", "L": "0,
             "I": "2,0 2,6", "K": "0,0 0,6|4,6 0,3 4,0"}
 
 
-def sample_pdf() -> bytes:
-    """Two pages: one with its own text, and one that is only a drawing."""
-    text = f"BT /F1 14 Tf 20 90 Td 18 TL (smpldoc sample document) Tj T* (Total: {TOTAL}) Tj ET".encode()
-    pen = ["4 w 1 J 1 j"]
-    for row, word in enumerate(DRAWN):
+def sample_pdf(lines=("smpldoc sample document", f"Total: {TOTAL}"), drawn=DRAWN) -> bytes:
+    """Two pages: one with its own text, a line for each of `lines` (plain letters, no brackets), and one that is only a drawing."""
+    text = ("BT /F1 14 Tf 20 " + str(90 + 18 * max(0, len(lines) - 2)) + " Td 18 TL " + " T* ".join(f"({x}) Tj" for x in lines) + " ET").encode()
+    pen, height = ["4 w 1 J 1 j"], 130 + 18 * max(0, len(lines) - 2)
+    for row, word in enumerate(drawn):
         for n, letter in enumerate(word):
             for line in _STROKES[letter].split("|"):
                 points = [tuple(int(c) for c in p.split(",")) for p in line.split()]
@@ -48,8 +48,8 @@ def sample_pdf() -> bytes:
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     for n, content in enumerate((text, "\n".join(pen).encode())):
-        objects += [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 260 130] /Resources << /Font << /F1 3 0 R >> >> "
-                    b"/Contents %d 0 R >>" % (5 + 2 * n), b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content)]
+        objects += [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 260 %d] /Resources << /Font << /F1 3 0 R >> >> "
+                    b"/Contents %d 0 R >>" % (height, 5 + 2 * n), b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content)]
     out, offsets = bytearray(b"%PDF-1.4\n"), []
     for n, body in enumerate(objects, 1):
         offsets.append(len(out))

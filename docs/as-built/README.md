@@ -8,7 +8,7 @@ says which files belong to it. For how to use a feature, follow the link in its 
 | --- | --- |
 | [Collecting](collecting.md) | `mail-in-relay`, `relay-link`, `collect-now`, `mail-in-s3`, `mail-in-memory` |
 | [Reading](reading.md) | `extract-plain-text`, `extract-pdf-image`, `document-types`, `card`, `bundle-format`, `bundle-write`, `bundle-store`, `module-openrouter` |
-| [Jobs](jobs.md) | `runner`, `rules`, `job-moves`, `cli-admin` |
+| [Jobs](jobs.md) | `runner`, `rules`, `workflows`, `job-moves`, `cli-admin` |
 | [Sending](sending.md) | `mail-out`, `forward-targets`, `webhook`, `plugins`, `module-s3` |
 | [Portal](portal.md) | `portal`, `portal-accounts`, `folders`, `ask-ai` |
 | [Storage](storage.md) | `journal`, `journaled-store`, `store-sqlite`, `blob-fs`, `blob-s3`, `storage-copy`, `feature-level`, `aws-signing`, `aws-credentials` |

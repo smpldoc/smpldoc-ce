@@ -16,7 +16,7 @@ than guess. Pure functions: nothing here touches a file.
 """
 
 # The highest feature level this version reads and can raise a data folder to.
-MAX_LEVEL = 4
+MAX_LEVEL = 5
 
 # Store method -> {event version: the feature level needed to write it}.
 VERSIONS = {method: {1: 1} for method in (
@@ -29,7 +29,9 @@ VERSIONS = {method: {1: 1} for method in (
 # (`s3-watch`, `s3-put`), which the versions before read; a setup with more than one action needs level 3.
 VERSIONS.update({"add_plugin": {1: 2, 2: 3}, "delete_plugin": {1: 2}})
 # Level 4: entries (domain/entries.py): an operator's own tags, folders, and who hears that something is held.
-VERSIONS.update({"put_entry": {1: 4}, "delete_entry": {1: 4}})
+# Level 5: workflows (domain/flows.py), an entry the versions before would keep but never run. Version 2 of put_entry has the
+# same shape; it is there so that they stop at start rather than leave a workflow's jobs lying.
+VERSIONS.update({"put_entry": {1: 4, 2: 5}, "delete_entry": {1: 4}})
 
 
 def _plugin_up(args):
@@ -47,8 +49,14 @@ def _plugin_down(args):
     return {**args, "kind": old[0], "settings": old[1]}
 
 
-UPCAST = {("add_plugin", 1): _plugin_up}    # (method, version) -> function: args at that version -> args at version + 1
-DOWNCAST = {("add_plugin", 2): _plugin_down}  # (method, version) -> function: args at that version -> args at version - 1
+def _entry_down(args):
+    if args.get("kind") == "workflow":
+        raise FeatureLevelTooLow("workflows need feature level 5. Back up the data folder, then run `feature-level raise` (docs/UPGRADES.md)")
+    return args
+
+
+UPCAST = {("add_plugin", 1): _plugin_up, ("put_entry", 1): dict}    # (method, version) -> function: args at that version -> args at version + 1
+DOWNCAST = {("add_plugin", 2): _plugin_down, ("put_entry", 2): _entry_down}  # (method, version) -> function: args at that version -> args at version - 1
 
 HOW_TO_FIX = ("Start the newer version again, or restore the backup taken before the feature level was "
               "raised (docs/UPGRADES.md).")

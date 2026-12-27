@@ -1,4 +1,4 @@
-# Tools for CI only (lint and coverage). Never imported by smpldoc and never in the image.
+# Tools for CI only (lint and coverage), never in the image, and the one package that is.
 # Install: python -m pip install --require-hashes --no-deps -r requirements-ci.txt
 # Every file PyPI publishes for each version is listed, so it installs on any platform.
 
@@ -141,3 +141,7 @@ ruff==0.17.7 \
     --hash=sha256:d2527c1c60390bea5673730609244654bec120c9360071ea1b1669b95302f884 \
     --hash=sha256:e0c44e4a0c62d8e14a33bae9858f95877c84eacc88caee8bc9e03a1bec3eb238 \
     --hash=sha256:f7719af6a816271e40e3b1744952a2864df20104a172b0cebb711cf4ba1bbb82
+
+# What the image runs with (requirements.txt), so the tests can read workflow files.
+ruamel.yaml==0.19.1 \
+    --hash=sha256:27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93

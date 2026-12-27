@@ -180,6 +180,9 @@ def lifecycle(box):
     check(health.get("status") == "pass", f"/health says pass (got {health.get('status')!r})")
     wait_for("the sample document to go the whole way", lambda: json.loads(get(f"{box.url}/health").read())["answer"]["state"] == "working")
     check(True, "/health answers working: the container read its own sample document")
+    said = docker("exec", box.name, "sh", "-c", "printf 'name: a\\nwhen: {type: bill}\\nsteps:\\n  - uses: job/close\\n' > /tmp/a.yaml; "
+                  "python -m smpldoc workflow-add acme /tmp/a.yaml && python -m smpldoc workflow-try acme a; python -m smpldoc workflow-delete acme a")
+    check("Works" in said, f"a workflow file is read, and its dry run on a sample works ({said.strip()[-80:]!r})")
     check(docker("exec", box.name, "id", "-u").strip() == "10001", "it runs as user 10001, not root")
     status = json.loads(box.exec("status"))
     check(TOKEN not in json.dumps(status), "`status` never prints the relay token")

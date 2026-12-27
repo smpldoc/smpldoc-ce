@@ -66,6 +66,7 @@ python -m smpldoc folders acme             # folders, and the notice when someth
 python -m smpldoc correct acme JOB total=9 # put a value right
 python -m smpldoc mcp [--folder NAME]      # let an AI app on this machine search and read (ASK_AI.md)
 python -m smpldoc reindex                  # make the search index again from what is stored
+python -m smpldoc workflows COMPANY        # and workflow-add, -try, -on, -off, -export, -delete (WORKFLOWS.md)
 python -m smpldoc add-company acme "Acme"  # a company's mail address is acme@<your domain>
 python -m smpldoc journal-verify           # check the journal's hash chain; safe beside a running container
 python -m smpldoc preflight                # every upgrade check with this image, as JSON; reads only (UPGRADES.md)

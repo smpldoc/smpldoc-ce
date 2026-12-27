@@ -15,6 +15,7 @@ from datetime import datetime
 from . import bundle_writer
 from . import doctype
 from . import entries
+from . import flows
 from . import hooks
 from . import known_fields as kf
 from . import plugins as plugins_mod
@@ -351,7 +352,9 @@ class Runner:
             if self.bundles is not None:
                 self._retry(job, "bundle", lambda: self._bundle(job, values, readings), detail=lambda note: note)
             wait = asked is not None and asked.hold  # a person looks before any rule acts
-            decision = rules_mod.Decision("move", "hold") if wait else self._decide(job, [(v.name, v.value) for v in values])
+            pairs = [(v.name, v.value) for v in values]
+            flow, decision = (None, rules_mod.Decision("move", "hold")) if wait else self._start_flow(job, pairs)
+            decision = decision or self._decide(job, pairs)
             status = "ready" if decision.kind == "conflict" else STATUS_FOR.get(decision.action, "ready")
             forward = decision.target if decision.kind == "move" and decision.action == "forward" else ""
             send = decision.target if decision.kind == "move" and decision.action == "send" else ""
@@ -359,6 +362,7 @@ class Runner:
             self._retry(job, "finish", lambda: self.store.complete_job(job.company_id, job.id, values, status=status,
                                                                        conflict=conflict, forward_target=forward,
                                                                        send_hook=send))
+            self._flow_over(job, flow, decision)
             self._saved()
             summary.completed += 1
             self._index(job, texts)
@@ -532,15 +536,81 @@ class Runner:
             self.store.add_event(job.company_id, job.id, "rules", "ok", 1, "none")
             return rules_mod.Decision("none")
         docs = self.store.list_documents(job.company_id, job.id)
-        body = next((self.blob.get(job.company_id, d.blob_key).decode("utf-8", "replace") for d in docs if d.kind == "body"), "")
-        facts = rules_mod.Facts(job.sender, job.recipient, job.subject, body[:rules_mod.MAX_BODY],
-                                tuple((d.filename, d.content_type) for d in docs if d.kind != "body"), tuple(values))
+        facts = self._facts(job, docs, values)
         try:
             decision = self._retry(job, "rules", lambda: self.evaluate(rules, facts),
                                    detail=lambda d: veto(d) or (d.action if d.kind == "move" else d.kind))
         except StepFailed:
             return rules_mod.Decision("none")
         return rules_mod.Decision("none") if veto(decision) else decision
+
+    def _facts(self, job, docs, values):
+        body = next((self.blob.get(job.company_id, d.blob_key).decode("utf-8", "replace") for d in docs if d.kind == "body"), "")
+        return rules_mod.Facts(job.sender, job.recipient, job.subject, body[:rules_mod.MAX_BODY],
+                               tuple((d.filename, d.content_type) for d in docs if d.kind != "body"), tuple(values))
+
+    # ---- workflows (docs/WORKFLOWS.md) ------------------------------------------------------
+    # A workflow uses the moves every job has: a step that sends queues the job, and its answer takes the next step. Where a
+    # job is comes from its history and from the step that answers, so a restart in between carries on.
+    def _matching(self, job, rules, values):
+        """The ids of the rules that match. Raises StepFailed when they cannot be evaluated."""
+        docs = self.store.list_documents(job.company_id, job.id)
+        facts = self._facts(job, docs, values)
+        return self._retry(job, "rules", lambda: self.evaluate(rules, facts), detail=lambda d: "workflow").matched
+
+    def _flow_event(self, job):
+        return next((e for e in reversed(self.store.list_events(job.company_id, job.id)) if e.step == "workflow" and e.outcome in ("started", "ok")), None)
+
+    def _start_flow(self, job, values):
+        """(the workflow's name, its first move), or (None, None) when none starts. Two that match move nothing: a person decides."""
+        docs = [w.settings["doc"] for w in self.store.list_entries(job.company_id, "workflow") if w.settings["on"]]
+        try:
+            started = self._matching(job, flows.start_rules(docs), values) if docs else ()
+            if len(started) > 1:
+                self.store.add_event(job.company_id, job.id, "workflow", "held", 1, "more than one starts: " + ", ".join(sorted(started)))
+                return None, rules_mod.Decision("move", "hold")
+            if started:
+                self.store.add_event(job.company_id, job.id, "workflow", "started", 1, started[0])
+                return started[0], self._flow_step(job, next(d for d in docs if d["name"] == started[0]), -1, values)
+        except StepFailed:
+            self.store.add_event(job.company_id, job.id, "workflow", "held", 1, "its conditions could not be checked")
+            return None, rules_mod.Decision("move", "hold")
+        last = self._flow_event(job)
+        if last is not None and last.outcome == "started":  # read again, and now none starts
+            self.store.add_event(job.company_id, job.id, "workflow", "ok", 1, "ended")
+        return None, None
+
+    def _flow_step(self, job, doc, after, values):
+        """The move of the next step whose `if` matches. At the end the job is ready."""
+        rules = flows.step_rules(doc, after)
+        n, skipped = flows.next_step(doc, after, self._matching(job, rules, values) if rules else ())
+        for s in skipped:
+            self.store.add_event(job.company_id, job.id, "workflow", "skipped", 1, f"{doc['name']}: step {s + 1}")
+        if n is None:
+            return rules_mod.Decision("move", "review")
+        step = doc["steps"][n]
+        return rules_mod.Decision("move", flows.ACTIONS[step["uses"]].move, flows.names_of(step))
+
+    def _flow_over(self, job, name, decision):
+        """Say in the history that the workflow is done, once its last move is saved."""
+        if name is not None and decision.action != "send":
+            self.store.add_event(job.company_id, job.id, "workflow", "ok", 1, name)
+
+    def _flow_answered(self, job, target, values):
+        """(the workflow's name, its next move) after this webhook or plugin answered, or (None, None) when no workflow sent the job there."""
+        last = self._flow_event(job)
+        if last is None or last.outcome != "started":
+            return None, None
+        doc = next((w.settings["doc"] for w in self.store.list_entries(job.company_id, "workflow") if w.name == last.detail), None)
+        n = flows.place_of(doc, target) if doc is not None else None
+        try:
+            if n is not None:
+                return last.detail, self._flow_step(job, doc, n, values)
+            why = "the workflow was changed while this job was on its way"
+        except StepFailed:
+            why = "its conditions could not be checked"
+        self.store.add_event(job.company_id, job.id, "workflow", "held", 1, why)
+        return last.detail, rules_mod.Decision("move", "hold")
 
     # ---- deliver --------------------------------------------------------------------------
     def _deliver(self, job, summary: RunSummary) -> None:
@@ -769,7 +839,9 @@ class Runner:
                     return "limit"
             return ""
 
-        decision = self._decide(job, values, rules, veto) if rules else rules_mod.Decision("none")
+        flow, decision = self._flow_answered(job, hook.name, values)
+        if decision is None:
+            decision = self._decide(job, values, rules, veto) if rules else rules_mod.Decision("none")
         move = decision.action if decision.kind == "move" else ""
         self.store.settle_send(cid, job.id, True, [NewValue("", name, value) for name, value in kept],
                                status=STATUS_FOR.get(move, "ready"),
@@ -777,8 +849,11 @@ class Runner:
                                forward_target=decision.target if move == "forward" else "",
                                send_hook=decision.target if move == "send" else "")
         summary.sent += 1
+        self._flow_over(job, flow, decision)
         if move == "forward":
             self._deliver(self.store.get_job(cid, job.id), summary)
+        if move == "send" and flow is not None:  # each step sends somewhere else, so this ends
+            self._send(self.store.get_job(cid, job.id), summary)
         # a send to the next webhook goes out on the next cycle
 
     # ---- retries --------------------------------------------------------------------------

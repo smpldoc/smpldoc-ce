@@ -34,6 +34,7 @@ from smpldoc.collect import Collector
 from smpldoc.adapters.webhook_out import WebhookOut
 from smpldoc.mail_source import build_mail_in, build_mail_out
 from smpldoc.portal.cli import COMMANDS as PEOPLE_COMMANDS, open_accounts, run_people
+from smpldoc.flow_cli import COMMANDS as FLOW_COMMANDS, run_flows
 from smpldoc.plugin_cli import COMMANDS as PLUGIN_COMMANDS, run_plugins
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -399,6 +400,18 @@ def _desk_files(config, blob, reader, index, collect):
                  index=index, wake=collect.nudge if collect else lambda: None, max_bytes=config.max_message_bytes)
 
 
+def _flow_engine(config, env):
+    """What a dry run of a workflow needs (smpldoc/try_flow.py), made when one starts: a reader of its own, as in the container."""
+    def engine():
+        scratch, reader = os.path.join(config.data_dir, "scratch"), None
+        if config.reader == "local":
+            from smpldoc.adapters.local_reader import LocalReader
+            reader = LocalReader(scratch, languages=config.reader_languages, max_pages=config.reader_max_pages)
+            reader = reader if reader.versions() else None
+        return scratch, reader, GuardedEvaluator(), _files(config, env)[0]
+    return engine
+
+
 def _open_new(config, env):
     """The store for `link` and `add-company`. A data folder nothing was ever written to starts with every feature on: there
     is no earlier version it could go back to (docs/UPGRADES.md)."""
@@ -556,6 +569,13 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
                 return run_desk(command, args, store, out, err)
             finally:
                 store.close()
+        if command in FLOW_COMMANDS:  # docs/WORKFLOWS.md
+            config = load(env, need_relay=False)
+            store = _open(config, env=env)
+            try:
+                return run_flows(command, args, store, out, err, stdin, mail=build_mail_out(config) is not None, engine=_flow_engine(config, env))
+            finally:
+                store.close()
         if command == "reindex":  # docs/ASK_AI.md
             config = load(env, need_relay=False)
             store = _open(config, env=env)
@@ -609,7 +629,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
             print(f"config ok: mail={c.mail_source} bind={c.bind}:{c.port} data={c.data_dir}", file=out)
             return 0
         if command != "run":
-            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ... | plugin-kinds | plugins | plugin-add | plugin-test | plugin-delete | plugin-import | plugin-export | types | tag-add | tag-delete | folders | folder-add | folder-delete | notify-held | correct | reindex | mcp [--folder NAME]]  (see docs/ROUTING.md, docs/INTEGRATIONS.md, docs/PLUGINS.md, docs/TYPES.md, docs/FOLDERS.md, docs/ASK_AI.md)", file=err)
+            print("usage: python -m smpldoc [run | status | check-config | link [--label NAME] | setup | users | user-add EMAIL NAME ROLE | user-reset EMAIL | user-disable EMAIL | user-enable EMAIL | user-role EMAIL ROLE | sessions-revoke | journal-verify | preflight | report [--logs FILE] | feature-level [raise] | restore | replay --to SEQ FILE | job-rewind COMPANY JOB SEQ | bundle-validate FOLDER | add-company SLUG NAME | jobs COMPANY | job COMPANY JOB_ID | load [COMPANY] [--days N] | rules | targets | hooks | job-action ... | plugin-kinds | plugins | plugin-add | plugin-test | plugin-delete | plugin-import | plugin-export | types | tag-add | tag-delete | folders | folder-add | folder-delete | notify-held | correct | reindex | workflows | workflow-add | workflow-try | workflow-on | workflow-off | workflow-delete | workflow-export | mcp [--folder NAME]]  (see docs/ROUTING.md, docs/INTEGRATIONS.md, docs/PLUGINS.md, docs/TYPES.md, docs/FOLDERS.md, docs/WORKFLOWS.md, docs/ASK_AI.md)", file=err)
             return 2
         config = load(env)
     except ConfigError as e:
@@ -713,7 +733,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
         accounts = open_accounts(config.data_dir)
         portal = Portal(accounts, lambda actor="portal": _open(config, actor=actor, env=env), mode=config.portal,
                         public_url=config.public_url, relay=lambda: _relay_info(config), log=log, collect=collect,
-                        health=health, sample=sample, files=_desk_files(config, blob, reader, index, collect), **dict(zip(("plugin_states", "plugin_test"), portal_plugins(config.data_dir, env), strict=True)))
+                        health=health, sample=sample, flow_engine=_flow_engine(config, env), flow_mail=mail_out is not None, files=_desk_files(config, blob, reader, index, collect), **dict(zip(("plugin_states", "plugin_test"), portal_plugins(config.data_dir, env), strict=True)))
     server = build_server(config.bind, config.port, routes, portal=portal)
     # The portal's server in its own thread, started again if it stops on an error (SD-UI-202).
     threading.Thread(target=lambda: supervise(server.serve_forever, log, stop.wait), daemon=True).start()

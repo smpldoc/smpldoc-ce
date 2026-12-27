@@ -9,7 +9,7 @@ Thanks for helping improve smpldoc Community Edition.
   code.
 - For security issues, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
 
-The code is Python 3.15, standard library only. How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The code is Python 3.15 and its standard library, with one pinned package that reads YAML ([decision 0008](docs/decisions/0008-one-yaml-package.md)). How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 You need no cloud account to develop: the tests run in-process, with a stand-in relay and a stand-in
 S3 on loopback.
 
@@ -25,8 +25,7 @@ python scripts/check_repo.py
 python scripts/check_features.py --base origin/main
 ```
 
-CI also lints and measures coverage, with tools pinned by hash in `requirements-ci.txt` (never a
-runtime dependency). To run the same locally:
+CI also lints and measures coverage, with tools pinned by hash in `requirements-ci.txt`, which also holds the one package the image has. To run the same locally:
 
 ```bash
 python -m pip install --require-hashes --no-deps -r requirements-ci.txt

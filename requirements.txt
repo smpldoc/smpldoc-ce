@@ -1,0 +1,5 @@
+# The one Python package in the image: it splits a workflow file (YAML) into its parts (docs/decisions/0008-one-yaml-package.md).
+# A pure-Python wheel, one file for every platform. Install: python -m pip install --require-hashes --no-deps -r requirements.txt
+
+ruamel.yaml==0.19.1 \
+    --hash=sha256:27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93

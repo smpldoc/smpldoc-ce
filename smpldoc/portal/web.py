@@ -26,6 +26,7 @@ from smpldoc.domain.plugins import MODULES, PluginError, action_settings, action
 from smpldoc.domain.workflow import TransitionError, allowed_actions, next_status
 from smpldoc.portal.accounts import ROLES, SESSION_SECONDS, AccountError
 from smpldoc.portal.desk import Desk, Files, Pictures, read_form
+from smpldoc.portal.flows import FlowsPage
 from smpldoc.portal.html import e
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
@@ -43,7 +44,7 @@ TITLES = {"Jobs": "<em>Jobs</em>", "Admin": "<em>Admin</em>", "Sign in": "Sign <
           "Set your password": "Set your <em>password</em>", "Forward targets": "Forward <em>targets</em>",
           "Mail and relay": "Mail and <em>relay</em>", "Plugins": "<em>Plugins</em>",
           "Upload": "<em>Upload</em>", "Folders": "<em>Folders</em>", "Types": "<em>Types</em>", "Automations": "<em>Automations</em>",
-          "Webhooks": "<em>Webhooks</em>", "System health": "System <em>health</em>"}
+          "Webhooks": "<em>Webhooks</em>", "Workflows": "<em>Workflows</em>", "System health": "System <em>health</em>"}
 STATUSES = ("received", "extracting", "ready", "held", "failed", "done", "closed")
 BADGE = {"received": "neutral", "closed": "neutral", "extracting": "info", "ready": "accent", "done": "accent",
          "held": "warn", "failed": "danger"}
@@ -78,8 +79,8 @@ def _every(seconds) -> str:
     return f"{seconds} seconds"
 
 
-class Portal(Desk):
-    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None, health=None, sample=None,
+class Portal(FlowsPage, Desk):
+    def __init__(self, accounts, open_store, *, mode="local", public_url=None, relay=None, log=None, collect=None, health=None, sample=None, flow_engine=None, flow_mail=False,
                  plugin_states=None, plugin_test=None, files=None):
         if mode not in ("local", "public"):
             raise ValueError("portal mode is local or public")
@@ -88,6 +89,7 @@ class Portal(Desk):
         self.log = log or (lambda fields: None)
         self.collect = collect  # smpldoc.collect.Collector when mail comes from a relay, else None
         self.health = health  # smpldoc.health.Health: admins see which part is not working
+        self.flow_engine, self.flow_mail = flow_engine, flow_mail  # a dry run of a workflow (smpldoc/portal/flows.py)
         self.sample = sample  # smpldoc.sample_check.SampleCheck: an admin may ask for a check now
         # Plugins (docs/PLUGINS.md): the running container's states, and a live test that runs in its own process.
         self.plugin_states = plugin_states or (lambda: {})
@@ -505,12 +507,14 @@ class Portal(Desk):
             return self._system_health(session)
         if path.split("/")[2] in ("folders", "types", "automations", "webhooks"):
             return self._desk_admin(req, session, path, form)
+        if path.partition("/admin/workflows")[2] in ("", "/save", "/toggle", "/delete") and path.startswith("/admin/workflows"):
+            return self._workflows(req, session, path, form)
         if path.startswith("/admin/plugins"):
             return self._plugins(req, session, path, form)
         return self._page(404, "Not found", "<p>There is no page here.</p>", session)
 
     def _admin_tabs(self, current):
-        links = (("/admin", "People"), ("/admin/folders", "Folders"), ("/admin/types", "Types"), ("/admin/automations", "Automations"),
+        links = (("/admin", "People"), ("/admin/folders", "Folders"), ("/admin/types", "Types"), ("/admin/automations", "Automations"), ("/admin/workflows", "Workflows"),
                  ("/admin/targets", "Forward targets"), ("/admin/webhooks", "Webhooks"), ("/admin/plugins", "Plugins"),
                  ("/admin/relay", "Mail and relay"), *([("/admin/health", "System health")] if self.health is not None else []))
         return '<nav class="sd-tabs" aria-label="Admin">' + "".join(

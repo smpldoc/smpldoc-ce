@@ -112,8 +112,8 @@ class Desk:
         return entries.may_open(folders.get(where), session.user.email, session.user.role == "admin")
 
     def max_body(self, path, headers, usual):
-        """A large request only for an upload, or a job's own form, from someone signed in."""
-        if path != "/upload" and not path.startswith("/jobs/"):
+        """A large request only for an upload, a workflow file, or a job's own form, from someone signed in."""
+        if path not in ("/upload", "/admin/workflows/save") and not path.startswith("/jobs/"):
             return usual
         if self.accounts.session(self._cookies_of(headers).get(self.session_cookie)) is None:
             return usual
@@ -457,8 +457,8 @@ class Desk:
                 f'<div class="sd-row sd-top-row">{fields}</div><button class="sd-button" type="submit">{e(button)}</button></form></section>')
 
     @staticmethod
-    def _turn_on(what):
-        return (f'<section class="sd-panel"><h2>Turn this on</h2><p>{e(what)} need the data folder at feature level 4. This is done once, on the machine, after a '
+    def _turn_on(what, level=4):
+        return (f'<section class="sd-panel"><h2>Turn this on</h2><p>{e(what)} need the data folder at feature level {level}. This is done once, on the machine, after a '
                 'backup, because earlier versions no longer start on it afterwards:</p>'
                 '<pre class="sd-code" tabindex="0">docker compose run --rm smpldoc feature-level raise</pre></section>')
 

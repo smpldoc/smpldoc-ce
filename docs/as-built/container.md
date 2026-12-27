@@ -2,7 +2,7 @@
 
 The program, its settings and the ways to run it.
 
-### `entrypoint` 1.11.0
+### `entrypoint` 1.12.0
 
 *Since 0.1.0.* `python -m smpldoc` and its commands ([CONFIG.md](../CONFIG.md#commands)).
 
@@ -65,7 +65,7 @@ The program, its settings and the ways to run it.
 - `tests/test_features.py` (`FeatureVersionsTest`): both show what the register says
 - `scripts/test_check_features.py` (`RegistryTest`, `OwnersTest`, `BumpTest`, `MainTest`, `RepositoryTest`): a changed file without a higher version fails the pull request
 
-### `container` 0.1.2
+### `container` 0.2.0
 
 *Since 0.1.0.* The image: Python, Poppler and Tesseract, and the files in `smpldoc/`.
 

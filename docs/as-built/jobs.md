@@ -2,7 +2,7 @@
 
 What happens to an email or a file once it is in, and who may move it ([ROUTING.md](../ROUTING.md)).
 
-### `runner` 1.9.0
+### `runner` 1.10.0
 
 *Since 0.1.0.* Takes each email through ingest, extract, bundle, rules and finish, then sends it on.
 
@@ -62,3 +62,18 @@ What happens to an email or a file once it is in, and who may move it ([ROUTING.
 **Expected tests**
 
 - `tests/test_cli_admin.py` (`AdminCliTest`): each thing can be added, listed and deleted; a mistake is refused with a reason; names from mail cannot send control codes to the terminal
+
+### `workflows` 0.1.0
+
+*Since 0.3.0.* Takes a job through up to 5 steps written in a file ([WORKFLOWS.md](../WORKFLOWS.md)).
+
+- The file is YAML, split into its parts by one pinned package. Every value stays text; links, types and a second document are refused.
+- Saving checks the file and names the step and line of each mistake. A saved workflow is off. Switching on checks that everything it names is there.
+- It uses the moves, retries and pauses every job has. Where a job is comes from its history, so a restart carries on.
+- Two that would start leave the job held. So does a workflow changed while the job is on its way.
+- A dry run is the same engine in a scratch folder with everything outside replaced. It writes nothing to the mailbox.
+- At most 20 a mailbox. Needs feature level 5.
+
+**Expected tests**
+
+- `tests/test_flows.py` (`FileTest`, `PlaceTest`, `EngineTest`, `TryTest`, `CommandsTest`, `PageTest`, `DocsTest`): each mistake is named; each step runs once, also after a restart; a dry run gives each of its answers and changes nothing; only admins open the page
