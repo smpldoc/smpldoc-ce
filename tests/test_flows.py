@@ -446,7 +446,8 @@ class PageTest(portal_base.PortalTest):
         return self.b.post(f"/admin/workflows/{act}", {"company": "acme", **fields})
 
     def test_save_switch_on_edit_and_delete(self):
-        self.assertEqual(self.post("save", do="save", file=SHORT.replace("\n", "\r\n")).status, 303)
+        r = self.post("save", do="save", file=SHORT.replace("\n", "\r\n"))
+        self.assertEqual((r.status, dict(r.headers)["Location"]), (303, "/admin/workflows?company=acme&edit=a"), "its own file stays in the box")
         self.assertEqual(self.saved(), {"a": False})
         self.assertEqual(self.post("toggle", name="a", on="1").status, 303)
         self.assertEqual(self.saved(), {"a": True})
@@ -455,6 +456,10 @@ class PageTest(portal_base.PortalTest):
         self.assertIn("Switch off", page)
         self.assertEqual(self.post("delete", name="a").status, 303)
         self.assertEqual(self.saved(), {})
+
+    def test_the_example_never_carries_the_name_of_a_workflow_in_use(self):
+        self.post("save", do="save", file=SHORT.replace("name: a", "name: example"))
+        self.assertIn("name: example-2", self.b.get("/admin/workflows").text)
 
     def test_a_dry_run_shows_its_answer_and_keeps_what_was_typed(self):
         r = self.post("save", do="try", file=SHORT, sample="invoice")

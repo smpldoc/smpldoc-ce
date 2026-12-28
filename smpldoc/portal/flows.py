@@ -10,7 +10,7 @@ from smpldoc.flow_cli import answers_of, find, parse, save, switch
 from smpldoc.portal.html import e
 from smpldoc.try_flow import FIX, SAMPLES, WORKS, Report, place, try_workflow
 
-EXAMPLE = """name: bills
+EXAMPLE = """name: example
 when:
   type: bill
 steps:
@@ -45,7 +45,7 @@ class FlowsPage:
                 if act == "save":
                     if form.get("do") == "try":
                         return self._try_page(store, session, company, form)
-                    _name, problems = save(store, company.id, form.get("file", "").replace("\r\n", "\n"))
+                    name, problems = save(store, company.id, form.get("file", "").replace("\r\n", "\n"))
                     said = [str(p) for p in problems]
                 else:
                     entry = find(store, company.id, form.get("name", ""))
@@ -64,7 +64,7 @@ class FlowsPage:
                 return self._flows_page(store, session, form, said)
             self.log({"lane": "ui", "component": "ui.portal", "event": "portal.desk", "by": session.user.id, "company": company.id,
                       "page": "workflows", "change": act})
-            return self._redirect("/admin/workflows")
+            return self._redirect(f"/admin/workflows?company={quote(company.slug)}&edit={quote(name)}" if act == "save" else "/admin/workflows")
         finally:
             store.close()
 
@@ -96,10 +96,11 @@ class FlowsPage:
         return f'<div class="sd-notice sd-notice--{kind}" role="status"><p><strong>{e(report.says)}</strong></p><ul>{"".join(lines)}</ul>{more}</div>'
 
     def _flows_page(self, store, session, form, said=(), report=None):
-        rows = []
+        rows, names = [], set()
         for c in store.list_companies():
             here = place(store, c.id, self.flow_mail)
             for w in store.list_entries(c.id, "workflow"):
+                names.add(w.name)
                 doc, on = w.settings["doc"], w.settings["on"]
                 missing = flows.fits(doc, here)
                 state = self._badge_word("Needs setup", "warn") if missing else self._badge_word("On", "accent") if on else self._badge_word("Off", "neutral")
@@ -117,10 +118,12 @@ class FlowsPage:
         if store.feature_level() < LEVEL:
             body += self._turn_on("Workflows", LEVEL)
         else:
+            free = next(n for n in ("example", *(f"example-{i}" for i in range(2, len(names) + 3))) if n not in names)
+            example = EXAMPLE.replace("example", free, 1)  # saving it as it is never replaces a workflow
             samples = [("invoice", "An invoice"), ("resume", "A resume"), ("bad-scan", "A bad scan")]
             body += (f'<section class="sd-panel"><h2>Add or change one</h2><form method="post" action="/admin/workflows/save">{self._csrf(session.csrf)}{self._box(store, form)}'
                      f'<label class="sd-field"><span class="sd-label">Workflow file</span><textarea class="sd-input sd-textarea sd-file" name="file" rows="12" '
-                     f'spellcheck="false" required>{e(form.get("file") or EXAMPLE)}</textarea><span class="sd-help">Saving under a name that exists replaces it, switched off. '
+                     f'spellcheck="false" required>{e(form.get("file") or example)}</textarea><span class="sd-help">Saving under a name that exists replaces it, switched off. '
                      f'Actions: {e(", ".join(flows.ACTIONS))}.</span></label><div class="sd-row">'
                      + self._select("sample", "Try it on", samples, form.get("sample", "invoice"))
                      + self._box_text("answers", "Webhook answers (optional)", form.get("answers", ""), placeholder="approval.status=approved")
