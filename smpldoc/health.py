@@ -38,7 +38,7 @@ PART_OF = {"engine.mail_in": "engine.mail_in", "engine.runner": "engine.runner",
            "engine.deliver": "engine.deliver", "engine.send": "engine.send", "engine.plugins": "engine.plugins", "engine.flow": "engine.flow", "ui.portal": "ui.portal", "ui.auth": "ui.portal", "ui.jobs": "ui.portal",
            "ui.people": "ui.portal", "lifecycle.upgrade": "lifecycle.upgrade"}
 # Warnings that mean a part is not working now. Others are a retry in progress, or expected (a wrong password).
-BROKEN_WARNINGS = frozenset({"SD-MAIL-101", "SD-SEND-104", "SD-UPG-101", "SD-RUN-105"})
+BROKEN_WARNINGS = frozenset({"SD-MAIL-101", "SD-SEND-104", "SD-HOOK-103", "SD-UPG-101", "SD-RUN-105"})
 CLEARS_AFTER = 3600  # seconds: a problem with nothing after it stops counting after an hour (it stays as last_problem)
 TO_CHECK = {"ok": "pass", "unknown": "pass", "off": "pass", "degraded": "warn", "down": "fail"}
 
