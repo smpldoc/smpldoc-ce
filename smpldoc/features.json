@@ -230,7 +230,7 @@
       ]
     },
     "load": {
-      "version": "1.1.1",
+      "version": "1.1.2",
       "description": "The `load` command: how busy one container is and what to change",
       "paths": [
         "smpldoc/domain/load.py",

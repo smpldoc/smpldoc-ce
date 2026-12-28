@@ -72,8 +72,8 @@ def run_load(args, store, poll_seconds, batch, out, err, now=None, pace=0, lease
         print("  relay pace     not seen yet. Your relay sets how often mail is collected; run load again once the"
               " container has collected for a while", file=out)
     if r.lease_batch and batch > r.lease_batch:
-        print(f"  warning        SMPLDOC_BATCH={batch} is more than can finish within the relay's lease ({r.lease_batch}):"
-              " mail may be handed out twice", file=out)
+        print(f"  a full pull    at least {r.lease_batch} of {batch} finish within the relay's lease; the rest is handed back"
+              " and collected next", file=out)
     print("", file=out)
     for key, text in OPTIONS.items():
         mark = ">" if key == r.advice else " "

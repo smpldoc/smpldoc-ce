@@ -66,6 +66,48 @@ class RunnerCase(unittest.TestCase):
         return [(e.step, e.outcome) for e in self.store.list_events(job.company_id, job.id)]
 
 
+class LongCollection(RunnerCase):
+    """A collection of slow documents never keeps an email past its lease."""
+
+    def setUp(self):
+        super().setUp()
+        self.now, self.lines, case = 1_800_000_000, [], self
+        self.mail.lease = 300
+
+        class Slow(PlainTextExtractor):
+            def extract(self, *args):
+                case.now += case.seconds
+                return super().extract(*args)
+        self.r = self.runner(Slow(), batch=100, clock=lambda: self.now, log=self.lines.append)
+        for n in range(10):
+            self.deliver(mail(f"Total: {n}\n", message_id=f"<{n}@x.test>"))
+
+    def back(self):
+        return [line["count"] for line in self.lines if line["event"] == "collect.handed_back"]
+
+    def test_what_cannot_begin_in_time_is_handed_back_and_done_next(self):
+        self.seconds = 60  # one more begins at 240 seconds, none after
+        summary = self.r.run_once()
+        self.assertEqual((summary.completed, summary.deferred, self.back()), (5, 5, [5]))
+        self.r.run_once()
+        jobs = self.store.list_jobs(self.acme.id)
+        self.assertEqual((len(jobs), {j.status for j in jobs}), (10, {"ready"}))
+
+    def test_a_document_longer_than_the_lease_never_stops_the_rest(self):
+        self.seconds = 1000
+        for _ in range(10):
+            self.assertEqual(self.r.run_once().completed, 1)
+        self.assertEqual(len(self.store.list_jobs(self.acme.id)), 10)
+
+    def test_a_quick_collection_and_a_source_without_a_lease_take_all(self):
+        self.seconds = 1
+        self.assertEqual(self.r.run_once().completed, 10)
+        self.mail.lease, self.seconds = None, 1000
+        for n in range(3):
+            self.deliver(mail("Total: 1\n", message_id=f"<more{n}@x.test>"))
+        self.assertEqual((self.r.run_once().completed, self.back()), (3, []))
+
+
 class HappyPath(RunnerCase):
     def test_email_becomes_a_done_job_with_values_and_exact_step_events(self):
         self.deliver(mail(attachments=[("notes.txt", "Ref: A1\n")]))

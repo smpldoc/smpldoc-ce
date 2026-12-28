@@ -44,6 +44,10 @@ def _storage_is_down(exc) -> bool:
     return isinstance(exc, StorageDown) or (isinstance(exc, OSError) and exc.errno in DISK_DOWN)
 
 
+# How much of the mail source's lease one collection may use. What is not begun by then is handed back.
+LEASE_PART = 0.8
+
+
 class _MailWaits(Exception):
     """The mail source did not hand over an email. It was given back, or its lease ends, and it comes again."""
 
@@ -113,13 +117,20 @@ class Runner:
             self._guarded(f"deliver:{job.id}", job, lambda j=job: self._deliver(j, summary), self._set_aside_forward, summary)
         for job in self.store.list_to_send():  # webhook calls a person or a crash left queued
             self._guarded(f"send:{job.id}", job, lambda j=job: self._send(j, summary), self._set_aside_send, summary)
-        down = False
+        down, begun, handled, back = False, self.clock(), 0, 0
         for message in (self.mail.poll(self.batch, collect_now=True) if collect_now else self.mail.poll(self.batch)):
+            if handled and not down and self.clock() - begun > LEASE_PART * (getattr(self.mail, "lease", None) or float("inf")):
+                self._tell_source("nack", message)  # before its lease ends, so it is first in the next collection
+                summary.deferred, back = summary.deferred + 1, back + 1
+                continue
+            handled += 1
             down = down or not self._guarded(f"mail:{message.id}", None, lambda m=message: self._ingest(m, summary),
                                              lambda _job, m=message: self._set_aside_mail(m), summary)
             if down:  # nothing can be saved: this one and the rest wait at their source
                 self._tell_source("nack", message)
                 summary.deferred += 1
+        if back:
+            self.log({"lane": "engine", "component": "engine.mail_in", "event": "collect.handed_back", "count": back})
         self._write_compared()
         self._check_flow()
         trouble = getattr(self.mail, "trouble", None)

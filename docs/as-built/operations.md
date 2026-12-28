@@ -59,7 +59,7 @@ How the container says what it is doing and recovers by itself ([OPERATIONS.md](
 
 - `tests/test_metrics.py` (`MetricsTest`, `RunLoopRecordsTest`, `ServedTest`, `ConfigTest`, `EndToEndTest`): each number says what happened; the page is off unless asked for; no line holds text from mail
 
-### `load` 1.1.1
+### `load` 1.1.2
 
 *Since 0.1.2.* `load` says how busy the container is and what to change.
 

@@ -240,7 +240,7 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
         storage=storage, storage_bucket=st_bucket, storage_region=st_region, storage_prefix=st_prefix, storage_endpoint=st_endpoint,
         data_dir=env.get("SMPLDOC_DATA_DIR", "/data"), relay_url=url, relay_token=token,
         poll_seconds=_number(env, "SMPLDOC_POLL_SECONDS", 30.0, 1, 3600, float),
-        batch=_number(env, "SMPLDOC_BATCH", 10, 1, 100, int),
+        batch=_number(env, "SMPLDOC_BATCH", 100, 1, 100, int),
         portal=portal, public_url=public_url, metrics=metrics == "on", log_level=log_level,
         bind=bind, port=_number(env, "SMPLDOC_PORT", 8080, 1, 65535, int),
         mail_source=source, s3_bucket=bucket, s3_region=region, s3_prefix=prefix, s3_endpoint=endpoint,

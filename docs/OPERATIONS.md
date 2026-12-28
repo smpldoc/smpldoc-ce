@@ -451,9 +451,9 @@ or more, so a burst twice the usual size is still taken without a backlog.
   `relay-pace.json` in the data folder (a number of seconds and a time), and `load` and the portal's
   Jobs page use it. Until a pace is seen, `load` uses `SMPLDOC_POLL_SECONDS` and says so. The hosted
   relay shows its limits at [smpldoc.com/start](https://smpldoc.com/start/).
-- **A pull must finish within the lease** (5 minutes). The relay hides mail it handed out for that
-  long, and hands out again what is not acknowledged by then. `load` caps its suggestion at what fits
-  and warns if `SMPLDOC_BATCH` is already larger.
+- **A pull stays within the lease** (5 minutes). The relay hides mail it handed out for that long. After
+  4 minutes the container begins no more emails of that pull and hands the rest back (`collect.handed_back`), so they
+  are first in the next pull. A larger `SMPLDOC_BATCH` is safe on a slow machine; `load` says how many finish.
 
 Rough numbers for one runner, at half of capacity:
 

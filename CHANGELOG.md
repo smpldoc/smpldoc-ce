@@ -27,6 +27,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Up to 100 emails a collection**, instead of 10 (`SMPLDOC_BATCH`). What a machine cannot begin within 4 minutes is handed back and comes
+  first in the next collection.
 - **A webhook whose service is away pauses, and its jobs wait** (`SD-HOOK-103`). They go out by themselves when it answers again.
 - **Uploads go on beside the other work.** Mail is collected and read while a slow bucket takes its time.
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the
