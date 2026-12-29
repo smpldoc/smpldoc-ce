@@ -11,6 +11,7 @@ with `"level": "error"`, then `"warn"`, and look up each `code`.
 | Event | Level | What happened | Fields |
 |---|---|---|---|
 | `cycle` | info | One collection and the work it brought are done | `completed`, `failed`, `held`, `skipped`, `rejected`, `deferred`, `delivered`, `delivery_failed` and more: jobs, by outcome |
+| `size` | info | How much runs at once changed: documents read together, and emails fetched ahead | `readers`, `ahead` |
 | `cycle_error` | error | A collection stopped on an unexpected error. The next one starts as usual | `error` |
 | `relay_waiting` | info | The relay said when to collect next | `seconds` |
 | `relay_error` | warn, error | The relay could not be reached, answered with an error, or refused the key | `error` |

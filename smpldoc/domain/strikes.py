@@ -23,6 +23,10 @@ class Strikes:
         self._saved()
         return self._counts[key]
 
+    def left(self, key: str) -> int:
+        """The strikes `key` has, without taking one."""
+        return self._counts.get(key, 0)
+
     def end(self, key: str) -> None:
         if self._counts.pop(key, None) is not None:
             self._saved()

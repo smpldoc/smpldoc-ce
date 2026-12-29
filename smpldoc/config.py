@@ -10,7 +10,7 @@ from smpldoc.adapters.relay_pull import validate_url
 from smpldoc.domain.deliver import valid_address
 
 KNOWN = {"SMPLDOC_DATA_DIR", "SMPLDOC_RELAY_URL", "SMPLDOC_RELAY_TOKEN", "SMPLDOC_RELAY_TOKEN_FILE",
-         "SMPLDOC_POLL_SECONDS", "SMPLDOC_BATCH", "SMPLDOC_BIND", "SMPLDOC_PORT",
+         "SMPLDOC_POLL_SECONDS", "SMPLDOC_BATCH", "SMPLDOC_PARALLEL", "SMPLDOC_BIND", "SMPLDOC_PORT",
          "SMPLDOC_MAIL_SOURCE", "SMPLDOC_S3_BUCKET", "SMPLDOC_S3_REGION", "SMPLDOC_S3_PREFIX", "SMPLDOC_S3_ENDPOINT",
          "SMPLDOC_S3_AUTHSERV_ID", "SMPLDOC_MAIL_DOMAIN", "SMPLDOC_MAX_MESSAGE_BYTES",
          "SMPLDOC_SMTP_HOST", "SMPLDOC_SMTP_PORT", "SMPLDOC_SMTP_SECURITY", "SMPLDOC_SMTP_USER", "SMPLDOC_SMTP_PASSWORD",
@@ -81,7 +81,14 @@ class Config:
     # long (0: never), and report work queued but not moving for this many minutes.
     hang_seconds: int = 1800
     stall_minutes: int = 60
+    # How many documents are read at once: "auto" fits the container (smpldoc/sizing.py), or 1 to 16.
+    parallel: str = "auto"
     relay_health: bool = False  # opt-in: tell the relay which parts work (smpldoc/relay_health.py)
+
+
+def _parallel(env):
+    raw = env.get("SMPLDOC_PARALLEL", "").strip().lower() or "auto"
+    return raw if raw == "auto" else str(_number(env, "SMPLDOC_PARALLEL", 1, 1, 16, int))
 
 
 def _number(env, name, default, low, high, kind):
@@ -247,6 +254,7 @@ def load(env: Mapping[str, str], need_relay: bool = True) -> Config:
         data_dir=env.get("SMPLDOC_DATA_DIR", "/data"), relay_url=url, relay_token=token,
         poll_seconds=_number(env, "SMPLDOC_POLL_SECONDS", 30.0, 1, 3600, float),
         batch=_number(env, "SMPLDOC_BATCH", 10, 1, 100, int),
+        parallel=_parallel(env),
         portal=portal, public_url=public_url, metrics=metrics == "on", log_level=log_level,
         bind=bind, port=_number(env, "SMPLDOC_PORT", 8080, 1, 65535, int),
         mail_source=source, s3_bucket=bucket, s3_region=region, s3_prefix=prefix, s3_endpoint=endpoint,
