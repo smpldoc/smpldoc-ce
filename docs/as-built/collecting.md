@@ -3,7 +3,7 @@
 How documents get into the container. Every source implements the same port, `MailIn` (list, fetch, acknowledge, give back),
 and passes the same contract, `MailInContract` in `tests/contracts.py`.
 
-### `mail-in-relay` 1.2.4
+### `mail-in-relay` 1.3.0
 
 *Since 0.1.0.* Pulls mail from a relay over HTTPS ([RELAY_PROTOCOL.md](../RELAY_PROTOCOL.md)).
 

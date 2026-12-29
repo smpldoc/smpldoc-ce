@@ -45,7 +45,7 @@ How a job leaves the container. It goes only to a place an operator named.
 - `tests/test_reading_types.py` (`HandOnTest`): the files go only to a webhook that asks for them
 - `tests/test_webhook_out.py` (`WebhookOutTest`): each kind of answer is a success, a refusal or worth another try, and an error says nothing from the answer
 
-### `plugins` 0.6.1
+### `plugins` 0.6.2
 
 *Since 0.1.4.* Checks, tests and runs each action of a module in its own process ([PLUGINS.md](../PLUGINS.md)).
 

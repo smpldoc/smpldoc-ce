@@ -55,7 +55,25 @@ How the container says what it is doing and recovers by itself ([OPERATIONS.md](
 - `tests/test_load.py` (`MeasureTest`, `AdviceTest`, `ReportTextTest`): the numbers are right for known histories, and the advice fits inside the relay's lease
 - `tests/test_cli_admin.py` (`AdminCliTest`): the command reads every company and refuses bad input
 
-### `self-healing` 1.1.0
+### `work-ahead` 1.0.0
+
+*Since 0.3.0.* Fetches the next emails from the relay and reads their documents while the engine works on one
+([OPERATIONS.md](../OPERATIONS.md#several-emails-at-once)).
+
+- The engine takes every email in order and is the only one that writes. The jobs and their steps are the same as one at a time.
+- How many documents are read at once comes from the container's processors and free memory, at most 8, worked out before each
+  collection. `SMPLDOC_PARALLEL` sets it, and `1` turns it off.
+- At most 32 MB of email is held ahead of the engine.
+- A document that could not be read beside others is read again alone.
+- Mail that is held, too large or for nobody is not read ahead. Files from a watched folder and mail from a bucket come one at a time.
+- An email is acknowledged after its job is saved, and before the cycle ends.
+- After a crash the container works on one email with nothing beside it for 15 minutes.
+
+**Expected tests**
+
+- `tests/test_ahead.py` (`SameWork`, `Trouble`, `Crashes`, `Helper`, `Sizing`): the same jobs in the same order as one at a time; three emails and three documents really overlap; a crash sets aside only the guilty email; the size follows the container's limits
+
+### `self-healing` 1.2.0
 
 *Since 0.1.4.* Keeps one bad job, a hang or a stuck queue from stopping the rest.
 

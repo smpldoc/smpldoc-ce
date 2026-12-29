@@ -1,7 +1,7 @@
 {
   "features": {
     "entrypoint": {
-      "version": "1.10.2",
+      "version": "1.11.0",
       "description": "`python -m smpldoc` and its commands",
       "paths": [
         "smpldoc/__init__.py",
@@ -13,7 +13,7 @@
       ]
     },
     "config": {
-      "version": "1.4.2",
+      "version": "1.5.0",
       "description": "Settings from environment variables, secrets from files, unknown names are errors",
       "paths": [
         "smpldoc/config.py"
@@ -34,7 +34,7 @@
       ]
     },
     "runner": {
-      "version": "1.8.1",
+      "version": "1.9.0",
       "description": "Ingest, extract, bundle, rules and finish, with retries, step events and resume after a crash",
       "paths": [
         "smpldoc/domain/runner.py",
@@ -53,7 +53,7 @@
       ]
     },
     "mail-in-relay": {
-      "version": "1.2.4",
+      "version": "1.3.0",
       "description": "Pull mail from a relay",
       "paths": [
         "smpldoc/adapters/relay_pull.py",
@@ -350,8 +350,16 @@
         "smpldoc/report.py"
       ]
     },
+    "work-ahead": {
+      "version": "1.0.0",
+      "description": "Fetch and read the next emails beside the one being worked on, as many as the container's processors and memory allow",
+      "paths": [
+        "smpldoc/domain/ahead.py",
+        "smpldoc/sizing.py"
+      ]
+    },
     "self-healing": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Set aside a job that keeps breaking, refuse mail over the size limit, end a hung engine, report work that stops moving",
       "paths": [
         "smpldoc/watchdog.py",
@@ -367,7 +375,7 @@
       ]
     },
     "plugins": {
-      "version": "0.6.1",
+      "version": "0.6.2",
       "description": "A plugin manager: checks, tests and runs each action of a module in its own process; a broken action pauses alone",
       "paths": [
         "smpldoc/domain/plugins.py",

@@ -539,6 +539,11 @@ class PluginMailIn:
     def _for(self, message):
         return self.host if self.host is not None and self.host.owns(message) else self.mail
 
+    def beside(self, message):
+        """Whether this one can be fetched while others are. A plugin's files come one at a time."""
+        beside = getattr(self.mail, "beside", None)
+        return beside is not None and self._for(message) is self.mail and beside(message)
+
     def fetch(self, message):
         return self._for(message).fetch(message)
 
