@@ -16,7 +16,7 @@ The program, its settings and the ways to run it.
 - `tests/test_main.py` (`CliTest`, `JobsCliTest`, `EndToEndTest`): each command gives its exit code, and the real program starts, works and stops
 - `tests/test_status.py` (`StatusTest`): a new container says to link first, and a working one has no next step
 
-### `config` 1.5.0
+### `config` 1.6.0
 
 *Since 0.1.0.* Settings from environment variables, secrets from files ([CONFIG.md](../CONFIG.md)).
 
