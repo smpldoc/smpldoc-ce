@@ -238,7 +238,7 @@
       ]
     },
     "portal": {
-      "version": "1.12.0",
+      "version": "1.12.1",
       "description": "The web portal: folders, documents beside their values, uploads and job moves; the setup pages for admins",
       "paths": [
         "smpldoc/portal/__init__.py",
