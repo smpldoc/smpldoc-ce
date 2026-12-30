@@ -118,6 +118,10 @@ again. Either guard leaves the job `ready` and says why in its history (`loop` o
 | No final answer within the `wait=` time | Checked back until then | The `on-fail` choice |
 | The webhook was deleted | No | The job stays ready |
 
+**When the service is away.** After it could not be reached for 3 jobs in a row, the webhook pauses for 5 minutes (`SD-HOOK-103`).
+Jobs for it wait in the queue. Then one job tries, once: when the service answers, all of them follow by themselves, and when it
+does not, the pause starts again and the job keeps its place. Only the first 3 jobs take the `on-fail` choice. Other webhooks carry on.
+
 The job's error and history say which one happened (`HookUnreachable`, `HookRefused`, `HookBadAnswer`,
 `HookTimedOut`, `NoSuchHook`). Nothing the service answered is stored apart from the kept keys. Every send, answer and
 failure is a journal event, so it can be replayed ([ARCHITECTURE.md](ARCHITECTURE.md#the-journal)). The log says

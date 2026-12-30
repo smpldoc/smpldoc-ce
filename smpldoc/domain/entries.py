@@ -1,4 +1,5 @@
-"""What an operator names in a mailbox besides rules and targets: tags, folders, and where to say that something is held.
+"""What an operator names in a mailbox besides rules and targets: tags, folders, workflows (domain/flows.py), and where to say
+that something is held.
 
 They share one kind of journal event (`entry.put`, `entry.deleted`), so a new kind of entry needs no new event. Each kind
 has one check here, used by the commands and the portal alike. Pure.
@@ -8,12 +9,12 @@ folder that takes it, by the +tag on the address it was sent to, then by who sen
 import re
 from typing import Mapping, Sequence
 
-from . import doctype
+from . import doctype, flows
 from .deliver import valid_address, valid_name
 
-KINDS = ("tag", "folder", "notice")
+KINDS = ("tag", "folder", "notice", "workflow")
 HELD = "held"  # the one notice there is
-MAX_ENTRIES = {"tag": doctype.MAX_TAGS, "folder": 200, "notice": 1}
+MAX_ENTRIES = {"tag": doctype.MAX_TAGS, "folder": 200, "notice": 1, "workflow": 20}
 MAX_LIST = 50
 # Values smpldoc adds itself, beside the ones read from a document. No label or webhook can make a name with this prefix.
 PREFIX = "smpldoc."
@@ -32,6 +33,8 @@ def validate(kind: str, name: str, settings: Mapping) -> dict:
         if name != HELD or set(settings) != {"target"} or not valid_name(settings["target"]):
             raise ValueError("a notice says which forward target hears that something is held")
         return {"target": settings["target"]}
+    if kind == "workflow":
+        return flows.validate_entry(name, settings)
     raise ValueError(f"an entry is one of {', '.join(KINDS)}")
 
 

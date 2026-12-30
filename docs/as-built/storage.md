@@ -81,7 +81,7 @@ Where everything is kept, and how nothing changes without a record ([ARCHITECTUR
 
 - `tests/test_storage_copy.py` (`StorageCopy`, `R2Region`): both directions carry everything and can be restored; each refusal writes no journal
 
-### `feature-level` 1.3.0
+### `feature-level` 1.4.0
 
 *Since 0.1.2.* Lets an operator go back to the release before ([UPGRADES.md](../UPGRADES.md#feature-level)).
 

@@ -6,8 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **One answer on `/health`**: `working`, or `needs repair` with each part, what happened and what to do (`docs/OPERATIONS.md`,
+  "One answer"). The container proves it with a sample document of its own, which goes from an email to a result every 30 minutes
+  and never shows as a job. A stopped reader or a full disk is named without waiting for mail. With bucket storage it
+  writes one small object, `check/sample`.
+- **A relay that fails now and then is said** (`SD-MAIL-106`), also when a collection in between worked.
+- **Workflows** (`docs/WORKFLOWS.md`): a file that takes a document through up to 5 steps, such as write it to a bucket, ask another app, then
+  forward it. Saving names each mistake by step and line, **Try it** runs the whole workflow on a sample and sends nothing, and a file moves
+  from one container to another without its keys. Workflows need feature level 5 (`docs/UPGRADES.md`).
+- **System health in the portal**, for admins: the answer on top, then each part with what to do, and **Check now**.
+- **A Grafana dashboard and guide** (`docs/GRAFANA.md`), and one number to alert on, `smpldoc_healthy`.
+- **An AI app can ask "is smpldoc healthy?"** with a fourth read-only tool, `system_health` (`docs/ASK_AI.md`).
+
+### Removed
+
+- **Health is no longer sent to the relay.** `SMPLDOC_RELAY_HEALTH` does nothing now, so nothing about your container shows on
+  smpldoc.com. A container that still has it starts as before; remove the setting when you can.
+
 ### Changed
 
+- **Up to 100 emails a collection**, instead of 10 (`SMPLDOC_BATCH`). What a machine cannot begin within 4 minutes is handed back and comes
+  first in the next collection.
+- **A webhook whose service is away pauses, and its jobs wait** (`SD-HOOK-103`). They go out by themselves when it answers again.
+- **Uploads go on beside the other work.** Mail is collected and read while a slow bucket takes its time.
 - **Several emails at once.** While one email is worked on, the next ones are fetched from the relay and their documents
   read beside it. How many fits the container's processors and memory by itself; `SMPLDOC_PARALLEL` sets it by hand. Jobs keep
   their order and show the same steps (`docs/OPERATIONS.md`, "Several emails at once").

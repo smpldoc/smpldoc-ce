@@ -195,9 +195,9 @@ class ReportTextTest(unittest.TestCase):
         out = self.run_load(self.burst(900, extract=0.1), poll_seconds=600, batch=100)
         self.assertIn("also lower SMPLDOC_POLL_SECONDS", out)
 
-    def test_the_lease_caps_the_batch_and_a_too_large_batch_is_flagged(self):
+    def test_the_lease_caps_the_suggestion_and_a_full_pull_is_explained(self):
         out = self.run_load(self.burst(90, extract=9.3), poll_seconds=30, batch=50, pace=1200, lease=300)
-        self.assertIn("SMPLDOC_BATCH=50 is more than can finish within the relay's lease (30)", out)
+        self.assertIn("at least 30 of 50 finish within the relay's lease; the rest is handed back", out)
         self.assertIn("Set SMPLDOC_BATCH=30: more would not finish within the relay's lease", out)
         self.assertIn("shorten the slowest step (extract)", out)
 

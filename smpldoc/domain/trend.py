@@ -1,7 +1,12 @@
-"""Is reading documents going worse than it should (docs/OPERATIONS.md, "Documents that cannot be read")?
+"""Trouble that one line of the log does not show. Kept in memory only.
+
+Is reading documents going worse than it should (docs/OPERATIONS.md, "Documents that cannot be read")?
 
 One unreadable file is that file's trouble. Several among the last few point at the reader, or at the scanner that
-made them, and a person should look. Fed by the log lines the runner writes for each document; kept in memory only.
+made them, and a person should look. Fed by the log lines the runner writes for each document.
+
+Does collecting mail fail again and again (docs/OPERATIONS.md, "One answer")? Each failure clears when the next
+collection works, so a connection that drops every few minutes would look well most of the time.
 """
 import threading
 import time
@@ -30,3 +35,28 @@ class ReadingTrend:
         with self._lock:
             bad = [at for at, read in self._last if not read and now - at < SECONDS]
         return (CODE, bad[-1]) if len(bad) >= BAD else None
+
+
+class CollectTrend:
+    """Counts separate failures: one outage, however long, is one."""
+    TIMES, CODE = 3, "SD-MAIL-106"  # 3 separate failures among the last 20 tries, within a day
+    WORKED = frozenset({"cycle", "relay_waiting", "collect_now_used_up"})  # the relay or the bucket answered
+
+    def __init__(self, wall=time.time):
+        self._wall, self._lock = wall, threading.Lock()
+        self._last = deque(maxlen=LAST)  # (time, did it start to fail here)
+        self._failing = False
+
+    def observe(self, fields):
+        failed = fields.get("event") in ("relay_error", "inbox_error")
+        if not failed and fields.get("event") not in self.WORKED:
+            return
+        with self._lock:
+            self._last.append((self._wall(), failed and not self._failing))
+            self._failing = failed
+
+    def problem(self):
+        now = self._wall()
+        with self._lock:
+            began = [at for at, start in self._last if start and now - at < SECONDS]
+        return (self.CODE, began[-1]) if len(began) >= self.TIMES else None

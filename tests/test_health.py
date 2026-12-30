@@ -32,6 +32,13 @@ class HealthTest(unittest.TestCase):
     def status(self, part):
         return self.health.snapshot()[part]["status"]
 
+    def test_a_paused_webhook_is_named_and_not_the_job_that_failed_before_it(self):
+        h = Health()
+        h.watch("engine.send", lambda: ("SD-HOOK-103", 1.0), only=False)
+        h.observe({"component": "engine.send", "event": "step.failed", "level": "error", "code": "SD-HOOK-102"})
+        h.observe({"component": "engine.send", "event": "hook.paused", "level": "warn", "code": "SD-HOOK-103"})
+        self.assertEqual(h.snapshot()["engine.send"]["code"], "SD-HOOK-103")
+
     def test_every_part_is_unknown_until_it_reports_and_unconfigured_parts_are_off(self):
         health = Health(clock=self.clock, off=("engine.deliver",))
         snap = health.snapshot()

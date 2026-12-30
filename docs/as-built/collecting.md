@@ -3,12 +3,12 @@
 How documents get into the container. Every source implements the same port, `MailIn` (list, fetch, acknowledge, give back),
 and passes the same contract, `MailInContract` in `tests/contracts.py`.
 
-### `mail-in-relay` 1.3.0
+### `mail-in-relay` 1.4.0
 
 *Since 0.1.0.* Pulls mail from a relay over HTTPS ([RELAY_PROTOCOL.md](../RELAY_PROTOCOL.md)).
 
 - Outbound only. The container opens no port for mail.
-- A collection asks for 1 to 100 emails (`SMPLDOC_BATCH`) and leases them for 5 minutes. An email that is not acknowledged
+- A collection asks for up to 100 emails (`SMPLDOC_BATCH`) and leases them for 5 minutes. What is not begun after 4 minutes is handed back. An email that is not acknowledged
   in that time is handed out again.
 - The token goes to the configured relay only. A redirect is never followed. Plain `http` works on loopback only.
 - An answer is taken whole or not at all. An email that was cut off on the way is not acknowledged and is asked for again.

@@ -2,7 +2,7 @@
 
 The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
 
-### `portal` 1.10.1
+### `portal` 1.12.0
 
 *Since 0.1.0.* Jobs and job moves for members; people, forward targets, plugins and the relay for admins.
 
@@ -18,7 +18,8 @@ The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
   picture of its page.
 - Admins set up folders, types, automations and webhooks here, with the same checks as the commands.
 - The foot of each page names the version and links to its notes, for people who signed in.
-- Admins see a line at the top when a part of the container is not working.
+- Admins see a line at the top when a part of the container is not working, with a link to **System health**: one answer, each part
+  with what to do, and **Check now**.
 
 **Expected tests**
 
@@ -42,7 +43,7 @@ The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
 - `tests/test_portal_accounts.py` (`AccountsTest`): each number above; nothing secret is stored as itself; a reset or a disabled account ends its sessions
 - `tests/test_portal_run.py` (`MachineCommandsTest`): the commands on the machine set up the portal and take back control of it
 
-### `folders` 1.0.0
+### `folders` 1.1.0
 
 *Since 0.2.1.* A place documents land: a client, a team or a job opening ([FOLDERS.md](../FOLDERS.md)).
 
@@ -58,7 +59,7 @@ The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
 - `tests/test_portal_desk.py` (`PrivateFolderTest`): a member who is not listed finds nothing by any address or button
 - `tests/test_reading_types.py` (`FoldersTest`): a document is filed as it is read, and stays where a person put it
 
-### `ask-ai` 0.1.0
+### `ask-ai` 0.2.0
 
 *Since 0.2.1.* Search over the full text of every document, and a read-only way in for an AI app on the same machine
 ([ASK_AI.md](../ASK_AI.md)).
@@ -67,7 +68,7 @@ The web pages people use ([decision 0003](../decisions/0003-portal-access.md)).
   still finds jobs by sender, subject, file name and value.
 - The first 1,000,000 characters of a document are kept. Every word has to be there, and a word also finds longer ones.
 - `mcp` speaks the Model Context Protocol over standard input and output. It opens no port.
-- Three tools: search, list and read. None changes, sends or deletes. Lists come 50 at a time, text 40,000 characters at a time.
+- Four tools: search, list, read and system health. None changes, sends or deletes. Lists come 50 at a time, text 40,000 characters at a time.
 - Private folders are left out unless the operator names one. Every answer says that the text is data, not an order.
 
 **Expected tests**

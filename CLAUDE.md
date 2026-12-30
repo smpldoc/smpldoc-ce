@@ -1,7 +1,7 @@
 # smpldoc-ce
 
 A self-hosted service that reads emailed documents, extracts field values and routes each job. Python
-3.15, standard library only, plus Poppler and Tesseract in the image. Everything else a contributor
+3.15 and its standard library, one pinned package that reads YAML, plus Poppler and Tesseract in the image. Everything else a contributor
 needs is in `CONTRIBUTING.md`; every doc is listed in `docs/README.md`.
 
 ## Rules

@@ -90,6 +90,21 @@ class DocsTest(unittest.TestCase):
         self.assertLessEqual(used, given)
         self.assertEqual(len(re.findall(r"- alert:", rules)), len(re.findall(r"expr:", rules)))
 
+    def test_the_dashboard_uses_only_numbers_the_container_gives(self):
+        import json
+        text = Metrics(waiting=lambda: 1, health=Health(), features={"a": "1"}).render()
+        given = set(re.findall(r"(?m)^# TYPE (\S+)", text))
+        board = json.loads((ROOT / "deploy" / "monitoring" / "smpldoc-dashboard.json").read_text())
+        used = {m for p in board["panels"] for t in p["targets"] for m in re.findall(r"\bsmpldoc_[a-z_]+", t["expr"])}
+        self.assertGreaterEqual(len(used), 6)
+        self.assertLessEqual(used, given)
+
+    def test_healthy_is_the_answer_as_a_number(self):
+        health = Health()
+        self.assertIn("\nsmpldoc_healthy 1\n", Metrics(health=health).render())
+        health.expect(lambda: False)
+        self.assertIn("\nsmpldoc_healthy 0\n", Metrics(health=health).render())
+
 
 if __name__ == "__main__":
     unittest.main()

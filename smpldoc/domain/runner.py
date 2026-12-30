@@ -16,13 +16,14 @@ from . import ahead as ahead_mod
 from . import bundle_writer
 from . import doctype
 from . import entries
+from . import flows
 from . import hooks
 from . import known_fields as kf
 from . import plugins as plugins_mod
 from . import reading as rd
 from . import word_file
 from .deliver import build_outgoing
-from .errors import ForwardError, IntegrationError, MessageTooLarge, RuleTimeout, SmpldocError, StorageDown
+from .errors import ForwardError, HookUnreachable, IntegrationError, MessageTooLarge, RuleTimeout, SmpldocError, StillRunning, StorageDown
 from .intake import parse_mail, slug_from_recipient
 from .models import Attachment, Document, Inbound, NewDocument, NewValue, OutgoingMail
 from . import rules as rules_mod
@@ -44,6 +45,10 @@ class StepFailed(SmpldocError):
 
 def _storage_is_down(exc) -> bool:
     return isinstance(exc, StorageDown) or (isinstance(exc, OSError) and exc.errno in DISK_DOWN)
+
+
+# How much of the mail source's lease one collection may use. What is not begun by then is handed back.
+LEASE_PART = 0.8
 
 
 class _MailWaits(Exception):
@@ -97,6 +102,9 @@ class Runner:
         self.index = index  # search over the full text (adapters/text_index.py): put(company, job, document, file name, text)
         self.to_pdf = to_pdf  # to_pdf(kind, bytes): a scan as a searchable PDF, or b""
         self.pick = pick or plugins_mod.pick  # which file names a plugin's pattern takes
+        self._uploads = {}  # job id -> the attempt that is running beside the engine
+        # The same pause for each webhook: (company, name, address) -> [failures in a row, paused until, since (wall time)]
+        self._hooks = {}
         self._checks = {}  # job id -> (checks done, next check time) for slow webhooks; a restart checks at once
         self.max_message_bytes = max_message_bytes
         self.strikes = strikes if strikes is not None else Strikes()  # docs/OPERATIONS.md
@@ -117,11 +125,16 @@ class Runner:
             self._guarded(f"deliver:{job.id}", job, lambda j=job: self._deliver(j, summary), self._set_aside_forward, summary)
         for job in self.store.list_to_send():  # webhook calls a person or a crash left queued
             self._guarded(f"send:{job.id}", job, lambda j=job: self._send(j, summary), self._set_aside_send, summary)
-        down = False
+        down, begun, handled, back = False, self.clock(), 0, 0
         messages = self.mail.poll(self.batch, collect_now=True) if collect_now else self.mail.poll(self.batch)
         self._start_ahead(messages)
         try:
             for message in messages:
+                if handled and not down and self.clock() - begun > LEASE_PART * (getattr(self.mail, "lease", None) or float("inf")):
+                    self._tell_source("nack", message)  # before its lease ends, so it is first in the next collection
+                    summary.deferred, back = summary.deferred + 1, back + 1
+                    continue
+                handled += 1
                 if self._ahead is not None:
                     self._ahead.reached(message)
                 down = down or not self._guarded(f"mail:{message.id}", None, lambda m=message: self._ingest(m, summary),
@@ -134,6 +147,8 @@ class Runner:
             if self._ahead is not None:
                 self._ahead.stop()
                 self._ahead = None
+        if back:
+            self.log({"lane": "engine", "component": "engine.mail_in", "event": "collect.handed_back", "count": back})
         self._write_compared()
         self._check_flow()
         trouble = getattr(self.mail, "trouble", None)
@@ -249,6 +264,7 @@ class Runner:
 
     def _set_aside_send(self, job):
         self._checks.pop(job.id, None)
+        self._uploads.pop(job.id, None)
         self.store.add_event(job.company_id, job.id, "send", "failed", LIMIT, "Quarantined")
         self.store.settle_send(job.company_id, job.id, False, status="held", error="Quarantined")
 
@@ -410,7 +426,9 @@ class Runner:
             if self.bundles is not None:
                 self._retry(job, "bundle", lambda: self._bundle(job, values, readings), detail=lambda note: note)
             wait = asked is not None and asked.hold  # a person looks before any rule acts
-            decision = rules_mod.Decision("move", "hold") if wait else self._decide(job, [(v.name, v.value) for v in values])
+            pairs = [(v.name, v.value) for v in values]
+            flow, decision = (None, rules_mod.Decision("move", "hold")) if wait else self._start_flow(job, pairs)
+            decision = decision or self._decide(job, pairs)
             status = "ready" if decision.kind == "conflict" else STATUS_FOR.get(decision.action, "ready")
             forward = decision.target if decision.kind == "move" and decision.action == "forward" else ""
             send = decision.target if decision.kind == "move" and decision.action == "send" else ""
@@ -418,6 +436,7 @@ class Runner:
             self._retry(job, "finish", lambda: self.store.complete_job(job.company_id, job.id, values, status=status,
                                                                        conflict=conflict, forward_target=forward,
                                                                        send_hook=send))
+            self._flow_over(job, flow, decision)
             self._saved()
             summary.completed += 1
             self._index(job, texts)
@@ -591,15 +610,81 @@ class Runner:
             self.store.add_event(job.company_id, job.id, "rules", "ok", 1, "none")
             return rules_mod.Decision("none")
         docs = self.store.list_documents(job.company_id, job.id)
-        body = next((self.blob.get(job.company_id, d.blob_key).decode("utf-8", "replace") for d in docs if d.kind == "body"), "")
-        facts = rules_mod.Facts(job.sender, job.recipient, job.subject, body[:rules_mod.MAX_BODY],
-                                tuple((d.filename, d.content_type) for d in docs if d.kind != "body"), tuple(values))
+        facts = self._facts(job, docs, values)
         try:
             decision = self._retry(job, "rules", lambda: self.evaluate(rules, facts),
                                    detail=lambda d: veto(d) or (d.action if d.kind == "move" else d.kind))
         except StepFailed:
             return rules_mod.Decision("none")
         return rules_mod.Decision("none") if veto(decision) else decision
+
+    def _facts(self, job, docs, values):
+        body = next((self.blob.get(job.company_id, d.blob_key).decode("utf-8", "replace") for d in docs if d.kind == "body"), "")
+        return rules_mod.Facts(job.sender, job.recipient, job.subject, body[:rules_mod.MAX_BODY],
+                               tuple((d.filename, d.content_type) for d in docs if d.kind != "body"), tuple(values))
+
+    # ---- workflows (docs/WORKFLOWS.md) ------------------------------------------------------
+    # A workflow uses the moves every job has: a step that sends queues the job, and its answer takes the next step. Where a
+    # job is comes from its history and from the step that answers, so a restart in between carries on.
+    def _matching(self, job, rules, values):
+        """The ids of the rules that match. Raises StepFailed when they cannot be evaluated."""
+        docs = self.store.list_documents(job.company_id, job.id)
+        facts = self._facts(job, docs, values)
+        return self._retry(job, "rules", lambda: self.evaluate(rules, facts), detail=lambda d: "workflow").matched
+
+    def _flow_event(self, job):
+        return next((e for e in reversed(self.store.list_events(job.company_id, job.id)) if e.step == "workflow" and e.outcome in ("started", "ok")), None)
+
+    def _start_flow(self, job, values):
+        """(the workflow's name, its first move), or (None, None) when none starts. Two that match move nothing: a person decides."""
+        docs = [w.settings["doc"] for w in self.store.list_entries(job.company_id, "workflow") if w.settings["on"]]
+        try:
+            started = self._matching(job, flows.start_rules(docs), values) if docs else ()
+            if len(started) > 1:
+                self.store.add_event(job.company_id, job.id, "workflow", "held", 1, "more than one starts: " + ", ".join(sorted(started)))
+                return None, rules_mod.Decision("move", "hold")
+            if started:
+                self.store.add_event(job.company_id, job.id, "workflow", "started", 1, started[0])
+                return started[0], self._flow_step(job, next(d for d in docs if d["name"] == started[0]), -1, values)
+        except StepFailed:
+            self.store.add_event(job.company_id, job.id, "workflow", "held", 1, "its conditions could not be checked")
+            return None, rules_mod.Decision("move", "hold")
+        last = self._flow_event(job)
+        if last is not None and last.outcome == "started":  # read again, and now none starts
+            self.store.add_event(job.company_id, job.id, "workflow", "ok", 1, "ended")
+        return None, None
+
+    def _flow_step(self, job, doc, after, values):
+        """The move of the next step whose `if` matches. At the end the job is ready."""
+        rules = flows.step_rules(doc, after)
+        n, skipped = flows.next_step(doc, after, self._matching(job, rules, values) if rules else ())
+        for s in skipped:
+            self.store.add_event(job.company_id, job.id, "workflow", "skipped", 1, f"{doc['name']}: step {s + 1}")
+        if n is None:
+            return rules_mod.Decision("move", "review")
+        step = doc["steps"][n]
+        return rules_mod.Decision("move", flows.ACTIONS[step["uses"]].move, flows.names_of(step))
+
+    def _flow_over(self, job, name, decision):
+        """Say in the history that the workflow is done, once its last move is saved."""
+        if name is not None and decision.action != "send":
+            self.store.add_event(job.company_id, job.id, "workflow", "ok", 1, name)
+
+    def _flow_answered(self, job, target, values):
+        """(the workflow's name, its next move) after this webhook or plugin answered, or (None, None) when no workflow sent the job there."""
+        last = self._flow_event(job)
+        if last is None or last.outcome != "started":
+            return None, None
+        doc = next((w.settings["doc"] for w in self.store.list_entries(job.company_id, "workflow") if w.name == last.detail), None)
+        n = flows.place_of(doc, target) if doc is not None else None
+        try:
+            if n is not None:
+                return last.detail, self._flow_step(job, doc, n, values)
+            why = "the workflow was changed while this job was on its way"
+        except StepFailed:
+            why = "its conditions could not be checked"
+        self.store.add_event(job.company_id, job.id, "workflow", "held", 1, why)
+        return last.detail, rules_mod.Decision("move", "hold")
 
     # ---- deliver --------------------------------------------------------------------------
     def _deliver(self, job, summary: RunSummary) -> None:
@@ -685,6 +770,11 @@ class Runner:
             return fail("NotConfigured", on_fail)
         if job.send_poll:
             return self._check_back(job, hook, on_fail, fail, summary)
+        key = (job.company_id, hook.name, hook.url)
+        failures, until, _since = self._hooks.get(key, (0, None, 0))
+        if until is not None and self.clock() < until:
+            summary.waiting += 1
+            return  # this webhook is paused (SD-HOOK-103): the job waits in the queue
         docs = self.store.list_documents(job.company_id, job.id)
         if hooks.sends_files(hook) and sum(d.size for d in docs if d.kind != "body") > self.max_forward_bytes:
             self.store.add_event(job.company_id, job.id, "send", "failed", 1, "TooLarge")
@@ -704,9 +794,22 @@ class Runner:
         try:
             kind, got, retry_after = self._retry(
                 job, "send", call, outcome=lambda r: "waiting" if r[0] == "wait" else "ok",
-                detail=lambda r: "" if r[0] == "wait" or not r[1] else f"{len(r[1])} values kept")
+                detail=lambda r: "" if r[0] == "wait" or not r[1] else f"{len(r[1])} values kept", probe=until is not None)
         except StepFailed as failure:
+            if str(failure) != HookUnreachable.__name__:  # it answered, only not well: that is about this job
+                self._hook_answers(key, hook)
+                return fail(str(failure), on_fail)
+            if failures + 1 >= self.pause_after:
+                self._hooks[key] = [failures + 1, self.clock() + self.pause_seconds, self._hooks.get(key, (0, None, 0))[2] or time.time()]
+                self.log({"lane": "engine", "component": "engine.send", "company": job.company_id, "hook": hook.name, "event": "hook.paused",
+                          "level": "warn", "code": "SD-HOOK-103", "failures": failures + 1, "seconds": self.pause_seconds})
+            else:
+                self._hooks[key] = [failures + 1, None, 0]
+            if until is not None:  # the one try after a pause: the job keeps its place in the queue
+                summary.waiting += 1
+                return
             return fail(str(failure), on_fail)
+        self._hook_answers(key, hook)
         if kind == "wait":
             now = int(self.clock())
             self.store.wait_send(job.company_id, job.id, got, now + hooks.WAITS[hook.wait])
@@ -715,11 +818,25 @@ class Runner:
             return
         self._answered(job, hook, got, summary)
 
+    def _hook_answers(self, key, hook) -> None:
+        """The webhook answered: forget its failures, and say so after a pause."""
+        failures, until, _since = self._hooks.pop(key, (0, None, 0))
+        if until is not None:
+            self.log({"lane": "engine", "component": "engine.send", "company": key[0], "hook": hook.name, "event": "hook.back", "failures": failures})
+
+    def paused_hooks(self):
+        """For /health: (code, since) while a webhook is paused, else None. One removed or set up anew does not count."""
+        since = [at for _n, until, at in list(self._hooks.values()) if until is not None and self.clock() - until < 3600]
+        return ("SD-HOOK-103", min(since)) if since else None
+
     def _upload(self, job, plugin, fail, summary: RunSummary) -> None:
         """Send to a plugin's upload action (docs/modules/s3.md, Put): write the job's files (and values) at the paths its template gives, then
         let the rules that read `<plugin>.files` move the job on, as after a webhook's answer. Any failure
         holds the job for a person. Events record counts and error class names only."""
         cid = job.company_id
+        if job.id not in self._uploads and getattr(self.outputs, "busy", lambda p: False)(plugin):
+            summary.waiting += 1
+            return  # another job's upload is still running: this one waits its turn in the queue
         docs = [d for d in self.store.list_documents(cid, job.id) if d.kind != "body"]
         values = [(v.name, v.value) for v in self.store.list_field_values(cid, job.id)]
         fields = {"company": self.store.get_company(cid).slug, "job": job.id, "created": job.created_at, "plugin": plugin.name}
@@ -738,7 +855,11 @@ class Runner:
         items = [(key, self.blob.get(cid, ref.blob_key) if isinstance(ref, Document) else ref) for key, ref in plan]
         try:
             written = self._retry(job, "send", lambda: self.outputs.put(plugin, items) if items else 0,
-                                  detail=lambda n: f"{n} file{'' if n == 1 else 's'} written")
+                                  detail=lambda n: f"{n} file{'' if n == 1 else 's'} written", first=self._uploads.pop(job.id, 1))
+        except StillRunning as running:  # it goes on beside the engine; a later cycle takes its answer
+            self._uploads[job.id] = running.attempt
+            summary.waiting += 1
+            return
         except StepFailed as failure:
             return fail(str(failure), "held")
         self._answered(job, plugin, [(f"{plugin.name}.files", str(written))], summary)
@@ -792,7 +913,9 @@ class Runner:
                     return "limit"
             return ""
 
-        decision = self._decide(job, values, rules, veto) if rules else rules_mod.Decision("none")
+        flow, decision = self._flow_answered(job, hook.name, values)
+        if decision is None:
+            decision = self._decide(job, values, rules, veto) if rules else rules_mod.Decision("none")
         move = decision.action if decision.kind == "move" else ""
         self.store.settle_send(cid, job.id, True, [NewValue("", name, value) for name, value in kept],
                                status=STATUS_FOR.get(move, "ready"),
@@ -800,22 +923,33 @@ class Runner:
                                forward_target=decision.target if move == "forward" else "",
                                send_hook=decision.target if move == "send" else "")
         summary.sent += 1
+        self._flow_over(job, flow, decision)
         if move == "forward":
             self._deliver(self.store.get_job(cid, job.id), summary)
+        if move == "send" and flow is not None:  # each step sends somewhere else, so this ends
+            self._send(self.store.get_job(cid, job.id), summary)
         # a send to the next webhook goes out on the next cycle
 
     # ---- retries --------------------------------------------------------------------------
-    def _retry(self, job, step, action, detail=lambda result: "", outcome=lambda result: "ok"):
+    def _retry(self, job, step, action, detail=lambda result: "", outcome=lambda result: "ok", first=1, probe=False):
+        """`first`: the attempt to go on from. `probe`: one try, which gives nothing up when it fails."""
         retry_code, failed_code = STEP_CODES[step]
         where = {"trace": job.id, "company": job.company_id, "step": step}
-        for attempt in range(1, self.max_attempts + 1):
+        for attempt in range(first, self.max_attempts + 1):
             self.pulse()
             started = self.clock()
             try:
                 result = action()
+            except StillRunning as running:
+                running.attempt = attempt
+                raise
             except Exception as exc:  # a crash (BaseException) is deliberately not caught
                 name = type(exc).__name__  # the message may hold document text: never store it
                 ms = int((self.clock() - started) * 1000)
+                if probe and not getattr(exc, "permanent", False):
+                    self.log({"lane": "engine", "component": f"engine.{step}", **where, "event": "step.retry", "level": "warn", "code": retry_code,
+                              "span": f"{step}#{attempt}", "attempt": attempt, "ms": ms, "error": name})
+                    raise StepFailed(name) from None
                 if attempt == self.max_attempts or getattr(exc, "permanent", False):
                     self.log({"lane": "engine", "component": f"engine.{step}", **where, "event": "step.failed", "level": "error", "code": failed_code,
                               "span": f"{step}#{attempt}", "attempt": attempt, "ms": ms, "error": name})

@@ -67,6 +67,8 @@ them: nested repeats like `(a+)+`, alternation inside a repeat like `(a|b)+`, re
 back-references. Evaluation also runs in a separate process with a two-second limit, so a pattern that is
 slow anyway can only fail that one job's rules, never freeze the service.
 
+For more than one move, write a [workflow](WORKFLOWS.md). A job that starts one is not given to the rules.
+
 ## Forwarding
 
 Forwarding sends an email: a short summary (who, subject, file names, the extracted values and the original

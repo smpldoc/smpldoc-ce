@@ -24,7 +24,7 @@ Every line is in exactly one lane. A problem in one lane does not mean the other
 
 | Lane | Who writes it | Parts (`component`) |
 |---|---|---|
-| `engine` | Collecting mail and every step of a job | `engine.mail_in`, `engine.runner`, `engine.extract`, `engine.bundle`, `engine.rules`, `engine.finish`, `engine.deliver`, `engine.send`, `engine.health_report` (the opt-in report to the relay; it marks no part) |
+| `engine` | Collecting mail and every step of a job | `engine.mail_in`, `engine.runner`, `engine.extract`, `engine.bundle`, `engine.rules`, `engine.finish`, `engine.deliver`, `engine.send` |
 | `ui` | The portal: sign-in, job moves, people | `ui.portal`, `ui.auth`, `ui.jobs`, `ui.people` |
 | `lifecycle` | Starting and stopping, and what the container needs from you | `lifecycle.container`, `lifecycle.portal`, `lifecycle.upgrade` |
 
@@ -85,7 +85,10 @@ curl -s http://127.0.0.1:8080/health
 ```
 
 ```json
-{"status": "warn", "version": "0.1.4",
+{"status": "warn", "version": "0.3.0",
+ "answer": {"state": "needs repair", "repair": [
+  {"part": "engine.deliver", "name": "Forwarding", "code": "SD-SEND-104", "what": "Forwarding is paused after ...",
+   "do": "Fix the mail server or its settings ..."}]},
  "checks": {
   "engine.mail_in": [{"status": "pass", "componentType": "component", "observedValue": "ok"}],
   "engine.deliver": [{"status": "warn", "componentType": "component", "observedValue": "degraded",
@@ -93,15 +96,38 @@ curl -s http://127.0.0.1:8080/health
   "ui.portal":      [{"status": "pass", "componentType": "component", "observedValue": "ok"}]}}
 ```
 
+### One answer
+
+`answer` says it in one word, for a person or an AI app:
+
+| `state` | What it means |
+|---|---|
+| `working` | No part is in trouble, and the container's own sample document went the whole way in the last 90 minutes |
+| `needs repair` | `repair` names each part in trouble, what happened (`what`) and what to do (`do`) |
+| `checking` | No part is in trouble, but the sample has not been through yet, such as just after a start |
+
+**The sample document.** Every 30 minutes, and again 5 minutes after a failure, a small PDF made by the container goes from
+an email to a result: saved, read (a page of text and a drawn page, as a scan is), and moved by a rule. It uses the same reader,
+rules and disk as your documents, but a scratch folder and a journal of its own, so it never shows as a job or in
+the numbers. With bucket storage it also writes one small object, `check/sample`, over the last one, and reads it back.
+
+- Trouble shows without waiting for mail: storage (`SD-STORE-106`), reading (`SD-READ-105`) or rules (`SD-RULE-103`).
+- It does not try forwarding, webhooks or plugins, because that would send something out. Those are judged by your own jobs, and
+  `plugin-test` tries a plugin.
+- **A relay that fails now and then** shows too. Each failure clears when the next collection works, so 3 separate failures in the
+  last 20 tries say `SD-MAIL-106`. One long outage counts once.
+
+### Each part
+
 | Part | What it is | When it fails |
 |---|---|---|
-| `engine.mail_in` | Collecting mail from the relay or the inbox bucket | `degraded`: new mail waits at its source |
+| `engine.mail_in` | Collecting mail from the relay or the inbox bucket | `degraded`: new mail waits at its source. `SD-MAIL-106` when it fails again and again |
 | `engine.runner` | The loop that runs each collection | `down` |
-| `engine.extract` | Reading documents | `degraded`: other jobs carry on. `SD-READ-104` when at least 5 of the last 20 documents could not be read |
+| `engine.extract` | Reading documents | `degraded`: other jobs carry on. `SD-READ-104` when at least 5 of the last 20 documents could not be read, `SD-READ-105` when the sample could not |
 | `engine.storage` | The journal, originals, bundles and saved results | `down`: nothing can be saved, so mail and jobs wait ([below](#storage-that-stops-taking-writes)) |
 | `engine.rules` | Routing rules | `degraded`: jobs wait for a person |
 | `engine.deliver` | Forwarding by email | `degraded`: forwards wait in the queue |
-| `engine.send` | Sending jobs to webhooks ([INTEGRATIONS.md](INTEGRATIONS.md)) | `degraded`: the job is held, or carries on, as the webhook's `on-fail` says |
+| `engine.send` | Sending jobs to webhooks ([INTEGRATIONS.md](INTEGRATIONS.md)) | `degraded`: the job is held, or carries on, as the webhook's `on-fail` says. `SD-HOOK-103`: a webhook is paused and its jobs wait in the queue |
 | `engine.plugins` | Plugins ([PLUGINS.md](PLUGINS.md)) | `degraded`: one plugin action is paused or a plugin is refused; mail, jobs, other actions and other plugins carry on. It is `ok` only when no plugin is in trouble; a refused one counts for as long as it is refused. `plugins COMPANY` says which |
 | `engine.flow` | Queued work is moving, and no work was set aside in the last hour ([below](#says-it-is-working-but-nothing-comes-out)) | `degraded` (`SD-RUN-105`, `SD-RUN-103`): forwards or webhook calls wait; the rest keeps working |
 | `ui.portal` | The portal | `degraded`: the engine keeps working |
@@ -115,13 +141,17 @@ curl -s http://127.0.0.1:8080/health
   run since. The shape follows the IETF draft for health check responses.
 - **Forwarding pauses itself.** After 3 forwards fail in a row, forwarding pauses for 5 minutes
   (`SD-SEND-104`). Forwards made meanwhile wait in the queue; then one try decides whether to carry on.
+- **A webhook pauses itself** in the same way, each on its own (`SD-HOOK-103`): after its service could not be reached for 3 jobs
+  in a row, later jobs wait in the queue, one tries every 5 minutes, and all follow when it answers.
 - **The portal is started again** if its web server stops on an error (`SD-UI-202`); the engine is
   not touched.
 - **Admins see it in the portal:** a line at the top of every page names each part that is not
-  working, with its code.
+  working, with its code and a link to what to do.
 
-To see a broken part on the relay's account page as well, set `SMPLDOC_RELAY_HEALTH=on`: the same part
-names, states and codes go to the relay every 10 minutes ([RELAY_PROTOCOL.md](RELAY_PROTOCOL.md#health-report)).
+**In the portal**, Admin, **System health** shows the answer, then each part with what to do, and **Check now** sends the sample
+document through at once. **An AI app** on the same machine can ask too ([ASK_AI.md](ASK_AI.md)).
+
+Health stays with you: the container sends it to no one, not to the relay and not to smpldoc.com.
 
 ## Metrics
 
@@ -159,6 +189,7 @@ on a domain through a proxy (`SMPLDOC_PORTAL=public`), block `/metrics` at the p
 | `smpldoc_cycles_total` | counter | Good cycles since the start |
 | `smpldoc_info{version}` | gauge | Always `1`; the label is the running version |
 | `smpldoc_feature_info{feature,version}` | gauge | Always `1`; one per feature in the image, with its own version |
+| `smpldoc_healthy` | gauge | `1` while the [answer](#one-answer) is `working`, else `0` |
 | `smpldoc_component_up{component}` | gauge | `1` if the part works, `0` if it is degraded or down; parts that are off are left out |
 
 Counters start again at zero when the container restarts. Use `increase()` or `rate()` on them.
@@ -186,6 +217,7 @@ time() - smpldoc_last_collect_success_timestamp_seconds > 1800
 
 | Question | Query |
 |---|---|
+| Does it work? | `smpldoc_healthy == 1` |
 | Is a part down? | `smpldoc_component_up == 0` |
 | Is mail piling up at the relay? | `smpldoc_relay_waiting_messages > 100` |
 | Are collections failing? | `increase(smpldoc_collect_errors_total[1h]) > 3` |
@@ -196,7 +228,7 @@ time() - smpldoc_last_collect_success_timestamp_seconds > 1800
 | Is the container up at all? | `up{job="smpldoc"} == 0` |
 
 Ready-made rules for these are in [`deploy/monitoring/smpldoc-rules.yaml`](../deploy/monitoring/smpldoc-rules.yaml), in the
-format Prometheus, Mimir and Grafana Cloud read.
+format Prometheus, Mimir and Grafana Cloud read. A dashboard, and how to set up both: [GRAFANA.md](GRAFANA.md).
 
 Mail the container has not collected waits at the relay, so an alert can wait for working hours.
 
@@ -440,9 +472,9 @@ or more, so a burst twice the usual size is still taken without a backlog.
   `relay-pace.json` in the data folder (a number of seconds and a time), and `load` and the portal's
   Jobs page use it. Until a pace is seen, `load` uses `SMPLDOC_POLL_SECONDS` and says so. The hosted
   relay shows its limits at [smpldoc.com/start](https://smpldoc.com/start/).
-- **A pull must finish within the lease** (5 minutes). The relay hides mail it handed out for that
-  long, and hands out again what is not acknowledged by then. `load` caps its suggestion at what fits
-  and warns if `SMPLDOC_BATCH` is already larger.
+- **A pull stays within the lease** (5 minutes). The relay hides mail it handed out for that long. After
+  4 minutes the container begins no more emails of that pull and hands the rest back (`collect.handed_back`), so they
+  are first in the next pull. A larger `SMPLDOC_BATCH` is safe on a slow machine; `load` says how many finish.
 
 Rough numbers for one runner, at half of capacity:
 

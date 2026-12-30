@@ -9,6 +9,11 @@ groups:
         for: 5m
         annotations:
           summary: The container does not answer.
+      - alert: SmpldocNeedsRepair
+        expr: smpldoc_healthy == 0
+        for: 10m
+        annotations:
+          summary: smpldoc needs repair, or could not try its sample document. What to do is on /health and in the portal, System health.
       - alert: SmpldocPartNotWorking
         expr: smpldoc_component_up == 0
         for: 10m

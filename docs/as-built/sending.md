@@ -27,7 +27,7 @@ How a job leaves the container. It goes only to a place an operator named.
 
 - `tests/test_deliver.py` (`BuildOutgoingTest`): the message names the job, its files and values; nothing from mail becomes a header; the limits are errors that are not tried again
 
-### `webhook` 0.3.1
+### `webhook` 0.4.0
 
 *Since 0.1.2.* Sends a job to a named web address, waits for the answer and keeps chosen parts of it ([INTEGRATIONS.md](../INTEGRATIONS.md)).
 
@@ -37,6 +37,7 @@ How a job leaves the container. It goes only to a place an operator named.
 - Signed with HMAC-SHA256 when a secret is set. Each call has a key that stays the same when it is tried again.
 - Waits not at all, 10 seconds, 1 or 5 minutes, or 24 hours. For a long wait the service answers `202` with a status address on
   the same host, checked from every 10 seconds to every 15 minutes.
+- A service that could not be reached for 3 jobs in a row pauses its webhook for 5 minutes. Jobs wait in the queue, and one at a time tries.
 - Up to 20 keys of the answer become values. A failure holds the job, or carries on, as the operator chose.
 
 **Expected tests**
@@ -45,13 +46,13 @@ How a job leaves the container. It goes only to a place an operator named.
 - `tests/test_reading_types.py` (`HandOnTest`): the files go only to a webhook that asks for them
 - `tests/test_webhook_out.py` (`WebhookOutTest`): each kind of answer is a success, a refusal or worth another try, and an error says nothing from the answer
 
-### `plugins` 0.6.2
+### `plugins` 0.7.0
 
 *Since 0.1.4.* Checks, tests and runs each action of a module in its own process ([PLUGINS.md](../PLUGINS.md)).
 
 - A plugin is settings, never code. Each setup is checked when it is added, imported and before every run.
 - A call has 60 seconds and 256 MB, and sees only its own action's settings.
-- A watch is waited for at most 5 seconds. A longer call goes on beside the engine, one at a time, and a later cycle takes its
+- A watch or an upload is waited for at most 5 seconds. A longer call goes on beside the engine, one at a time, and a later cycle takes its
   answer, so mail never waits for a slow bucket.
 - 3 failed calls in a row pause that action for 15 minutes. Mail, jobs and other plugins carry on.
 - At most 20 plugins a company. Needs feature level 2; a plugin with two actions needs level 3.
@@ -76,5 +77,5 @@ How a job leaves the container. It goes only to a place an operator named.
 **Expected tests**
 
 - `tests/test_modules.py` (`ProviderTest`, `ProviderDocsTest`): each provider gives its address and region, and is on the module's page
-- `tests/test_plugin_upload.py` (`SettingsTest`, `PlanTest`, `KindTest`, `HostTest`, `NamesTest`, `RunnerTest`, `CommandsTest`): each file gets its path; nothing climbs out; a path that cannot be built holds the job
+- `tests/test_plugin_upload.py` (`SettingsTest`, `PlanTest`, `KindTest`, `HostTest`, `NamesTest`, `RunnerTest`, `WakeTest`, `CommandsTest`): each file gets its path; nothing climbs out; a path that cannot be built holds the job
 - `tests/test_plugins.py` (`ChildTest`, `HostTest`, `EndToEndTest`): a dropped file becomes one ready job, also after a restart; every file of a very long folder is taken

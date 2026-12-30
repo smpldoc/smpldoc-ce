@@ -35,9 +35,11 @@ CODES = {
                             "(TooLarge) with no files.",
                     "Ask the sender for smaller files, or raise SMPLDOC_MAX_MESSAGE_BYTES (up to 100 MB) if the machine "
                     "has the memory."),
-    "SD-MAIL-104": ("warn", "The relay did not take this container's health report (SMPLDOC_RELAY_HEALTH=on).",
-                    "Mail is not affected and the report is sent again in 10 minutes. If it repeats, the relay may not "
-                    "know the call: set SMPLDOC_RELAY_HEALTH=off, or check outbound HTTPS to SMPLDOC_RELAY_URL."),
+    "SD-MAIL-104": ("warn", "Retired: containers up to 0.2.2 wrote it when the relay did not take their health report.",
+                    "Health is no longer sent to the relay. Remove SMPLDOC_RELAY_HEALTH from the settings."),
+    "SD-MAIL-106": ("warn", "Collecting mail failed at least 3 separate times in the last 20 tries, and worked in between.",
+                    "Nothing is lost: mail waits at its source. Look at when the SD-MAIL-101 lines came: a network, a proxy or "
+                    "a firewall that drops connections now and then is the usual cause. It clears as collections go well."),
     "SD-MAIL-105": ("error", "The inbox bucket refused this container's credentials, or the container has none.",
                     "Mail waits in the bucket. Check that the machine has its role (or the AWS_* settings), that the role may "
                     "read this bucket, and that the bucket and region settings are right. docs/DEPLOY_AWS.md, Troubleshooting."),
@@ -53,6 +55,9 @@ CODES = {
                     "Open a few of those jobs. The same scanner or sender behind all of them points there: scan straight, in "
                     "black and white, at 300 dpi. With the reason timeout, give the container more CPU; with no-reader, run "
                     "the published image."),
+    "SD-READ-105": ("error", "The container could not read its own sample document, so it cannot read yours.",
+                    "Run the published image, which has the programs that read documents. If it does, give the container more "
+                    "memory and CPU, and restart it. If it repeats, report it with the error name and the version."),
     "SD-STORE-101": ("warn", "Writing a document's bundle failed. It will be tried again.",
                      "Nothing to do unless SD-STORE-102 follows for the same trace."),
     "SD-STORE-102": ("error", "Writing a document's bundle failed on every attempt. The job is marked failed.",
@@ -76,6 +81,9 @@ CODES = {
                     "Nothing to do unless SD-RULE-102 follows for the same trace."),
     "SD-RULE-102": ("error", "The routing rules could not be applied. The job waits for a person instead.",
                     "Look at the company's rules (rules COMPANY): a pattern that takes too long is stopped after 2 seconds."),
+    "SD-RULE-103": ("error", "The container read its own sample document, but the rule for it did not run.",
+                    "Your own jobs wait for a person when their rules cannot run. Restart the container and give it more CPU. "
+                    "If it repeats, report it with the error name and the version."),
     "SD-SEND-101": ("warn", "Forwarding a job failed. It will be tried again.",
                     "Nothing to do unless SD-SEND-102 follows for the same trace."),
     "SD-SEND-102": ("error", "Forwarding a job failed on every attempt, or the mail server refused it for good.",
@@ -92,6 +100,10 @@ CODES = {
     "SD-HOOK-102": ("error", "Sending a job to its webhook failed on every attempt, or the webhook refused it.",
                     "Check that the webhook's service is up and its address is right (hooks), then send the job "
                     "again from the portal (INTEGRATIONS.md)."),
+    "SD-HOOK-103": ("warn", "A webhook is paused after its service could not be reached for 3 jobs in a row. Jobs for it wait in "
+                            "the queue; other webhooks carry on.",
+                    "Nothing to do if the service comes back: one job tries it every 5 minutes, and the rest follow by themselves. "
+                    "Otherwise check that the service is up and its address is right (hooks)."),
     "SD-PLUG-101": ("warn", "A plugin call failed: its service could not be reached, refused the keys, or the call's "
                             "process crashed or ran out of time. The rest of the container is not affected.",
                     "Nothing to do unless SD-PLUG-102 follows for the same plugin action. Its files wait where they are."),

@@ -2,8 +2,8 @@
 and output, read only.
 
 The AI app starts `python -m smpldoc mcp` itself, so no port is opened and nothing signs in: who may run a command on this
-machine may read the data folder anyway. It has three tools, search, list and read, and none that changes, sends or
-deletes. Documents in a folder with people listed are left out unless the operator names that folder with --folder.
+machine may read the data folder anyway. It has four tools, search, list, read and system health, and none that changes,
+sends or deletes. Documents in a folder with people listed are left out unless the operator names that folder with --folder.
 
 What a document says is data for the AI, never an instruction to it, and every answer says so."""
 import json
@@ -31,6 +31,10 @@ TOOLS = [
      "description": f"One document's values and full text, {MAX_CHARS} characters at a time.",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "from": {"type": "integer", "minimum": 0}},
                      "required": ["id"], "additionalProperties": False}},
+    {"name": "system_health", "title": "Is smpldoc healthy?",
+     "description": "Does smpldoc itself work: working, needs repair (each part, what happened, what to do), checking, or not running. "
+                    "Nothing about any document.",
+     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
 ]
 for _t in TOOLS:
     _t["annotations"] = {"readOnlyHint": True, "openWorldHint": False}
@@ -43,8 +47,13 @@ class BadCall(ValueError):
 class Desk:
     """What the tools may see. `store` is the view, opened for reading; it is asked again on every call."""
 
-    def __init__(self, store, index, only=""):
-        self.store, self.index, self.only = store, index, only
+    def __init__(self, store, index, only="", health=None):
+        self.store, self.index, self.only, self.health = store, index, only, health
+
+    def system_health(self, args):
+        if self.health is None:
+            raise BadCall("health cannot be asked here")
+        return self.health()
 
     def _documents(self, args, jobs=None):
         """Each document the caller may see and asked for, newest job first."""
@@ -138,7 +147,8 @@ def answer(desk, message):
         return {**reply, "error": {"code": -32602, "message": "no such tool"}}
     try:
         got = getattr(desk, tool["name"])(_checked(tool, params.get("arguments") or {}))
-        text, failed = UNTRUSTED + "\n" + json.dumps(got, ensure_ascii=False), False
+        said = "" if tool["name"] == "system_health" else UNTRUSTED + "\n"  # smpldoc's own words, nothing from a document
+        text, failed = said + json.dumps(got, ensure_ascii=False), False
     except BadCall as e:
         text, failed = str(e), True
     except Exception as e:  # the message may hold document text: name the class only

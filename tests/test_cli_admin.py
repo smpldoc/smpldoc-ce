@@ -42,7 +42,7 @@ class AdminCliTest(unittest.TestCase):
         self.assertIn("Load over the last 7 days (acme)", out)
         self.assertIn("jobs           3 (0.4 a day)", out)
         self.assertIn("busiest hour 3", out)
-        self.assertIn("takes in up to 1200 an hour (SMPLDOC_BATCH=10 every 30s)", out)
+        self.assertIn("takes in up to 12000 an hour (SMPLDOC_BATCH=100 every 30s)", out)
         self.assertIn("> a) One container, as it is", out)
         self.assertIn("  b) ", out)
         self.assertIn("  c) ", out)

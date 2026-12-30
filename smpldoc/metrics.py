@@ -113,7 +113,10 @@ class Metrics:
                 ("smpldoc_cycles_total", "counter", "Good cycles since the start.", [("", self._cycles)]),
             ]
             if self._health is not None:  # smpldoc/health.py: 1 if the part works, 0 if degraded or down
-                parts = [(p, s["status"]) for p, s in self._health.snapshot().items() if s["status"] != "off"]
+                snap = self._health.snapshot()
+                out.append(("smpldoc_healthy", "gauge", "1 while the answer on /health is working, else 0.",
+                            [("", int(self._health.answer(snap)["state"] == "working"))]))
+                parts = [(p, s["status"]) for p, s in snap.items() if s["status"] != "off"]
                 out.append(("smpldoc_component_up", "gauge", "1 if the part works, 0 if it is degraded or down.",
                             [(f'{{component="{p}"}}', int(s not in ("degraded", "down"))) for p, s in parts]))
             if isinstance(waiting, int) and waiting >= 0:

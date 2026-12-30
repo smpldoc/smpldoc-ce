@@ -90,7 +90,8 @@ class MetricsTest(unittest.TestCase):
     def test_the_whole_page_has_the_value_of_everything_that_happened(self):
         states = {"engine.runner": "ok", "engine.rules": "unknown", "engine.extract": "degraded", "engine.storage": "down",
                   "engine.deliver": "off"}
-        health = SimpleNamespace(snapshot=lambda: {part: {"status": status} for part, status in states.items()})
+        health = SimpleNamespace(snapshot=lambda: {part: {"status": status} for part, status in states.items()},
+                                 answer=lambda snap: {"state": "needs repair"})
         m = Metrics(clock=lambda: self.now[0], version="9.9.9", waiting=lambda: 4, health=health,
                     features={"webhook": "0.2.0", "runner": "1.0.0"})
         m.collected(SimpleNamespace(completed=1, failed=2, held=3, skipped=4, rejected=5, deferred=6, delivered=7,
@@ -108,6 +109,7 @@ class MetricsTest(unittest.TestCase):
             "smpldoc_last_collect_success_timestamp_seconds": 1_800_000_060,
             "smpldoc_last_collect_attempt_timestamp_seconds": 1_800_000_120,
             "smpldoc_last_collect_ok": 0,
+            "smpldoc_healthy": 0,
             "smpldoc_next_collect_timestamp_seconds": 1_800_000_420,
             "smpldoc_collect_errors_total": 2,
             'smpldoc_jobs_total{outcome="completed"}': 11,

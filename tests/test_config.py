@@ -10,7 +10,7 @@ BASE = {"SMPLDOC_RELAY_URL": "https://relay.example.com", "SMPLDOC_RELAY_TOKEN":
 class ConfigTest(unittest.TestCase):
     def test_defaults_are_closed(self):
         c = load(BASE)
-        self.assertEqual((c.bind, c.port, c.data_dir, c.poll_seconds, c.batch), ("127.0.0.1", 8080, "/data", 30.0, 10))
+        self.assertEqual((c.bind, c.port, c.data_dir, c.poll_seconds, c.batch), ("127.0.0.1", 8080, "/data", 30.0, 100))
 
     def test_token_from_file_strips_the_newline(self):
         with tempfile.TemporaryDirectory() as d:

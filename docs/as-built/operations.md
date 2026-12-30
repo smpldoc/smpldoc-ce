@@ -2,7 +2,7 @@
 
 How the container says what it is doing and recovers by itself ([OPERATIONS.md](../OPERATIONS.md)).
 
-### `log-lanes` 1.9.0
+### `log-lanes` 1.10.0
 
 *Since 0.1.2.* One JSON object a line, in one of three lanes: `engine`, `ui` or `lifecycle`.
 
@@ -15,10 +15,12 @@ How the container says what it is doing and recovers by itself ([OPERATIONS.md](
 - `tests/test_logs.py` (`LogLineTest`): each line has its parts; a line that breaks the rules is refused in tests and written without the risky parts in a container
 - `tests/test_error_codes.py` (`CatalogTest`, `LogCallsTest`): every log call in the source follows the standard, and the docs list exactly the codes in the code
 
-### `component-health` 1.7.0
+### `component-health` 1.8.0
 
 *Since 0.1.2.* `/health` says which part works and which does not.
 
+- `answer` is one word on top: `working`, `needs repair` (with each part, what happened and what to do) or `checking`.
+- 3 separate failures among the last 20 collections are one warning (`SD-MAIL-106`), also when one in between worked.
 - Each part is `ok`, `degraded`, `down`, `unknown` or `off`. Only storage and the engine loop make the page answer `503`.
 - A problem clears when the part works again, or after an hour with nothing new.
 - 5 unreadable documents among the last 20 are one warning (`SD-READ-104`). Locked and oversized files do not count.
@@ -28,9 +30,24 @@ How the container says what it is doing and recovers by itself ([OPERATIONS.md](
 
 - `tests/test_health.py` (`HealthTest`, `HealthPageTest`, `ComponentMetricTest`): one broken part never marks another; the page holds only names, states, codes and times
 - `tests/test_trend.py` (`ReadingTrendTest`, `CountsTest`, `DocsTest`): the warning comes and goes at the numbers above, and the alert rules use only numbers the container gives
+- `tests/test_sample_check.py` (`AnswerTest`, `RelayTest`): the answer names the part and what to do; repeated failures are said, one long outage is not
 - `tests/test_supervise.py` (`SuperviseTest`): the web server is started again, more slowly each time, up to 30 seconds
 
-### `metrics` 1.3.0
+### `sample-check` 0.1.0
+
+*Since 0.3.0.* The container's own sample document goes from an email to a result, so `/health` can say `working`.
+
+- It runs in its own thread every 30 minutes, and 5 minutes after a failure, so it holds up no mail.
+- It uses the same reader, rules and disk as real jobs, with a scratch folder and a journal of its own. It is never a job and never counted.
+- With bucket storage it writes over one object, `check/sample`, and reads it back.
+- `ask` runs it at once, for the portal's **Check now**.
+- It does not try forwarding, webhooks or plugins: that would send something out.
+
+**Expected tests**
+
+- `tests/test_sample_check.py` (`SampleTest`, `LoopTest`, `AskTest`, `RunningContainerTest`): a stopped reader, a full disk, a refusing bucket and rules that cannot run each name the right part; nothing is left behind
+
+### `metrics` 1.4.0
 
 *Since 0.1.2.* `/metrics` in the Prometheus text format, when `SMPLDOC_METRICS=on`.
 
@@ -42,7 +59,7 @@ How the container says what it is doing and recovers by itself ([OPERATIONS.md](
 
 - `tests/test_metrics.py` (`MetricsTest`, `RunLoopRecordsTest`, `ServedTest`, `ConfigTest`, `EndToEndTest`): each number says what happened; the page is off unless asked for; no line holds text from mail
 
-### `load` 1.1.1
+### `load` 1.1.2
 
 *Since 0.1.2.* `load` says how busy the container is and what to change.
 
@@ -86,17 +103,6 @@ How the container says what it is doing and recovers by itself ([OPERATIONS.md](
 **Expected tests**
 
 - `tests/test_self_healing.py` (`TooLarge`, `PoisonJobs`, `SourceDrops`, `FileStrikesTest`, `Watchdog`, `Stalls`, `Settings`): one broken job never stops the others; a lost connection is never held against an email; a resting engine is never called hung
-
-### `relay-health-report` 1.0.0
-
-*Since 0.1.5.* Tells the relay which parts work, when `SMPLDOC_RELAY_HEALTH=on`.
-
-- Sends part names, states and codes, at most every 10 minutes, to the configured relay only.
-- A report that fails is tried at the next turn and marks no part as broken.
-
-**Expected tests**
-
-- `tests/test_relay_health.py` (`ConfigTest`, `ReportTest`, `ClientTest`, `ReporterTest`, `EndToEndTest`): off, it never calls; on, it sends nothing but names, states and codes
 
 ### `preflight` 1.0.1
 

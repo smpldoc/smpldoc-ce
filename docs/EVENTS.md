@@ -18,8 +18,8 @@ with `"level": "error"`, then `"warn"`, and look up each `code`.
 | `inbox_error` | warn, error | The same for the inbox bucket | `error` |
 | `collect_now_used_up` | info | Collect now was pressed more often than the relay allows | `seconds` |
 | `message.too_large` | warn | An email over the size limit was not fetched | `trace`, `bytes`, `limit` |
+| `collect.handed_back` | info | A collection held more emails than could be begun within the lease. The rest went back to the mail source and comes first next time | `count` |
 | `message.waits` | info | The mail source did not answer in the middle of an email. The email is not lost and gets no strike: it is handed out again | `call`: `fetch`, `ack` or `nack`, `error` |
-| `health_report_failed` | warn | The relay did not take the opt-in health report | `error` |
 | `engine.hung` | error | Work stopped moving, so the container ends itself and is started again | `seconds`, `limit` |
 
 ## One job (`engine`)
@@ -41,10 +41,14 @@ with `"level": "error"`, then `"warn"`, and look up each `code`.
 |---|---|---|---|
 | `breaker.open` | warn | Forwarding pauses after failing in a row | `failures`, `seconds` |
 | `breaker.closed` | info | Forwarding works again | `failures` |
+| `hook.paused` | warn | A webhook pauses after its service could not be reached for 3 jobs in a row, or for the one try after a pause | `hook`, `failures`, `seconds` |
+| `hook.back` | info | Its service answers again, and the waiting jobs follow | `hook`, `failures` |
 | `jobs.stalled` | warn | Queued work is not moving | `minutes`, `unfinished`, `forward`, `webhook`: how many of each |
 | `jobs.moving` | info | It moves again | |
 | `storage.down` | error | Nothing can be saved. Mail and jobs wait | `work`, `error` |
 | `storage.back` | info | Saving works again | |
+| `sample.ok` | debug | The container's own sample document came through this part | `ms` |
+| `sample.failed` | error | It did not. `component` is the part at fault, and the parts after it were not tried | `error`, `ms` |
 | `plugin.failed` | warn | One call of a plugin's action failed | `plugin`, `kind`, `action`, `call`, `try`, `error` |
 | `plugin.broken` | error | An action failed three times in a row and is paused | `plugin`, `action`, `call`, `pause_seconds`, `error` |
 | `plugin.recovered` | info | The action works again | `plugin`, `action`, `call` |
@@ -82,6 +86,7 @@ Only with an [`openrouter`](modules/openrouter.md) plugin.
 | Event | Level | What happened | Fields |
 |---|---|---|---|
 | `started` | info | The container runs | `bind`, `port`, `portal`, `reader`, `feature_level` |
+| `setting.retired` | info | A setting that does nothing any more is still set | `name` |
 | `stopped` | info | It was told to stop, and did | |
 | `refused` | error | It does not start: a newer version wrote this data | `event_seq`, `image_reads_up_to` |
 | `portal.setup_needed` | info | The portal has no admin yet | `how` |

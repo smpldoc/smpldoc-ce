@@ -19,6 +19,7 @@ Every page, grouped by what you are trying to do.
 | Page | What it covers |
 | --- | --- |
 | [ROUTING.md](ROUTING.md) | The life of a job, rules, forward targets and person moves |
+| [WORKFLOWS.md](WORKFLOWS.md) | Take a document through several steps with a file you can read, check and try first |
 | [TYPES.md](TYPES.md) | The type each document gets, your own tags, and the values read from it |
 | [FOLDERS.md](FOLDERS.md) | Folders for clients, teams and job openings, who may open them, uploads and the Forward button |
 | [ASK_AI.md](ASK_AI.md) | Search the full text, and let an AI app on the same machine read |
@@ -32,6 +33,7 @@ Every page, grouped by what you are trying to do.
 | Page | What it covers |
 | --- | --- |
 | [OPERATIONS.md](OPERATIONS.md) | Logs, health per part, metrics and alerts, self-healing, and how much one container takes |
+| [GRAFANA.md](GRAFANA.md) | A dashboard and alerts in Grafana, for whether it works and what needs repair |
 | [EVENTS.md](EVENTS.md) | Every event in the log: what it means and the fields it carries |
 | [ERRORS.md](ERRORS.md) | Every error code in the log: what happened and what to do |
 | [RECOVERY.md](RECOVERY.md) | Back up, recover from a failure, and move to another machine or cloud |
