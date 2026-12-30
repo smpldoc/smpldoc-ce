@@ -439,6 +439,12 @@ class PortalTest(unittest.TestCase):
             self.assertRegex(brand.group(1), r'<svg class="sd-wordmark" viewBox="[^"]+" aria-hidden="true"[^>]*>'
                                              r'<path [^>]*fill="currentColor"')
 
+    def test_a_long_path_in_a_notice_wraps_instead_of_widening_the_page(self):
+        # A dry run names where each file would go: one long word, as a phone sees it.
+        css = Browser(self.portal).get("/static/portal.css").text
+        notice = re.search(r"\.sd-notice \{([^}]*)\}", css).group(1)
+        self.assertIn("overflow-wrap: anywhere", notice)
+
     def test_the_title_face_comes_from_the_portal_and_nowhere_else(self):
         b = Browser(self.portal)
         css = b.get("/static/portal.css").text
