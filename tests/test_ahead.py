@@ -196,6 +196,26 @@ class Trouble(Case):
         self.assertEqual(sum(line["event"] == "message.waits" for line in self.logs), 4)
 
 
+class Lease(Case):
+    """Up to 100 emails a collection, worked on several at once, still never keeps an email past the relay's lease."""
+
+    def test_what_cannot_begin_in_time_is_handed_back_and_each_email_is_done_once(self):
+        now = [1_800_000_000]
+        self.mail.lease = 300
+        self.mail.acks = lambda _m: now.__setitem__(0, now[0] + 60)  # each email takes a minute
+        self.send(10)
+        r = self.wide(batch=100, clock=lambda: now[0])
+        first = r.run_once()
+        self.assertEqual((first.completed, first.deferred), (5, 5))
+        self.assertIn(5, [e["count"] for e in self.logs if e.get("event") == "collect.handed_back"])
+        self.assertEqual(r.run_once().completed, 5)
+        jobs = self.store.list_jobs(self.acme.id)
+        self.assertEqual(sorted(j.subject for j in jobs), sorted(str(i) for i in range(10)))
+        self.assertEqual({j.status for j in jobs}, {"ready"})
+        self.assertEqual(sorted(self.mail.acked), sorted(set(self.mail.acked)))
+        self.assertEqual(len(self.mail.acked), 10)
+
+
 class Crashes(Case):
     """The process dies while a bad document is read beside an email that did nothing wrong."""
     def setUp(self):
