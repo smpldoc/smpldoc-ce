@@ -85,7 +85,7 @@ curl -s http://127.0.0.1:8080/health
 ```
 
 ```json
-{"status": "warn", "version": "0.3.0",
+{"status": "warn", "version": "0.3.1",
  "answer": {"state": "needs repair", "repair": [
   {"part": "engine.deliver", "name": "Forwarding", "code": "SD-SEND-104", "what": "Forwarding is paused after ...",
    "do": "Fix the mail server or its settings ..."}]},

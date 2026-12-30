@@ -35,7 +35,7 @@ How the container says what it is doing and recovers by itself ([OPERATIONS.md](
 
 ### `sample-check` 0.1.0
 
-*Since 0.3.0.* The container's own sample document goes from an email to a result, so `/health` can say `working`.
+*Since 0.3.1.* The container's own sample document goes from an email to a result, so `/health` can say `working`.
 
 - It runs in its own thread every 30 minutes, and 5 minutes after a failure, so it holds up no mail.
 - It uses the same reader, rules and disk as real jobs, with a scratch folder and a journal of its own. It is never a job and never counted.
@@ -74,7 +74,7 @@ How the container says what it is doing and recovers by itself ([OPERATIONS.md](
 
 ### `work-ahead` 1.0.0
 
-*Since 0.3.0.* Fetches the next emails from the relay and reads their documents while the engine works on one
+*Since 0.3.1.* Fetches the next emails from the relay and reads their documents while the engine works on one
 ([OPERATIONS.md](../OPERATIONS.md#several-emails-at-once)).
 
 - The engine takes every email in order and is the only one that writes. The jobs and their steps are the same as one at a time.
