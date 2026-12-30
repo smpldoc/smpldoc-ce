@@ -65,7 +65,7 @@ What happens to an email or a file once it is in, and who may move it ([ROUTING.
 
 ### `workflows` 0.1.0
 
-*Since 0.3.0.* Takes a job through up to 5 steps written in a file ([WORKFLOWS.md](../WORKFLOWS.md)).
+*Since 0.3.1.* Takes a job through up to 5 steps written in a file ([WORKFLOWS.md](../WORKFLOWS.md)).
 
 - The file is YAML, split into its parts by one pinned package. Every value stays text; links, types and a second document are refused.
 - Saving checks the file and names the step and line of each mistake. A saved workflow is off. Switching on checks that everything it names is there.

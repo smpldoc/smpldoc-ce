@@ -6,11 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- A notice with a long name in it, such as the file paths of a dry run, wraps on a phone.
-
-## [0.3.0] - 2026-12-30
+## [0.3.1] - 2026-12-30
 
 ### Added
 
@@ -33,6 +29,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A notice with a long name in it, such as the file paths of a dry run, wraps on a phone.
 - **Up to 100 emails a collection**, instead of 10 (`SMPLDOC_BATCH`). What a machine cannot begin within 4 minutes is handed back and comes
   first in the next collection.
 - **A webhook whose service is away pauses, and its jobs wait** (`SD-HOOK-103`). They go out by themselves when it answers again.
