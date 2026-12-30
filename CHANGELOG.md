@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Added
 
 - **One answer on `/health`**: `working`, or `needs repair` with each part, what happened and what to do (`docs/OPERATIONS.md`,
