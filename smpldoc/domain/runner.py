@@ -12,6 +12,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 
+from . import ahead as ahead_mod
 from . import bundle_writer
 from . import doctype
 from . import entries
@@ -29,6 +30,8 @@ from . import rules as rules_mod
 from .strikes import LIMIT, Strikes
 
 STATUS_FOR = {"review": "ready", "hold": "held", "close": "closed", "forward": "ready", "send": "ready"}
+BATCH = "batch"  # the strike that stands while emails are worked on ahead
+CAREFUL_SECONDS = 900  # after a crash while working ahead: longer than any mail source keeps an email it handed out
 MAX_SENDS = 10  # webhook answers per job whose rules may send it on: two webhooks can never ping-pong forever
 
 
@@ -78,7 +81,7 @@ class Runner:
                  sleep=time.sleep, max_attempts=3, base_delay=1.0, batch=10, max_forward_bytes=10_000_000,
                  max_forward_files=32, integration=None, hook_secret=None, log=None, clock=time.time, pause_after=3,
                  pause_seconds=300, max_message_bytes=25_000_000, strikes=None, pulse=None, stall_minutes=60,
-                 outputs=None, pick=None, second=None, index=None, to_pdf=None):
+                 outputs=None, pick=None, second=None, index=None, to_pdf=None, size=None):
         self.mail, self.store, self.blob, self.extractor = mail_in, store, blob, extractor
         self.bundles = bundles  # optional: with a BundleStore every readable document also becomes a bundle
         self.reader = reader  # optional: reads attached PDFs and images (domain/reading.py)
@@ -108,6 +111,11 @@ class Runner:
         self.pulse = pulse or (lambda: None)  # the watchdog's pulse (smpldoc/watchdog.py): ticked as work moves
         self.stall_seconds, self._stalled, self._stall_said = stall_minutes * 60, None, 0.0
         self._storage_down = False
+        # size() -> ahead.Size, asked before every collection (smpldoc/sizing.py). None: one email after the other.
+        # After a crash while working ahead nobody can tell which email did it, so for a while there is nothing beside
+        # the one being worked on, and only that one gets a strike.
+        self.size, self._ahead, self._said_size = size or ahead_mod.Size, None, None
+        self._careful_until = self.clock() + CAREFUL_SECONDS if self.strikes.left(BATCH) else 0.0
 
     def run_once(self, collect_now: bool = False) -> RunSummary:
         summary = RunSummary()
@@ -118,17 +126,27 @@ class Runner:
         for job in self.store.list_to_send():  # webhook calls a person or a crash left queued
             self._guarded(f"send:{job.id}", job, lambda j=job: self._send(j, summary), self._set_aside_send, summary)
         down, begun, handled, back = False, self.clock(), 0, 0
-        for message in (self.mail.poll(self.batch, collect_now=True) if collect_now else self.mail.poll(self.batch)):
-            if handled and not down and self.clock() - begun > LEASE_PART * (getattr(self.mail, "lease", None) or float("inf")):
-                self._tell_source("nack", message)  # before its lease ends, so it is first in the next collection
-                summary.deferred, back = summary.deferred + 1, back + 1
-                continue
-            handled += 1
-            down = down or not self._guarded(f"mail:{message.id}", None, lambda m=message: self._ingest(m, summary),
-                                             lambda _job, m=message: self._set_aside_mail(m), summary)
-            if down:  # nothing can be saved: this one and the rest wait at their source
-                self._tell_source("nack", message)
-                summary.deferred += 1
+        messages = self.mail.poll(self.batch, collect_now=True) if collect_now else self.mail.poll(self.batch)
+        self._start_ahead(messages)
+        try:
+            for message in messages:
+                if handled and not down and self.clock() - begun > LEASE_PART * (getattr(self.mail, "lease", None) or float("inf")):
+                    self._tell_source("nack", message)  # before its lease ends, so it is first in the next collection
+                    summary.deferred, back = summary.deferred + 1, back + 1
+                    continue
+                handled += 1
+                if self._ahead is not None:
+                    self._ahead.reached(message)
+                down = down or not self._guarded(f"mail:{message.id}", None, lambda m=message: self._ingest(m, summary),
+                                                 lambda _job, m=message: self._set_aside_mail(m), summary)
+                if down:  # nothing can be saved: this one and the rest wait at their source
+                    self._tell_source("nack", message)
+                    summary.deferred += 1
+            self._end_ahead()
+        finally:  # a crash leaves the batch's strike, as it leaves the email's
+            if self._ahead is not None:
+                self._ahead.stop()
+                self._ahead = None
         if back:
             self.log({"lane": "engine", "component": "engine.mail_in", "event": "collect.handed_back", "count": back})
         self._write_compared()
@@ -138,6 +156,48 @@ class Runner:
             trouble.summary = summary
             raise trouble
         return summary
+
+    # ---- several emails at once (docs/OPERATIONS.md) --------------------------------------------
+    def _start_ahead(self, messages) -> None:
+        """Have the emails after the current one fetched and read beside the engine (domain/ahead.py)."""
+        beside = getattr(self.mail, "beside", None)  # which emails the source can hand over while it is asked for others
+        if beside is None or len(messages) < 2 or self.clock() < self._careful_until:
+            return
+        size = self.size()
+        if not size.works_ahead:
+            return
+        try:
+            self.strikes.begin(BATCH)
+        except OSError:
+            return  # the disk is full: the first email says so
+        if size != self._said_size:
+            self._said_size = size
+            self.log({"lane": "engine", "component": "engine.runner", "event": "size", "readers": size.readers, "ahead": size.ahead})
+        known = {}
+
+        def company(message):
+            slug = slug_from_recipient(message.recipient)
+            if slug not in known:
+                known[slug] = slug is not None and self.store.find_company_by_slug(slug) is not None
+            return known[slug]
+        # Only what the engine itself will fetch: not mail for nobody, nor mail over the limit.
+        wanted = [m for m in messages if beside(m) and m.size <= self.max_message_bytes and company(m)]
+        self._ahead = ahead_mod.Ahead(size, wanted, fetch=self.mail.fetch, documents=self._documents,
+                                      read=self.reader.read if self.reader is not None else None,
+                                      may_read=lambda m: self.reader is not None and m.verdict == "pass")
+
+    def _end_ahead(self) -> None:
+        if self._ahead is not None:
+            self._ahead.finish()
+            try:
+                self.strikes.end(BATCH)
+            except OSError:
+                pass  # the same full disk
+
+    @staticmethod
+    def _documents(raw) -> list:
+        """[(kind, bytes)] of the attachments that _read_doc gives the reader."""
+        return [(kind, p.data) for p in parse_mail(raw).parts if p.kind != "body" and (kind := rd.sniff(p.data))]
 
     # ---- self-healing (docs/OPERATIONS.md) ------------------------------------------------------
     def _guarded(self, key, job, work, set_aside, summary: RunSummary) -> bool:
@@ -282,7 +342,7 @@ class Runner:
 
     def _fetch(self, message: Inbound) -> bytes:
         try:
-            return self.mail.fetch(message)
+            return self._ahead.raw(message) if self._ahead is not None else self.mail.fetch(message)
         except MessageTooLarge:
             raise
         except Exception as exc:  # transient: let the adapter hand it out again
@@ -313,7 +373,10 @@ class Runner:
         outcome = "skipped" if not created else "held" if held else "ok"
         self.store.add_event(company.id, job.id, "ingest", outcome)
         self._saved()
-        self._tell_source("ack", message)
+        if self._ahead is not None:
+            self._ahead.later(lambda: self._tell_source("ack", message))
+        else:
+            self._tell_source("ack", message)
         self.strikes.end(f"mail:{message.id}")  # from here the job carries the work, under its own strike
         if not created:
             summary.skipped += 1
@@ -479,7 +542,7 @@ class Runner:
             return found, text
         where, started = {"trace": job.id, "company": job.company_id, "kind": kind}, self.clock()
         try:
-            readings[doc.id] = reading = self.reader.read(kind, data)
+            readings[doc.id] = reading = (self._ahead.reading if self._ahead is not None else self.reader.read)(kind, data)
         except rd.ReadError as e:
             readings[doc.id] = e.code
             self.log({"lane": "engine", "component": "engine.extract", **where, "event": "document.unread", "level": "warn",

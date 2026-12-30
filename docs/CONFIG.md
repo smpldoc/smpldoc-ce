@@ -37,6 +37,7 @@ default in place. Run `python -m smpldoc check-config` to validate without start
 | `SMPLDOC_READER_MAX_PAGES` | `100` | Files with more pages (1 to 2000) are not read; the job goes on and the bundle step says `too-many-pages` |
 | `SMPLDOC_POLL_SECONDS` | `30` | Seconds between pulls (1 to 3600). Errors back off up to 8 times longer |
 | `SMPLDOC_BATCH` | `100` | Messages per pull (1 to 100). What cannot be begun in 4 minutes is handed back and collected next. `load` shows how many finish ([OPERATIONS.md](OPERATIONS.md#load-and-scaling)) |
+| `SMPLDOC_PARALLEL` | `auto` | Documents read at once. `auto`: as many as the container's processors and free memory allow. A number (1 to 16) sets it; `1` works on one email with nothing beside it ([OPERATIONS.md](OPERATIONS.md#several-emails-at-once)) |
 | `SMPLDOC_BIND` | `127.0.0.1` | Listen address. The image sets `0.0.0.0`; the portal's own mode decides who it answers |
 | `SMPLDOC_PORT` | `8080` | Listen port |
 | `SMPLDOC_PORTAL` | `local` | `local`: the portal answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`. `public`: only requests for `SMPLDOC_PUBLIC_URL`, with secure cookies and HSTS. `off`: health checks only ([decision 0003](decisions/0003-portal-access.md)) |

@@ -33,6 +33,7 @@ from smpldoc.logs import Log
 from smpldoc.collect import Collector
 from smpldoc.adapters.webhook_out import WebhookOut
 from smpldoc.mail_source import build_mail_in, build_mail_out
+from smpldoc.sizing import sizer
 from smpldoc.portal.cli import COMMANDS as PEOPLE_COMMANDS, open_accounts, run_people
 from smpldoc.flow_cli import COMMANDS as FLOW_COMMANDS, run_flows
 from smpldoc.plugin_cli import COMMANDS as PLUGIN_COMMANDS, run_plugins
@@ -715,7 +716,7 @@ def main(argv, env=None, *, out=None, err=None, stop=None, extra_routes=(), stdi
                     integration=WebhookOut(), hook_secret=config.hook_secret, log=log,
                     max_message_bytes=config.max_message_bytes, strikes=FileStrikes(config.data_dir), pulse=pulse.tick,
                     stall_minutes=config.stall_minutes, outputs=plugins, pick=GuardedPicker(), second=second,
-                    index=index, to_pdf=reader.searchable_pdf if reader is not None else None)
+                    index=index, to_pdf=reader.searchable_pdf if reader is not None else None, size=sizer(config.parallel))
     health.watch("engine.send", runner.paused_hooks, only=False)
     # The container's own sample goes the whole way, now and then, so that /health can say it works.
     from smpldoc.sample_check import SampleCheck, keep_checking

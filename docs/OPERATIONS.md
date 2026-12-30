@@ -433,10 +433,31 @@ While it runs, with metrics on:
 A busy share that stays above 0.5, or mail waiting at the relay that keeps growing, means it is time to
 look at answers b and c.
 
+### Several emails at once
+
+While the runner works on one email, the next ones are already being fetched from the relay, and their documents read,
+beside it. The runner still takes every email in order and is the only one that writes, so the history stays one ordered
+list and each job shows the same steps as before.
+
+**How many** fits the container by itself, and is worked out again before each collection: one reader more than it has
+processors, as long as each has 150 MB of free memory, at most 8, and 3 more emails fetched than documents read. The log says it
+once each time it changes (`event: size`). `SMPLDOC_PARALLEL` names a number instead; `1` works on one email with nothing beside it.
+
+| Container | Documents read at once |
+|---|---|
+| 1 processor, 512 MB | 2 |
+| 2 processors, 1 GB | 3 |
+| 4 processors, 2 GB | 5 |
+
+- **A document that could not be read beside others is read again alone**, so short memory never makes a good one unreadable.
+- **After a crash** nobody can tell which email caused it. For 15 minutes the container then works on one email with nothing
+  beside it, so only the one that breaks it collects strikes and is set aside.
+- Files from a watched folder and mail from a bucket are still taken one at a time.
+
 ### The two limits
 
 One container runs one runner. Each cycle it finishes work left over, takes up to `SMPLDOC_BATCH`
-emails, works through them one at a time, then waits.
+emails, works through them in order, then waits.
 
 | Limit | What sets it | Per hour |
 |---|---|---|
@@ -478,5 +499,5 @@ Shorten the slowest step, which `load` names:
 - `finish` with webhook calls: answer at once and let smpldoc check back (a `202`,
   [INTEGRATIONS.md](INTEGRATIONS.md)). A job waiting on a check back does not hold the runner.
 
-One container works on one job at a time. If shortening the slowest step is not enough, open an issue
-with the output of `load`.
+Giving the container more processors and memory also helps: it reads more documents at once by itself. If that is not
+enough, open an issue with the output of `load`.

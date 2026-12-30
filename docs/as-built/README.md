@@ -12,7 +12,7 @@ says which files belong to it. For how to use a feature, follow the link in its 
 | [Sending](sending.md) | `mail-out`, `forward-targets`, `webhook`, `plugins`, `module-s3` |
 | [Portal](portal.md) | `portal`, `portal-accounts`, `folders`, `ask-ai` |
 | [Storage](storage.md) | `journal`, `journaled-store`, `store-sqlite`, `blob-fs`, `blob-s3`, `storage-copy`, `feature-level`, `aws-signing`, `aws-credentials` |
-| [Operations](operations.md) | `log-lanes`, `component-health`, `sample-check`, `metrics`, `load`, `self-healing`, `preflight`, `canary`, `support-report` |
+| [Operations](operations.md) | `log-lanes`, `component-health`, `sample-check`, `metrics`, `load`, `work-ahead`, `self-healing`, `preflight`, `canary`, `support-report` |
 | [Container](container.md) | `entrypoint`, `config`, `health`, `exposure-check`, `feature-versions`, `container`, `deploy-self-host`, `deploy-kubernetes`, `deploy-aws` |
 
 ## How to read an entry

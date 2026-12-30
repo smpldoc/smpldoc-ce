@@ -31,6 +31,9 @@ All notable changes to this project are documented here. The format follows
   first in the next collection.
 - **A webhook whose service is away pauses, and its jobs wait** (`SD-HOOK-103`). They go out by themselves when it answers again.
 - **Uploads go on beside the other work.** Mail is collected and read while a slow bucket takes its time.
+- **Several emails at once.** While one email is worked on, the next ones are fetched from the relay and their documents
+  read beside it. How many fits the container's processors and memory by itself; `SMPLDOC_PARALLEL` sets it by hand. Jobs keep
+  their order and show the same steps (`docs/OPERATIONS.md`, "Several emails at once").
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the
   signed 0.2.2 image by its digest.
 - `docs/RELAY_PROTOCOL.md` says that each request names the container's version, what the hosted relay does with it,

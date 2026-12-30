@@ -351,8 +351,16 @@
         "smpldoc/report.py"
       ]
     },
+    "work-ahead": {
+      "version": "1.0.0",
+      "description": "Fetch and read the next emails beside the one being worked on, as many as the container's processors and memory allow",
+      "paths": [
+        "smpldoc/domain/ahead.py",
+        "smpldoc/sizing.py"
+      ]
+    },
     "self-healing": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Set aside a job that keeps breaking, refuse mail over the size limit, end a hung engine, report work that stops moving",
       "paths": [
         "smpldoc/watchdog.py",

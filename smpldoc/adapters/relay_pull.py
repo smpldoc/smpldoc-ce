@@ -94,6 +94,11 @@ class RelayPull:
                 raise MessageTooLarge(TOO_LARGE) from None
             raise
 
+    @staticmethod
+    def beside(message):
+        """Every call here stands alone, so emails can be fetched beside each other."""
+        return True
+
     def ack(self, message):
         self._call("POST", f"/v1/messages/{quote(message.receipt, safe='')}/ack")
 
