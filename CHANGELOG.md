@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the
+  signed 0.3.1 image by its digest.
+
 ## [0.3.1] - 2026-12-30
 
 ### Added
