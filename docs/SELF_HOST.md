@@ -30,12 +30,12 @@ Put your own relay's address in `.env` instead if you run one.
 
 ## 2. Check the image and pull it
 
-`compose.yaml` names the 0.2.2 image by its digest, `sha256:5ad7417e0eaf1bf4cc1634e990ed56c46c71e47083d161cc90afdf7c03b52a26`, so it can never change
+`compose.yaml` names the 0.3.1 image by its digest, `sha256:7027e3fbadcedd9935427ffd03d81f645da6c0b2e92ad5075267e8a6e3031aa6`, so it can never change
 under you. Check that the release workflow signed it, with
 [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or later (cosign 2 does not find the signature):
 
 ```bash
-cosign verify ghcr.io/smpldoc/smpldoc-ce@sha256:5ad7417e0eaf1bf4cc1634e990ed56c46c71e47083d161cc90afdf7c03b52a26 \
+cosign verify ghcr.io/smpldoc/smpldoc-ce@sha256:7027e3fbadcedd9935427ffd03d81f645da6c0b2e92ad5075267e8a6e3031aa6 \
   --certificate-identity-regexp '^https://github.com/smpldoc/smpldoc-ce/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 docker compose pull
