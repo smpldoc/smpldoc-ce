@@ -64,6 +64,10 @@ Two ways, side by side:
   `order_number`, `quote_number`, `delivery_number`, `account_number`, `invoice_date`, `due_date`, `date`, `amount_due`,
   `subtotal`, `tax` and `total`. A receipt also gives `merchant`. A value is kept only when it has the right shape: a date is
   a date, an amount is money. Anything else is left out.
+- **The company, date, total and number of an invoice or receipt**, reasoned from the whole page wherever they are printed, as
+  `company`, `date`, `total` and the document's number (`invoice_number`, `receipt_number` and so on). These four have one answer
+  each, so a known label gives the other values only: `due_date`, `subtotal`, `tax`, and the quote, delivery and account numbers.
+  Where the page gave no sure answer to one of the four, it is left out.
 
 A person can put a value right, or add one, on the job's page or with `correct acme JOB_ID total=12.50`. The history says which
 values were changed and by whom, never what they were.

@@ -59,13 +59,14 @@ class TypesTest(Case):
         self.scan()
         bundles = MemoryBundleStore()
         job, v = self.go(bundles=bundles)
-        self.assertEqual((v["smpldoc.type"], v["invoice_number"], v["amount_due"]), ("bill", "4471", "$1,250.00"))
+        # the one total of the page is reasoned from all of it and given as `total`, whatever its label says (domain/details.py)
+        self.assertEqual((v["smpldoc.type"], v["invoice_number"], v["total"]), ("bill", "4471", "$1,250.00"))
         self.assertNotIn("smpldoc.check", v)
         (doc,) = [d for d in self.store.list_documents(self.acme.id, job.id) if d.kind != "body"]
         files = bundles.get("acme", doc.id)
         self.assertEqual(bundle.validate(files), [])
         card = json.loads(files["card.json"])
-        self.assertEqual((card["kind"], card["totals"]["amount_due"], card["tags"][-1]), ("invoice", "1250.00", "bill"))
+        self.assertEqual((card["kind"], card["totals"]["total"], card["tags"][-1]), ("invoice", "1250.00", "bill"))
 
     def test_a_rule_can_use_the_type(self):
         self.store.add_target(self.acme.id, "accounts", "ap@x.test")

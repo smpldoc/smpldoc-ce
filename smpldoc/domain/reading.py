@@ -5,9 +5,10 @@ page, origin top left), a confidence and the block and line it belongs to. Every
 deciding a file's kind from its first bytes, putting words into lines, and finding `Name: value`
 fields. Nothing here runs a program or touches storage.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
+from . import details
 from .errors import SmpldocError
 
 CONTENT_TYPE = {"pdf": "application/pdf", "tiff": "image/tiff", "jpeg": "image/jpeg", "png": "image/png"}
@@ -36,6 +37,14 @@ class Word:
     confidence: float  # 0 to 1
     block: int  # words with the same block number on a page belong together
     line: int  # and, within a block, the same line number make one line
+    # How the readings of a page agreed on this word, where it was read from pixels several times (the reader's
+    # `combine`). A word of a PDF's own text, or one read once, keeps the defaults.
+    agree: float = 1.0  # the share of all the readings of the page that gave this text at this place, above 0 to 1
+    others: tuple = ()  # what else was read at this place: (text, confidence summed over the readings that gave it), surest first
+    # What else each character could be, as the reader weighed it: () when nothing else was likely, or one entry for
+    # each character of `text`, each a tuple of (character, how likely from 0 to 1), likeliest first, () where the
+    # character had no rival. "$6.86" with chars ((), (("0", 0.56),), (), (("0", 0.33),), ()) may be "$0.80".
+    chars: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -58,6 +67,7 @@ class LabelField:
     value: str
     confidence: float
     evidence: tuple  # of (page index, word index), the words of the value
+    doubt: str = ""  # why one of the four details may be wrong (details.DOUBTS); "" for any other line
 
 
 def sniff(data: bytes) -> str:
@@ -92,6 +102,35 @@ def plain_text(reading: Reading) -> str:
 
 
 def label_fields(reading: Reading) -> list[LabelField]:
+    """Every `Name: value` line, then the company, date, total and number found anywhere on the page (details.py).
+    Those four are reasoned from the whole page, and there is one answer to each. So a line whose label says it holds
+    one of them ("Total: 4.00" on a line of a table, "Amount due: 7.66" read from a poor picture) is kept only where it
+    agrees with the reasoned value; where the page gave no sure answer, the line is no answer either."""
+    lines, found = _label_lines(reading), []
+    said = {(f.name, f.value) for f in lines}
+    reasoned, doubts = {}, {}
+    for d in details.find(reading.pages):
+        reasoned[d.name], doubts[d.name] = d.value, d.doubt
+        if (d.name, d.value) not in said:
+            found.append(LabelField(d.name, d.value, _confidence(reading, d.words), d.words, d.doubt))
+    names, kept = {f.name for f in found}, []
+    for f in lines:
+        kind = details.claims(f.name)
+        if kind in reasoned:
+            sure = details.agrees(kind, f.value, reasoned[kind])
+        else:  # no answer to hold it against: the words of a PDF are as printed, the words of a picture may be misread
+            sure = kind is None or reading.pages[f.evidence[0][0]].source != "ocr" or kind.endswith("_number") and any(n.endswith("_number") for n in reasoned)
+        if f.name not in names and sure:
+            kept.append(replace(f, doubt=doubts.get(f.name, "")))
+    return kept[:MAX_FIELDS - len(found)] + found
+
+
+def _confidence(reading, words):
+    """How sure a value is: as sure as the least sure of its words."""
+    return round(min((reading.pages[p].words[i].confidence for p, i in words), default=0), 4)
+
+
+def _label_lines(reading: Reading) -> list[LabelField]:
     """`Name: value` on one line: up to MAX_LABEL_WORDS words, the last ending in a colon, then the value.
     A colon inside a word (10:30, https://) is not a label."""
     out = []

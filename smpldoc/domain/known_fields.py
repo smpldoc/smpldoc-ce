@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import re
 from typing import Optional, Sequence
 
+from . import details
 from .card import CODES, MONTHS, SYMBOLS, parse_amount, parse_date
 from .reading import LabelField, Page, Reading, Word, label_fields
 
@@ -51,10 +52,12 @@ class _Token:
         return self.text.lower().strip(".:()")
 
 
-def find(reading: Reading, have: Sequence[str] = (), doc_type: str = "") -> list[LabelField]:
+def find(reading: Reading, have: Sequence[str] = (), doc_type: str = "", reasoned: bool = False) -> list[LabelField]:
     """The known values not already in `have`, the names read from `Name: value` lines. A label that gave one of those is
     not read again under its known name: `PO number: 5390` is one value. A receipt also gives its shop and its date,
-    which have no label."""
+    which have no label. `reasoned` says the page's company, date, total and number were weighed from the whole page
+    (`reading.label_fields`, domain/details.py): those are then left to that answer, also where it gave none, because a
+    detail it held back is one it was not sure of."""
     out, have = {}, set(have)
     taken = {_plain(name) for name in have}
     for p, page in enumerate(reading.pages[:MAX_PAGES]):
@@ -72,7 +75,7 @@ def find(reading: Reading, have: Sequence[str] = (), doc_type: str = "") -> list
                 out["merchant"] = shop
             if not {"date", "invoice_date"} & (have | set(out)) and (day := _first_date(rows)):
                 out["date"] = day
-    order = [*KNOWN, "merchant"]
+    order = [name for name in (*KNOWN, "merchant") if not (reasoned and details.claims(name))]
     return [LabelField(name, " ".join(t.text for t in out[name]), round(min(t.confidence for t in out[name]), 4),
                        tuple(dict.fromkeys(t.ref for t in out[name]))) for name in order if name in out]
 
@@ -204,4 +207,4 @@ def _first_date(rows) -> Optional[list]:
 def read(reading: Reading, doc_type: str = "") -> list[LabelField]:
     """Every value the page gives: `Name: value` lines first, then the known labels those did not cover."""
     plain = label_fields(reading)
-    return plain + find(reading, have=[f.name for f in plain], doc_type=doc_type)
+    return plain + find(reading, have=[f.name for f in plain], doc_type=doc_type, reasoned=True)

@@ -474,7 +474,7 @@ class Runner:
                 type_, tagged = doctype.decide(text, field_names=names, subject=job.subject, filename=doc.filename, tags=tags)
                 got = readings.get(doc.id)
                 page = got if isinstance(got, rd.Reading) else kf.from_text(text)
-                found += [(f.name, f.value) for f in kf.find(page, have=names, doc_type=type_)]
+                found += [(f.name, f.value) for f in kf.find(page, have=names, doc_type=type_, reasoned=isinstance(got, rd.Reading))]
                 found += [(entries.TYPE, type_)] + [(entries.TAG, t) for t in tagged]
                 texts[doc.id] = text
             values += [NewValue(doc.id, name, value) for name, value in found]

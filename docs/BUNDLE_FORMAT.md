@@ -156,14 +156,82 @@ rules step. A `bundle` step event records `N written` and, if any were skipped, 
   PDF's own, in points.
 - **Images:** every page of a TIFF, and JPEG and PNG files, are read by Tesseract (`source: "ocr"`), with
   each word's confidence. Images rarely state their real size, so `width_pt` and `height_pt` assume 300
-  dpi; the boxes are fractions of the page either way.
+  dpi, except for a TIFF that states it; the boxes are fractions of the page either way.
+- **Text in pixels is read several times.** A scanned page, a JPEG or a PNG is first read once to see how
+  high its words are, whether its lines lean and whether it reads at all. A JPEG is first turned the way its
+  camera says (EXIF). A page that reads badly is tried turned: a small drawing of it shows which way its lines
+  run, to a quarter turn, so a page whose lines run level or straight up is tried on its side and upside
+  down, a page photographed at another angle is tried the four ways its lines can run, and the turn that
+  reads best is kept. A page covered in specks, of which 20 words or more still read for certain, is upright
+  and is not tried turned; a turn that reads that well ends the search. The page is then drawn again with its words about 28 pixels high, the size Tesseract
+  reads best, and upright when its lines lean more than a degree (a new drawing that reads clearly less is
+  not kept), and read up to seven ways: other page layouts, thresholds, twice at half size, where print
+  larger than the rest reads best and a stroke through a zero fades, and at a smaller size. A reading that
+  would add nothing is left out. A page on which the first two readings give the same words with confidence
+  is read no more; where they give four words in five alike, the print is clear and the smaller size is left
+  out; and the readings at half size, which are for numbers, are left out when no more than a quarter of the
+  page's numbers are still in doubt after the readings at full size. All the readings of one page share one
+  time limit; when it runs out, the readings made so far are the page, and once a quarter of it is used only
+  the two readings that find most (another threshold, scattered words) are still made.
+- **How the readings become one.** Where the readings differ, the text with the most confidence behind it
+  wins and keeps the box and confidence of its surest reading. Readings that split a place into words
+  another way (`$8)` `.62` against `$81.62`) are counted together: the same letters are a vote for what
+  stands there, and other letters replace it when the readings that gave them have more confidence together.
+  A word only the extra readings found is kept when their confidence comes to at least 0.3. Each word is in
+  the result once. Each word
+  read this way also carries, for the code that looks for values (it is not written to `text.json`):
+  `agree`, the share of all the readings of the page that gave this text at this place (1 of 7 is 0.14,
+  all 7 is 1), and `others`, every other text read at this place with the confidence behind it summed over
+  the readings that gave it, surest first. Words of a PDF's own text, and of a page read once, have `agree`
+  1 and no `others`.
+- **What else a character could be.** Tesseract weighs several characters for each place in a word, and is
+  asked for them (`lstm_choice_mode=2`, as hOCR). A word read from pixels carries them in `chars`, also only
+  for the code that looks for values: one entry for each character of its text, each a list of (character,
+  how likely from 0 to 1), likeliest first, without the character that was read and without any choice under
+  0.1; an empty entry where nothing else was likely, and no `chars` at all when that is so for the whole
+  word. Over several readings that gave the same text, each choice has the likelihood of the reading that
+  found it likeliest. `$6.86` with `0` at 0.56 for its first `6` and `0` at 0.33 for its last may be `$0.80`.
+  The choices widen what can be checked against the rest of the page; they
+  do not say which is right. The likelihood is Tesseract's own for that place, not a word's confidence.
+- **Boxes** are fractions of the page as it was read: for a page that was turned or straightened that is the
+  page with its text upright. A page turned a quarter has its width and height swapped; a page turned by
+  another angle has the width and height of the upright frame around it. A TIFF is read like a scanned PDF,
+  page by page, when its pixels are stored in strips that are plain or packed by PackBits, LZW, Deflate or
+  fax group 4, as grey, black and white, RGB or a palette. Any other TIFF (tiles, JPEG or fax group 3 inside,
+  16 bits), a PNG with transparency, an interlaced PNG and a picture Poppler cannot draw are read once, as
+  they are.
 - **Engines:** the manifest names each program that read the document, with the version installed:
   `split` and `pdf-text` (Poppler) for a PDF, `ocr` (Tesseract) when any page was read from pixels, then
   `layout` (`reader-blocks`), `fields` (`label-lines`) and `card`.
 - **Layout and fields from a reading:** blocks and lines are the reader's own. A field is a line that starts
   with up to four words, the last ending in a colon (`Amount due: 1234.56`); its value is the rest of the line,
   its evidence those words, and its confidence the lowest of theirs. A colon inside a word (`10:30`) is not a
-  label. Known labels with their value beside or under them follow, with the engine `known-labels` ([TYPES.md](TYPES.md)).
+  label. After those lines come `company`, `date`, `total` and the document's number (`invoice_number`,
+  `receipt_number` and so on), found wherever they are printed, such as under a heading or far from their label. They
+  are reasoned from the whole page and there is one answer to each. A line whose label says it holds one of them
+  (`Amount due:`, `Invoice date:`, `Invoice no:`, `Store:`) is kept as it is where it agrees with that answer and left out where
+  it does not; where the page gave no answer, such a line is kept from a PDF's own text and left out from a page read
+  from pixels. On a page read from pixels, marks that are no letter or digit and doubtful words of one to three letters
+  are passed over, a page that still leans is straightened before its rows are made, a digit read as a letter inside
+  an amount or a date is put right (`l2.5O` is `12.50`), and a number read with little confidence is not given. There a
+  total needs two witnesses when amounts disagree: its label, the subtotal and tax that add up to it, the lines above
+  that add up to it, or what was paid. A subtotal and a tax at a usual rate give the total when the total itself was
+  not read, or was read with one digit wrong; its evidence is then the words of the total as read, or of the subtotal and the tax. Where the
+  readings of a page gave a word in more than one way (`others`), or the reader thought a character might be another
+  digit (`chars`, at a likelihood of 0.3 or more), that reading is taken for a total only when the amounts then add up
+  (the subtotal and tax, or what was paid less the change): one word, or two that add up to the amount beside the word
+  "total". Zeros printed with a stroke and read as 6, 8 or 9 are put back together where the page's numbers show five or
+  more such digits and no more zeros than that, and the amounts then agree. The value is then that reading, not the
+  word's `text`. A total with one witness is left out when another reading of its own word is printed on another line
+  of the totals. Where no line names a total, the one amount of the page is the total, or the largest amount when three
+  or more lines just above it add up to it. A number is held to a higher confidence the lower its words' `agree`, and
+  one read in two parts that all but touch is one number. A first digit that makes a month
+  that cannot be is put right (`62/14/19` is `02/14/19`); where the page shows no date at all, a word shaped like a
+  date is read with one or two of its likely digits if that makes exactly one day. The day under a rubber stamp is not
+  the date, and the owner of a bank account in wiring instructions counts for the company. When two answers are about
+  as likely, the field is left out. Known labels with their value beside or under them follow, with the engine
+  `known-labels` ([TYPES.md](TYPES.md)): those that are no company, date, total or number of the document, which the answer above
+  decides, also where it gave none.
 - **Text positions:** plain text has no page, so words sit on a fixed grid of 60 lines by 100 columns per
   page (longer lines are squeezed to fit), with `source: "text"` and confidence 1. The boxes give reading
   order and place on the grid, not ink on paper.
