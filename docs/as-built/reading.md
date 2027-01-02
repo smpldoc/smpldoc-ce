@@ -14,13 +14,17 @@ How a document becomes text, values and a bundle. Everything here runs on the co
 
 - `tests/test_adapters.py` (`PlainTextExtractorTest`): lines become pairs, other types give nothing, the limits hold, and the shared `ExtractorContract` passes
 
-### `extract-pdf-image` 1.3.0
+### `extract-pdf-image` 1.4.0
 
 *Since 0.1.0.* Reads PDF, TIFF, JPEG and PNG with Poppler and Tesseract, with the place of every word and how sure the reader is.
 
 - The kind comes from the file's first bytes, never from its name or the type the sender gave.
 - A PDF page with its own text is read from that text. A page with fewer than 20 letters and digits is drawn and read as a picture.
 - `Label: value` on one line becomes a value: at most 100 a document, labels of at most 4 words.
+- The company, date, total and number of an invoice or receipt are reasoned from the whole page, wherever they are printed
+  (`domain/details.py`). There is one answer to each, and none when two are about as likely.
+- A page read as a picture is read several times, turned upright and at the size that reads best; the readings are joined word
+  by word, and each word keeps how many agreed on it.
 - A scan can be made into a searchable PDF: the same picture with its words under it. Pages are drawn for the portal here too.
 - Each program runs apart, without a shell, with 120 seconds and 512 MB. A drawn page is at most 5,000 pixels on its long side.
 - At most `SMPLDOC_READER_MAX_PAGES` pages (100) and 25 MB. A file that cannot be read gives one of six codes: `too-large`,
@@ -30,8 +34,9 @@ How a document becomes text, values and a bundle. Everything here runs on the co
 
 - `tests/test_reading.py` (`SniffTest`, `LabelFieldsTest`, `ReadErrorTest`): the sender cannot choose the kind; labels give values with their words as evidence; an error carries only its code
 - `tests/test_local_reader.py` (`ParseTest`, `MissingEnginesTest`, `FailingProgramTest`, `RealEnginesTest`): real files of every kind are read; broken, huge and slow ones end with a code and never a crash
+- `tests/test_details.py` (`FindTest`, `TotalTest`, `CompanyTest`, `DateAndNumberTest`, `InReadingTest`): the four details are found beside, under and far from their labels, a doubtful one is left out, and a line that disagrees with the page loses its name
 
-### `document-types` 1.0.1
+### `document-types` 1.1.0
 
 *Since 0.2.1.* Says what each document is while it is read, before any rule runs, and finds the values people look for
 ([TYPES.md](../TYPES.md)).
@@ -47,6 +52,8 @@ How a document becomes text, values and a bundle. Everything here runs on the co
 - Known labels, with the value beside or under them, on the first 10 pages. A value of the wrong shape is left out. The last
   total on the page wins.
 - Word files: only the part with the text is opened, at most 10 MB unpacked. A file that declares its own XML entities is refused.
+- The values beside known labels are those that are no company, date, total or number of the document: those four are left to
+  the answer reasoned from the whole page, also where it gave none.
 
 **Expected tests**
 

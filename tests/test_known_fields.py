@@ -16,8 +16,8 @@ def page(*items, size=10):
     return rd.Page(612, 792, "ocr", tuple(words))
 
 
-def found(*items, have=(), kind=""):
-    return {f.name: f.value for f in kf.find(rd.Reading((page(*items),), ()), have=have, doc_type=kind)}
+def found(*items, have=(), kind="", reasoned=False):
+    return {f.name: f.value for f in kf.find(rd.Reading((page(*items),), ()), have=have, doc_type=kind, reasoned=reasoned)}
 
 
 class KnownFieldsTest(unittest.TestCase):
@@ -61,13 +61,27 @@ class KnownFieldsTest(unittest.TestCase):
             reading = rd.Reading((page(*items),), ())
             return [(f.name, f.value) for f in kf.read(reading)]
         self.assertEqual(names((72, 100, "PO number: PO-5390")), [("po_number", "PO-5390")])
-        self.assertEqual(names((72, 100, "Invoice no: 88"), (72, 120, "Total $5.00")), [("invoice_no", "88"), ("total", "$5.00")])
+        # the document's own number is reasoned from the whole page and given under its own name as well (domain/details.py)
+        self.assertEqual(names((72, 100, "Invoice no: 88"), (72, 120, "Total $5.00")),
+                         [("invoice_no", "88"), ("total", "$5.00"), ("invoice_number", "88")])
         # another value of the same kind, printed elsewhere, is still given
         self.assertEqual(names((72, 100, "PO number: PO-5390"), (300, 100, "Order number"), (300, 114, "778")),
                          [("po_number", "PO-5390"), ("order_number", "778")])
 
     def test_a_value_already_read_is_not_read_twice(self):
         self.assertEqual(found((72, 100, "Total $5.00"), have=("total",)), {})
+
+    def test_a_detail_the_page_was_reasoned_about_is_left_to_that_answer(self):
+        # The company, date, total and number come from the whole page (domain/details.py), which leaves one out when it
+        # is not sure. A known label never puts it back; the values beside those four are still read.
+        self.assertEqual(found(*self.INVOICE, reasoned=True), {"due_date": "Dec 31, 2026", "subtotal": "$1,240.00", "tax": "$10.00"})
+        receipt = ((230, 60, "Corner Coffee"), (220, 110, "12/03/2026 08:41"), (200, 190, "TOTAL"), (350, 190, "$4.80"))
+        self.assertEqual(found(*receipt, kind="receipt", reasoned=True), {})
+
+    def test_every_value_of_a_page_is_the_reasoned_details_and_what_stands_beside_them(self):
+        got = {f.name: f.value for f in kf.read(rd.Reading((page(*self.INVOICE),), ()))}
+        plain = {f.name: f.value for f in rd.label_fields(rd.Reading((page(*self.INVOICE),), ()))}
+        self.assertEqual(got, {**plain, "due_date": "Dec 31, 2026", "subtotal": "$1,240.00", "tax": "$10.00"})
 
     def test_a_receipt_also_gives_the_shop_and_the_date(self):
         items = ((230, 60, "Corner Coffee"), (240, 80, "18 High Street"), (220, 110, "12/03/2026 08:41"), (200, 190, "TOTAL"), (350, 190, "$4.80"))

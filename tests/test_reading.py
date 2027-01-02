@@ -39,15 +39,23 @@ class LabelFieldsTest(unittest.TestCase):
     def test_a_label_ending_in_a_colon_gives_a_field_with_its_words_as_evidence(self):
         r = rd.Reading((page("Invoice number: INV-1042", "Amount due: 1234.56", "Thank you"),), ())
         fields = rd.label_fields(r)
-        self.assertEqual([(f.name, f.value) for f in fields], [("invoice_number", "INV-1042"), ("amount_due", "1234.56")])
+        self.assertEqual([(f.name, f.value) for f in fields], [("invoice_number", "INV-1042"), ("amount_due", "1234.56"),
+                                                                 ("total", "1234.56")])  # the last from details.py
         self.assertEqual(fields[0].evidence, ((0, 2),))
         self.assertEqual(fields[1].evidence, ((0, 5),))
 
     def test_confidence_is_the_weakest_word_of_the_value(self):
+        words = (rd.Word("Weight:", (0.1, 0.1, 0.2, 0.2), 0.99, 1, 1), rd.Word("12", (0.3, 0.1, 0.4, 0.2), 0.95, 1, 1),
+                 rd.Word("lb", (0.5, 0.1, 0.6, 0.2), 0.61, 1, 1))
+        (f,) = rd.label_fields(rd.Reading((rd.Page(612, 792, "ocr", words),), ()))
+        self.assertEqual((f.name, f.value, f.confidence, f.evidence), ("weight", "12 lb", 0.61, ((0, 1), (0, 2))))
+
+    def test_a_total_the_page_does_not_bear_out_is_kept_from_a_pdf_and_not_from_a_picture(self):
         words = (rd.Word("Total:", (0.1, 0.1, 0.2, 0.2), 0.99, 1, 1), rd.Word("12", (0.3, 0.1, 0.4, 0.2), 0.95, 1, 1),
                  rd.Word("EUR", (0.5, 0.1, 0.6, 0.2), 0.61, 1, 1))
-        (f,) = rd.label_fields(rd.Reading((rd.Page(612, 792, "ocr", words),), ()))
-        self.assertEqual((f.name, f.value, f.confidence, f.evidence), ("total", "12 EUR", 0.61, ((0, 1), (0, 2))))
+        self.assertEqual(rd.label_fields(rd.Reading((rd.Page(612, 792, "ocr", words),), ())), [])
+        (f,) = rd.label_fields(rd.Reading((rd.Page(612, 792, "pdf-text", words),), ()))
+        self.assertEqual((f.name, f.value), ("total", "12 EUR"))
 
     def test_times_urls_and_long_sentences_are_not_labels(self):
         r = rd.Reading((page("Meeting at 10:30 today", "See https://example.com/x", "This sentence is far too long to be a label: no"),), ())

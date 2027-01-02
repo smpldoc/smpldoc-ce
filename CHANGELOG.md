@@ -6,8 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The company, date, total and number of an invoice or receipt are found wherever they are printed**: under a heading,
+  in a box, or far to the right of their label, as `company`, `date`, `total` and the document's number. Each is weighed
+  from the whole page: a total against the subtotal and tax, the lines above it and what was paid; the company against
+  the buyer, a slogan and a stamp. When two answers are about as likely, the value is left out. US dates are assumed
+  (`docs/BUNDLE_FORMAT.md`, `docs/TYPES.md`).
+- **A line such as `Amount due: 7.66` keeps its name only where it agrees with the value reasoned from the page.** The
+  values beside known labels are the ones that are no company, date, total or number of the document.
+
 ### Changed
 
+- **Photos and scans are read several times.** A page in pixels is drawn at the size Tesseract reads best, turned upright
+  when it lies on its side, upside down or leaning, and read up to seven ways; the readings are put together word by
+  word, and a doubtful digit is settled by what the page adds up to. A scanned page takes about 6 seconds on one core
+  and a photo about 4; all the readings of one page share the time limit one reading had, and a clean page that two
+  readings agree on is read no more.
+- **A TIFF is read like a scan**, page by page, when it is one a scanner or a fax service writes (strips that are plain
+  or packed by PackBits, LZW, Deflate or fax group 4).
 - The example `compose.yaml`, the Kubernetes example, the README and the self-hosting and release guides run the
   signed 0.3.1 image by its digest.
 
